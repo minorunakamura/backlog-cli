@@ -232,7 +232,7 @@ API key 本体は設定に保存せず、指定した環境変数から読む。
 ### リポジトリ、CI、配布
 
 - GitHub の `minorunakamura/backlog-cli`（public）で、Issue と pull request を使って進める。
-- CI は GitHub Actions で、書式の確認、Clippy、テストの3つだけを実行する。runner は macOS。
+- CI は GitHub Actions で、書式の確認、Clippy、テストの3つだけを実行する。runner は Linux（macOS の runner は割当ての待ちが長く、検査の内容は OS に依存しないため。2026-12-02 変更）。macOS での動作は、ローカルのチェックと実機の受入で確かめる。
 - 配布物は、tag の push で release build を行い、2つの実行ファイルをまとめた tar.gz と SHA-256 を GitHub の Release に添付する。対象は Apple Silicon Mac だけ。この workflow は受入が通った後、最後に作る。
 - 依存の脆弱性確認は CI に入れず、依存を更新するときに手で実行する。
 - public なので、接続先のスペース URL や検証用の課題へのリンクを文書に書かない。

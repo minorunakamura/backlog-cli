@@ -206,7 +206,7 @@ CLI のフラグ、JSON エラーの形、終了コード、依存の版は、�
 
 ### CI と配布
 
-- `.github/workflows/ci.yml`: `main` への push と pull request で、`macos-latest` の上で3つのチェックを実行する。
+- `.github/workflows/ci.yml`: `main` への push と pull request で、`ubuntu-latest` の上で3つのチェックを実行する（2026-12-02 に `macos-latest` から変更。割当ての待ちが長いため）。
 - `.github/workflows/release.yml`: tag の push で release build を行い、`bl` と `bl-cli` をまとめた tar.gz と SHA-256 を Release に添付する。最後の Work Item で作る。
 
 ### 開発の単位と順序
