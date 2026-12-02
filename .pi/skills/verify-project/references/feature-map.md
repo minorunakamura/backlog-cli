@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）。
-- 対象外（まだ節がない）: 書込み（`issue create` など）、TUI `bl`、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）。
+- 対象外（まだ節がない）: コメントの書込み（`issue comment add`、`update`）、TUI `bl`、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -283,3 +283,95 @@ jq -n --arg p "$P" --arg s "$ST1N" '{project:$p, issue:{list:{status:["all", $s]
 - 製品のコマンドは書込みをしない。書込みは `seed-search.sh` だけで、対象は件名が `[bl-verify] blverifysearch S1`〜`S3` の自分が作った課題。
 - 期待の集合は、件名に目印語 `blverifysearch` を含む課題が S1〜S3 だけであることに依存する。他に同じ目印語の課題があれば、H の期待を満たさないので、record に書いて原因を調べる（期待を緩めない）。
 - `issue list` の `--assignee` 名前の解決は `/projects/:p/users` の `name` の完全一致。同名の利用者が複数いるスペースでは、複数一致の入力エラーになる（その確認は unit test `resolve::tests` が担う）。
+
+## Work Item #4: 課題の作成と更新
+
+- 担当: 全ケース Agent（Worker が実行し、Root が自分で再実行して照合する）。ユーザーは最終受入だけ。
+- 入口: `bl-cli issue create`、`bl-cli issue update`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: 1回の run で課題を2件だけ作る（件名の先頭は `[bl-verify]`）。更新と解除は、その run で作った課題 A に対してだけ行う。他の課題は変更しない。削除はできないので課題は残る。
+- 前提: SKILL.md の前提。先頭のプロジェクトに、種別が2つ以上、状態が2つ以上、マイルストーンが2つ以上、ユーザー（自分）が1人以上ある。優先度と完了理由が2つ以上ある。なければ BLOCKED（種別などを作らない）。
+
+### 準備
+
+名前、ID、課題キーは実行時に得る（Map に書かない）。名前は空白を含むことがあるので、1つの引数として渡す。
+
+```sh
+R=$PWD/.pi/skills/verify-project/scripts/run-case.sh
+$R "$EV" project-json "$BL" project list --json
+P=$(jq -r '.items[0].projectKey' "$EV/project-json.stdout")
+for c in issue-type status milestone user; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+for c in priority resolution; do $R "$EV" $c-json "$BL" $c list --json; done
+v() { jq -r ".items[$2].$3" "$EV/$1-json.stdout"; }   # v <一覧> <添字> <id|name>
+TY1=$(v issue-type 0 id); TY1N=$(v issue-type 0 name); TY2=$(v issue-type 1 id)
+PR1=$(v priority 0 id);   PR1N=$(v priority 0 name);   PR2=$(v priority 1 id); PR2N=$(v priority 1 name)
+ST2=$(v status 1 id);     ST2N=$(v status 1 name)
+RS1=$(v resolution 1 id); RS1N=$(v resolution 1 name)
+MA=$(v milestone 0 id);   MAN=$(v milestone 0 name);   MB=$(v milestone 1 id); MBN=$(v milestone 1 name)
+MEN=$(v user 0 name)      # 名前での担当者の指定に使う（自分であることは作成後に createdUser と照合する）
+TAG="[bl-verify] wi4 $(date +%Y%m%d-%H%M%S)"
+# 課題の取得し直し: view <ケース名> <課題>
+view() { $R "$EV" "$1" "$BL" issue view "$2" --json; }
+# 比べる項目（更新で変わる updated、updatedUser を除く）
+FIELDS='{summary,description,issueType:.issueType.id,priority:.priority.id,status:.status.id,resolution:.resolution.id,assignee:.assignee.id,startDate,dueDate,milestone:[.milestone[].id]|sort}'
+```
+
+日付は `startDate`、`dueDate` の応答が `yyyy-MM-ddT00:00:00Z` の形になる。照合は先頭10文字（`.[0:10]`）で行う。
+
+開始日は、プロジェクトの「チャートを使用する」が有効なときだけ Backlog が受け付ける（Backlog ヘルプ「課題の属性」。スタンダードプラン以上）。チャートが無効なプロジェクト（`bl-cli` にプロジェクト詳細のコマンドはないので、M1 の応答の `startDate` が null かで判断する）では、製品は `startDate` を送るが Backlog が無視する。そのときは開始日の照合（M1、N2、N3 の `startDate`）を外して実行し、record に「開始日は未確認（チャート無効のため観測できない）」と書く。成功扱いにしない。期待結果（設定できるプロジェクトでは反映・解除される）は変えない。開始日だけの更新（`--start-date` だけ、`--clear start-date` だけ）は、変更なしとして Backlog が 400（`errors[0].code` 7）を返しうる。そのときは `kind` api、`write` not_performed を観測として record に書く。
+
+### M. 作成
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| M1 名前と self と日付と複数のマイルストーン（名前） | `$R "$EV" create-a "$BL" issue create -p "$P" --title "$TAG A" --issue-type "$TY1N" --priority "$PR1N" --assignee self --start-date 2026-12-10 --due-date 2026-12-20 --milestone "$MAN" --milestone "$MBN" --body "本文 A" --json`。続けて `A=$(jq -r .issueKey "$EV/create-a.stdout")`、`view a-0 "$A"` | 終了 0。標準出力は課題 object 1文書。件名、種別 `$TY1`、優先度 `$PR1`、担当者が自分（`.assignee.id == .createdUser.id`）、開始日・期限日、マイルストーン `$MA`、`$MB`、本文が指定どおり。`issue view --json` も同じ値。ユーザー object は3項目だけ | `jq -e --arg t "$TAG A" --argjson ty $TY1 --argjson pr $PR1 --argjson ms "[$MA,$MB]" '.summary==$t and .issueType.id==$ty and .priority.id==$pr and .assignee.id==.createdUser.id and .startDate[0:10]=="2026-12-10" and .dueDate[0:10]=="2026-12-20" and ([.milestone[].id]\|sort)==($ms\|sort) and .description=="本文 A" and (.assignee\|keys==["id","name","userId"])'` を create-a.stdout と a-0.stdout の両方に |
+| M2 作業ディレクトリ設定の既定値、フラグ（ID）の優先、複数のマイルストーン（ID） | `mkdir -p "$T/work/.backlog" && jq -n --arg p "$P" --arg ty "$TY1N" --arg pr "$PR1N" '{project:$p, issue:{create:{issueType:$ty, priority:$pr, assignee:"self"}}}' > "$T/work/.backlog/settings.json"`。`(cd "$T/work" && $R "$EV" create-b "$BL" issue create --title "$TAG B" --priority-id "$PR2" --milestone-id "$MA" --milestone-id "$MB" --json)`。`Bk=$(jq -r .issueKey "$EV/create-b.stdout")`、`view b-0 "$Bk"` | 終了 0。プロジェクトは設定の `project`。種別は設定の `$TY1`、担当者は設定の `self`（自分）、優先度はフラグの `$PR2`（設定の `$PR1N` を使わない）。マイルストーンは `$MA`、`$MB`。本文なしで作成でき、開始日・期限日なし | `jq -e --argjson ty $TY1 --argjson pr $PR2 --argjson ms "[$MA,$MB]" '.issueType.id==$ty and .priority.id==$pr and .assignee.id==.createdUser.id and ([.milestone[].id]\|sort)==($ms\|sort) and .startDate==null'` を create-b と b-0 に。`.issueKey` が `"$P-"` で始まる |
+| M3 種別・優先度なし | 設定のない `$T` で `(cd "$T" && $R "$EV" create-no-type "$BL" issue create -p "$P" --title "$TAG X" --json)` と、`--issue-type "$TY1N"` だけ付けたもの（`create-no-priority`） | 終了 2、`kind` が `input`、`write` が `not_performed`、message に種別（または優先度）。標準出力は空。課題は作られない | `jq -e '.error.kind=="input" and .error.write=="not_performed"'`、`.stdout` が0行 |
+| M4 名前の誤り（作成） | `$R "$EV" create-bad-type "$BL" issue create -p "$P" --title "$TAG X" --issue-type nosuch-blverify --priority-id "$PR1" --json` | 終了 2、`kind` が `input`、`write` が `not_performed`、message に `--issue-type` と値 | 同上と `jq -r .error.message` |
+
+M3、M4 で課題が作られていないことは、run の終わりに `$TAG` を含む課題が A と B の2件だけであることで確かめる（検索 API の制限があるので1回だけ、作成から2分以上あけて実行する）: `$R "$EV" tag-count "$BL" issue list -p "$P" "wi4 $(echo "$TAG" | awk '{print $3}')" --status all --json` の `.total` が 2。キーワード検索に出るまでの遅れで 2 未満なら、30秒あけて最大3回まで再実行し record に書く。
+
+### N. 更新
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| N1 1項目だけ（状態） | `$R "$EV" update-status "$BL" issue update "$A" --status "$ST2N" --json`、`view a-1 "$A"` | 終了 0。状態が `$ST2`。他の項目は a-0 と同じ | `jq -e --argjson s $ST2 '.status.id==$s'`。`diff <(jq -S "$FIELDS \| del(.status)" a-0.stdout) <(jq -S "$FIELDS \| del(.status)" a-1.stdout)` が差分なし |
+| N2 件名・本文・種別・優先度・完了理由・担当者・日付・マイルストーン | 本文は前後に空白と改行を含む: `printf '  \n  本文の先頭と末尾に空白\n\n  ' > "$T/body.txt"`。`$R "$EV" update-many sh -c '"$0" issue update "$1" --title "$2" --body-file - --issue-type-id "$3" --priority "$4" --resolution "$5" --assignee "$6" --start-date 2026-12-11 --due-date 2026-12-21 --milestone "$7" --json < "$8"' "$BL" "$A" "$TAG A2" "$TY2" "$PR2N" "$RS1N" "$MEN" "$MAN" "$T/body.txt"`、`view a-2 "$A"` | 終了 0。各項目が指定どおり。担当者は名前で解決した自分。マイルストーンは `[$MA]` だけ（置換。`$MB` は外れる）。本文は `$T/body.txt` と完全一致。状態（N1 の `$ST2`）は変わらない | `jq -e --arg t "$TAG A2" --argjson ty $TY2 --argjson pr $PR2 --argjson rs $RS1 --argjson st $ST2 --argjson ma $MA '.summary==$t and .issueType.id==$ty and .priority.id==$pr and .resolution.id==$rs and .status.id==$st and .assignee.id==.createdUser.id and .startDate[0:10]=="2026-12-11" and .dueDate[0:10]=="2026-12-21" and [.milestone[].id]==[$ma]'` を update-many と a-2 に。本文は `cmp <(jq -j .description a-2.stdout) "$T/body.txt"`（`$(...)` は末尾の改行を落とすので使わない） |
+| N3 `--clear` の6項目 | `$R "$EV" update-clear "$BL" issue update "$A" --clear assignee --clear resolution --clear start-date --clear due-date --clear milestones --clear body --json`、`view a-3 "$A"` | 終了 0。担当者、完了理由、開始日、期限日が null、マイルストーンが `[]`、本文が空（`""` か null）。件名、種別、優先度、状態は a-2 と同じ | `jq -e '.assignee==null and .resolution==null and .startDate==null and .dueDate==null and .milestone==[] and ((.description//"")=="")'` を a-3 に。`diff <(jq -S '{summary,t:.issueType.id,p:.priority.id,s:.status.id}' a-2.stdout) <(同 a-3.stdout)` |
+| N4 固定表示 | `$R "$EV" update-text "$BL" issue update "$A" --milestone-id "$MB"`、`view a-4 "$A"` | 終了 0。標準出力は `issue view` と同じ形（先頭行 `キー: $A`、`マイルストーン:` の行が `$MB` の名前） | `head -1`、`grep '^マイルストーン: '`、`jq '[.milestone[].id]' a-4.stdout` が `[$MB]` |
+
+### O. 入力エラー（送信しない）
+
+準備: `U0=$(jq -r .updated "$EV/a-4.stdout")`、`: > "$T/empty.txt"`。各ケースは `$R "$EV" <ケース名> "$BL" issue update "$A" <フラグ> --json`（作成のケースは `issue create -p "$P" --title "$TAG X" --issue-type-id "$TY1" --priority-id "$PR1" <フラグ> --json`）。
+
+| ケース | フラグ |
+| --- | --- |
+| O1 空文字のフラグ | `--title ""`（`e-title`）、`--status ""`（`e-status`）、`--assignee ""`（`e-assignee`）、`--start-date ""`（`e-start`）、`--due-date ""`（`e-due`）、`--milestone ""`（`e-milestone`）、`--resolution ""`（`e-resolution`）、`--issue-type ""`（`e-type`）、`--priority ""`（`e-priority`）。課題が空 `issue update "" --title x --json`（`e-issue`）、`--profile "" issue update "$A" --title x --json`（`e-profile`）、作成で `-p ""`（`e-create-project`）、`--title ""`（`e-create-title`） |
+| O2 空の本文 | `--body ""`（`e-body`）、`--body-file "$T/empty.txt"`（`e-body-file`）、`--body-file -` に空の標準入力（`$R "$EV" e-body-stdin sh -c '"$0" issue update "$1" --body-file - --json < /dev/null' "$BL" "$A"`）、作成で `--body ""`（`e-create-body`） |
+| O3 値と `--clear` の併用 | `--assignee self --clear assignee`（`c-assignee`）、`--body x --clear body`（`c-body`）、`--milestone-id "$MA" --clear milestones`（`c-milestones`）、`--resolution-id "$RS1" --clear resolution`（`c-resolution`）、`--start-date 2026-12-12 --clear start-date`（`c-start`）、`--due-date 2026-12-22 --clear due-date`（`c-due`） |
+| O4 名前と ID の併用（書込みでは、マイルストーンの反復でも名前と ID を混在できない） | `--status "$ST2N" --status-id "$ST2"`（`n-status`）、`--priority "$PR1N" --priority-id "$PR1"`（`n-priority`）、`--milestone "$MAN" --milestone-id "$MB"`（`n-milestone`）、`--assignee self --assignee-id 1`（`n-assignee`） |
+| O5 指定なし | フラグなし（`no-change`） |
+| O6 本文の2つの指定 | `--body x --body-file "$T/body.txt"`（`two-bodies`） |
+| O7 固定表示 | `--body ""` を `--json` なしで（`e-body-text`） |
+
+- 期待結果: すべて終了 2。`--json` のケースは標準エラーに1文書で `kind` が `input`、`write` が `not_performed`。標準出力は空。O7 は標準エラーに `入力エラー:` で始まり `書込み: 未実施` を含む1行。
+- 観測方法: `for c in <ケース名>...; do [ "$(cat "$EV/$c.exit")" = 2 ] && jq -e '.error.kind=="input" and .error.write=="not_performed"' "$EV/$c.stderr" >/dev/null && [ ! -s "$EV/$c.stdout" ] || echo "NG $c"; done` が何も出さない（O7 は除く）。最後に `view a-5 "$A"` して `jq -r .updated a-5.stdout` が `$U0` と同じ（update のケースが送信していない）。作成のケースは M の `tag-count` で確かめる。
+
+### P. Backlog の拒否と、書込みの結果の文
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| P1 存在しない課題 | `$R "$EV" update-404 "$BL" issue update "${P}-999999" --title x --json` | 終了 1。`kind` が `api`、`status` 404、`errors` が配列、`write` が `not_performed`。標準出力は空 | `jq -e '.error.kind=="api" and .error.status==404 and (.error.errors\|type=="array") and .error.write=="not_performed"'` |
+| P2 固定表示 | `$R "$EV" update-404-text "$BL" issue update "${P}-999999" --title x` | 終了 1。標準エラーに `API エラー:` で始まり `書込み: 未実施` を含む1行 | `.exit`、`grep -c '書込み: 未実施'` |
+| P3 読取りコマンドには `write` を付けない | `$R "$EV" view-404 "$BL" issue view "${P}-999999" --json` | 終了 1、`.error` に `write` がない | `jq -e '.error\|has("write")\|not'` |
+
+`write` の `unknown`（送信後の切断、時間切れ、5xx、3xx）と `performed`（201・200 の後に本文を読めない）は、実 Backlog では起こさない（意図的な障害は禁止）。`cargo test --locked api::tests` の localhost の server によるテスト（各ケースで要求が1回だけ届くことも数える）と、`src/bin/bl-cli.rs` の `report`（`unknown`、`performed` の文は Backlog での確認を促し、再実行を勧めない）のコードで確かめる。record にこの区別を書く。
+
+### 証拠
+
+各ケースの `.cmd`、`.exit`、`.stdout`、`.stderr` と `source.txt`、`record.md`。`record.md` に、作った課題キー（A、B）と件数、各ケースの期待と観測（終了コード、照合した項目、`kind`、`write`、`updated` の比較）を表で書く。保存前に SKILL.md 手順 4 の key とスペース URL の確認を行う。
+
+### 注意
+
+- 作る課題は A と B の2件だけ。失敗したケースを直して再実行するときも、新しい課題を作らず A に対して行う（M1、M2 の再実行が要るときは新しい run にする）。
+- 担当者の変更は、プロジェクトのユーザーが自分だけのスペースでは「名前で指定した自分」への変更で確かめる（他人を担当者にしない）。
+- 本文の比較は、改行と空白を含めて完全一致で行う（`jq -j` は末尾に改行を足さない）。
