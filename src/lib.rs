@@ -2,7 +2,9 @@
 
 pub mod api;
 pub mod config;
+pub mod resolve;
 pub mod sanitize;
+pub mod search;
 
 use serde_json::Value;
 
