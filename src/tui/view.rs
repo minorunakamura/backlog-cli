@@ -5,13 +5,16 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
-    Block, Borders, List, ListItem, ListState, Paragraph, Row, Table, TableState, Wrap,
+    Block, Borders, Clear, List, ListItem, ListState, Paragraph, Row, Table, TableState, Wrap,
 };
 use time::OffsetDateTime;
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
 
-use super::state::{ChangeTag, Comment, CommentChange, CommentWindow, Focus, IssueDetail, State};
+use super::state::{
+    Candidate, ChangeTag, Comment, CommentChange, CommentWindow, Focus, IssueDetail, SearchDialog,
+    SearchField, State,
+};
 use crate::sanitize::sanitize;
 
 /// これより小さい端末では、案内だけを出す。
@@ -76,8 +79,177 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         detail: draw_detail(frame, state, detail, &style, color),
         comments: draw_comments(frame, state, comments, &style, color),
     };
+    if let Some(dialog) = &state.search {
+        draw_search(frame, dialog, body, &style);
+    }
     draw_footer(frame, state, footer, &style);
     limits
+}
+
+/// 検索のダイアログ。本文の領域の中央に重ねる。
+fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, style: &Styles) {
+    let area = body.centered(
+        Constraint::Length(body.width.min(76)),
+        Constraint::Length(body.height.min(20)),
+    );
+    frame.render_widget(Clear, area);
+    let block = Block::bordered()
+        .title(" 検索 ")
+        .border_style(style.focused);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let [keyword, all, lists, message] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Min(3),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    let label = |field: SearchField, text: &'static str| {
+        if dialog.field == field {
+            Span::styled(text, style.focused.add_modifier(Modifier::BOLD))
+        } else {
+            Span::raw(text)
+        }
+    };
+
+    let prefix = "キーワード: ";
+    let prefix_width = u16::try_from(Line::raw(prefix).width()).unwrap_or(u16::MAX);
+    let input_width = usize::from(keyword.width.saturating_sub(prefix_width + 1));
+    let scroll = dialog.keyword.visual_scroll(input_width);
+    let [prefix_area, input_area] =
+        Layout::horizontal([Constraint::Length(prefix_width), Constraint::Min(0)]).areas(keyword);
+    frame.render_widget(label(SearchField::Keyword, prefix), prefix_area);
+    frame.render_widget(
+        Paragraph::new(one_line(dialog.keyword.value()))
+            .scroll((0, u16::try_from(scroll).unwrap_or(u16::MAX))),
+        input_area,
+    );
+    if dialog.field == SearchField::Keyword {
+        let cursor = dialog.keyword.visual_cursor().saturating_sub(scroll);
+        frame.set_cursor_position((
+            input_area.x + u16::try_from(cursor).unwrap_or(u16::MAX),
+            keyword.y,
+        ));
+    }
+    let mark = if dialog.draft.all_projects {
+        "[x]"
+    } else {
+        "[ ]"
+    };
+    frame.render_widget(
+        Line::from(vec![
+            label(SearchField::AllProjects, "全プロジェクト: "),
+            Span::raw(mark),
+            Span::raw("（キーワードと担当者「自分」だけ）"),
+        ]),
+        all,
+    );
+
+    let all_projects = dialog.draft.all_projects;
+    let [statuses, users, milestones] = Layout::horizontal([Constraint::Fill(1); 3]).areas(lists);
+    match &dialog.candidates {
+        Some(candidates) => {
+            let myself = Candidate {
+                id: candidates.myself_id,
+                name: "自分".to_string(),
+            };
+            let users_with_self: Vec<(&Candidate, bool, bool)> =
+                std::iter::once((&myself, dialog.draft.myself.is_some(), true))
+                    .chain(
+                        candidates
+                            .users
+                            .iter()
+                            .map(|u| (u, dialog.draft.assignee_ids.contains(&u.id), !all_projects)),
+                    )
+                    .collect();
+            let pick = |list: &'a [Candidate], ids: &[u64]| -> Vec<(&'a Candidate, bool, bool)> {
+                list.iter()
+                    .map(|c| (c, ids.contains(&c.id), !all_projects))
+                    .collect()
+            };
+            let lists = [
+                (
+                    SearchField::Status,
+                    " 状態 ",
+                    pick(&candidates.statuses, &dialog.draft.status_ids),
+                    statuses,
+                ),
+                (SearchField::Assignee, " 担当者 ", users_with_self, users),
+                (
+                    SearchField::Milestone,
+                    " マイルストーン ",
+                    pick(&candidates.milestones, &dialog.draft.milestone_ids),
+                    milestones,
+                ),
+            ];
+            for (index, (field, title, items, area)) in lists.into_iter().enumerate() {
+                let cursor = (dialog.field == field).then_some(dialog.cursors[index]);
+                draw_candidates(frame, title, &items, cursor, area, style);
+            }
+        }
+        None => {
+            for (title, area) in [
+                (" 状態 ", statuses),
+                (" 担当者 ", users),
+                (" マイルストーン ", milestones),
+            ] {
+                frame.render_widget(Block::bordered().title(title), area);
+            }
+        }
+    }
+
+    let line = if let Some(error) = &dialog.error {
+        Line::styled(one_line(error), style.error)
+    } else if dialog.pending.is_some() {
+        Line::raw("候補を取得中…")
+    } else if all_projects {
+        Line::raw("全プロジェクトでは状態、マイルストーン、他の担当者は無効")
+    } else {
+        Line::raw("項目内はいずれか、項目間はすべてに一致")
+    };
+    frame.render_widget(line, message);
+}
+
+/// 候補の一覧。`items` は候補、選択済みか、条件に使うか（使わない候補は `[-]` で出す）。
+/// `cursor` はフォーカスがあるときの選択位置。
+fn draw_candidates(
+    frame: &mut Frame,
+    title: &str,
+    items: &[(&Candidate, bool, bool)],
+    cursor: Option<usize>,
+    area: Rect,
+    style: &Styles,
+) {
+    let focused = cursor.is_some();
+    let enabled = items.iter().any(|(_, _, used)| *used);
+    let title = if enabled {
+        title.to_string()
+    } else {
+        format!("{}（無効）", title.trim_end())
+    };
+    let rows: Vec<ListItem> = items
+        .iter()
+        .map(|(candidate, selected, used)| {
+            let mark = match (used, selected) {
+                (false, _) => "[-] ",
+                (true, true) => "[x] ",
+                (true, false) => "[ ] ",
+            };
+            let item = ListItem::new(format!("{mark}{}", one_line(&candidate.name)));
+            if *used {
+                item
+            } else {
+                item.style(Style::new().add_modifier(Modifier::DIM | Modifier::CROSSED_OUT))
+            }
+        })
+        .collect();
+    let mut list_state = ListState::default().with_selected(cursor);
+    let list = List::new(rows)
+        .block(panel(title, focused, style))
+        .highlight_symbol(">")
+        .highlight_style(style.selected);
+    frame.render_stateful_widget(list, area, &mut list_state);
 }
 
 fn draw_too_small(frame: &mut Frame, area: Rect) {
@@ -168,11 +340,26 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         );
         return;
     };
-    let name = list
-        .resolved
-        .as_ref()
-        .map(|r| one_line(&r.project.key))
-        .unwrap_or_else(|| one_line(&list.project));
+    let mut name = if list.conditions.all_projects {
+        "全プロジェクト".to_string()
+    } else {
+        list.resolved
+            .as_ref()
+            .map(|r| one_line(&r.project.key))
+            .unwrap_or_else(|| one_line(&list.project))
+    };
+    if let Some(keyword) = list.conditions.keyword() {
+        name.push_str(&format!(" 「{}」", one_line(keyword)));
+    }
+    let conditions = &list.conditions;
+    if conditions.myself.is_some()
+        || (!conditions.all_projects
+            && !(conditions.status_ids.is_empty()
+                && conditions.assignee_ids.is_empty()
+                && conditions.milestone_ids.is_empty()))
+    {
+        name.push_str(" 絞り込み中");
+    }
     let page = match list.page_count() {
         Some(count) => format!("ページ {}/{count}", list.page + 1),
         None => format!("ページ {}", list.page + 1),
@@ -281,13 +468,20 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     max_scroll
 }
 
-/// 課題一覧のプロジェクトの本文が Markdown か。
+/// 選択中の課題のプロジェクトの本文が Markdown か。全プロジェクトの検索では課題ごとにプロジェクトが違う。
 fn is_markdown(state: &State) -> bool {
-    state
-        .issue_list
-        .as_ref()
-        .and_then(|l| l.resolved.as_ref())
-        .is_some_and(|r| r.markdown)
+    let Some(list) = &state.issue_list else {
+        return false;
+    };
+    let Some(issue) = list.current().and_then(|p| p.issues.get(p.selected)) else {
+        return false;
+    };
+    list.resolved
+        .iter()
+        .map(|r| &r.project)
+        .chain(&state.projects)
+        .find(|p| p.id == issue.project_id)
+        .is_some_and(|p| p.markdown)
 }
 
 /// 選択中の課題のコメントを1件。返り値はスクロールの上限。
@@ -489,6 +683,17 @@ fn jst(value: &str) -> String {
 fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
     let line = match (&state.error, state.focus) {
         (Some(message), _) => Line::styled(format!(" {}", one_line(message)), style.error),
+        (None, _)
+            if state
+                .search
+                .as_ref()
+                .is_some_and(|d| d.field == SearchField::Keyword) =>
+        {
+            Line::raw(" 文字を入力  Tab/Shift+Tab 項目  Enter 検索  Esc 取消  Ctrl+C 終了")
+        }
+        (None, _) if state.search.is_some() => Line::raw(
+            " ↑↓/jk 候補  Space 選択  Tab/Shift+Tab 項目  Enter 検索  Esc 取消  Ctrl+C 終了",
+        ),
         (None, Focus::Detail) => Line::raw(
             " ↑↓/jk PgUp/PgDn スクロール  Tab 切替  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
         ),
@@ -496,7 +701,7 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
             " ←→/p n 古い・新しい  Home/End/g G 最古・最新  ↑↓/jk PgUp/PgDn スクロール  Tab 切替  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
         ),
         (None, _) => Line::raw(
-            " ↑↓/jk 移動  Enter 選択  Tab 切替  ←→/p n ページ  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
+            " ↑↓/jk 移動  Enter 選択  Tab 切替  ←→/p n ページ  / 検索  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
         ),
     };
     frame.render_widget(line, area);
@@ -511,7 +716,8 @@ fn one_line(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::tui::state::{
-        DetailTarget, Effect, IssuePage, IssueRow, Msg, Project, Resolved, description_diff,
+        Candidate, DetailTarget, Effect, IssuePage, IssueRow, Msg, Project, Resolved,
+        description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -534,6 +740,7 @@ mod tests {
             id: 1,
             key: "AAA".to_string(),
             name: "名前".to_string(),
+            markdown,
         };
         state.update(Msg::ProjectsLoaded {
             generation: *generation,
@@ -548,7 +755,6 @@ mod tests {
             result: Ok(Resolved {
                 project,
                 status_ids: Vec::new(),
-                markdown,
             }),
         });
         let [Effect::FetchIssues { target, .. }] = effects.as_slice() else {
@@ -559,6 +765,7 @@ mod tests {
             result: Ok(IssuePage {
                 issues: vec![IssueRow {
                     key: "AAA-1".to_string(),
+                    project_id: 1,
                     status: "未対応".to_string(),
                     assignee: String::new(),
                     updated: "2026-12-01T00:00:00Z".to_string(),
@@ -594,7 +801,11 @@ mod tests {
 
     /// 課題一覧、詳細、コメントのパネルが縦に並ぶので、詳細の本文とコメントが収まる高さで描く。
     fn screen(state: &State) -> String {
-        let mut terminal = Terminal::new(TestBackend::new(100, 80)).unwrap();
+        sized_screen(state, 100, 80)
+    }
+
+    fn sized_screen(state: &State, width: u16, height: u16) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
             .draw(|frame| {
                 draw(frame, state, true);
@@ -737,6 +948,118 @@ mod tests {
         assert!(screen.contains("コメント AAA-1（最古）"), "{screen}");
         assert!(screen.contains("本文だけのコメント"), "{screen}");
         assert!(!screen.contains("description:"), "{screen}");
+    }
+
+    #[test]
+    fn body_format_follows_the_project_of_the_selected_issue() {
+        // 開いたプロジェクトは Backlog 記法でも、課題のプロジェクトが Markdown なら整形する（全プロジェクトの検索）。
+        let mut state = state_with_detail(false, BODY);
+        state.projects.push(Project {
+            id: 2,
+            key: "BBB".to_string(),
+            name: "別".to_string(),
+            markdown: true,
+        });
+        let list = state.issue_list.as_mut().unwrap();
+        list.pages.get_mut(&0).unwrap().issues[0].project_id = 2;
+        let screen = screen(&state);
+        assert!(screen.contains("│ 列A │ 列B │"), "{screen}");
+
+        // その逆。
+        let mut state = state_with_detail(true, BODY);
+        state.projects[0].markdown = false;
+        state.projects.push(Project {
+            id: 2,
+            key: "BBB".to_string(),
+            name: "別".to_string(),
+            markdown: false,
+        });
+        let list = state.issue_list.as_mut().unwrap();
+        list.pages.get_mut(&0).unwrap().issues[0].project_id = 2;
+        let screen = super::tests::screen(&state);
+        assert!(screen.contains("| --- | --- |"), "{screen}");
+    }
+
+    fn press(state: &mut State, code: KeyCode) -> Vec<Effect> {
+        state.update(Msg::Key(KeyEvent::new(code, KeyModifiers::NONE)))
+    }
+
+    /// `state_with_detail` で検索のダイアログを開き、候補が届いた状態。
+    fn with_search_dialog() -> State {
+        let mut state = state_with_detail(true, "本文");
+        let effects = press(&mut state, KeyCode::Char('/'));
+        let [Effect::FetchSearchCandidates { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let candidate = |id, name: &str| Candidate {
+            id,
+            name: name.to_string(),
+        };
+        state.update(Msg::SearchCandidatesLoaded {
+            generation: *generation,
+            result: Ok(super::super::state::Candidates {
+                statuses: vec![candidate(11, "未対応"), candidate(12, "処理中\u{1b}")],
+                users: vec![candidate(21, "自分の名前"), candidate(22, "他の人")],
+                milestones: vec![candidate(31, "v1")],
+                myself_id: 21,
+            }),
+        });
+        state
+    }
+
+    #[test]
+    fn search_dialog_shows_fields_and_disabled_conditions_for_all_projects() {
+        let mut state = with_search_dialog();
+        for c in "日本か\u{3099}".chars() {
+            press(&mut state, KeyCode::Char(c));
+        }
+        press(&mut state, KeyCode::Tab);
+        press(&mut state, KeyCode::Char(' '));
+        let screen = sized_screen(&state, 100, 40);
+        assert!(screen.contains(" 検索 "), "{screen}");
+        assert!(screen.contains("キーワード: 日本か\u{3099}"), "{screen}");
+        assert!(screen.contains(">[x] 未対応"), "{screen}");
+        assert!(screen.contains("[ ] 処理中\\u{1b}"), "{screen}");
+        assert!(screen.contains("[ ] 自分 "), "{screen}");
+        assert!(screen.contains("Space 選択"), "{screen}");
+        assert!(!screen.contains("（無効）"), "{screen}");
+
+        // 全プロジェクトでは、状態とマイルストーンを使わないと分かる。
+        press(&mut state, KeyCode::BackTab);
+        press(&mut state, KeyCode::BackTab);
+        press(&mut state, KeyCode::Char(' '));
+        let screen = sized_screen(&state, 100, 40);
+        assert!(screen.contains("全プロジェクト: [x]"), "{screen}");
+        assert!(screen.contains("状態（無効）"), "{screen}");
+        assert!(screen.contains("マイルストーン（無効）"), "{screen}");
+        assert!(screen.contains("[-] v1"), "{screen}");
+        assert!(screen.contains("[-] 未対応"), "{screen}");
+        assert!(screen.contains("[ ] 自分 "), "{screen}");
+        assert!(screen.contains("[-] 他の人"), "{screen}");
+
+        // 実行すると、課題一覧のタイトルに条件が出る。
+        press(&mut state, KeyCode::Enter);
+        let screen = sized_screen(&state, 100, 40);
+        assert!(
+            screen.contains("課題 全プロジェクト 「日本か\u{3099}」  ページ 1"),
+            "{screen}"
+        );
+    }
+
+    #[test]
+    fn search_dialog_fits_the_smallest_terminal() {
+        let mut state = with_search_dialog();
+        for c in "検索".chars() {
+            press(&mut state, KeyCode::Char(c));
+        }
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
+        assert!(lines[0].starts_with(" bl "), "{screen}");
+        assert!(screen.contains(" 検索 "), "{screen}");
+        assert!(screen.contains("キーワード: 検索"), "{screen}");
+        assert!(screen.contains("全プロジェクト: [ ]"), "{screen}");
+        assert!(lines[11].contains("Enter 検索"), "{screen}");
     }
 
     #[test]

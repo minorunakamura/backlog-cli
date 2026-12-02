@@ -9,9 +9,9 @@ use backlog_cli::api::{self, Client};
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
 use backlog_cli::tui::state::{
-    COMMENTS_PAGE_SIZE, Comment, CommentFetch, Effect, IssueDetail, IssuePage, Msg, PAGE_SIZE,
-    Resolved, State, parse_comments, parse_issue_detail, parse_issues, parse_project,
-    parse_projects,
+    COMMENTS_PAGE_SIZE, Candidates, Comment, CommentFetch, Effect, IssueDetail, IssuePage, Msg,
+    PAGE_SIZE, Resolved, State, parse_candidates, parse_comments, parse_issue_detail, parse_issues,
+    parse_project, parse_projects,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, config};
@@ -150,21 +150,19 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
         },
         Effect::FetchIssues {
             target,
-            project_id,
-            status_ids,
+            query,
             with_count,
-        } => {
-            let query = IssueQuery {
-                project_id: Some(project_id),
-                status_ids,
-                ..IssueQuery::default()
-            };
-            Msg::IssuesLoaded {
-                target,
-                result: fetch_issues(client, &query, target.page, with_count)
-                    .map_err(|e| describe(&e)),
-            }
-        }
+        } => Msg::IssuesLoaded {
+            target,
+            result: fetch_issues(client, &query, target.page, with_count).map_err(|e| describe(&e)),
+        },
+        Effect::FetchSearchCandidates {
+            generation,
+            project_id,
+        } => Msg::SearchCandidatesLoaded {
+            generation,
+            result: fetch_search_candidates(client, project_id).map_err(|e| describe(&e)),
+        },
         Effect::FetchIssueDetail { target } => Msg::IssueDetailLoaded {
             result: fetch_issue_detail(client, &target.key).map_err(|e| describe(&e)),
             target,
@@ -177,6 +175,25 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
             result: open_in_browser(space_url, &key),
         },
     }
+}
+
+/// 検索のダイアログの候補。課題の検索 API は使わない。
+fn fetch_search_candidates(client: &Client, project_id: u64) -> Result<Candidates, Error> {
+    let list = |path: &str, what: &str| {
+        parse_candidates(&client.get(&format!("/projects/{project_id}/{path}"))?)
+            .ok_or_else(|| Error::network(format!("Backlog の{what}一覧の応答の形が違います")))
+    };
+    let myself_id = client
+        .get("/users/myself")?
+        .get("id")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| Error::network("Backlog の認証ユーザーの応答に id がありません"))?;
+    Ok(Candidates {
+        statuses: list("statuses", "状態")?,
+        users: list("users", "ユーザー")?,
+        milestones: list("versions", "マイルストーン")?,
+        myself_id,
+    })
 }
 
 fn fetch_issue_detail(client: &Client, key: &str) -> Result<IssueDetail, Error> {
@@ -244,7 +261,6 @@ fn resolve_project(
     let value = client.get(&format!("/projects/{segment}"))?;
     let project = parse_project(&value)
         .ok_or_else(|| Error::network("Backlog のプロジェクトの応答の形が違います"))?;
-    let markdown = value.get("textFormattingRule").and_then(Value::as_str) == Some("markdown");
     let mut status_ids = Vec::new();
     if !status_names.is_empty() {
         let list = client.get(&format!("/projects/{segment}/statuses"))?;
@@ -255,7 +271,6 @@ fn resolve_project(
     Ok(Resolved {
         project,
         status_ids,
-        markdown,
     })
 }
 

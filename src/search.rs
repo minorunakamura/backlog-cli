@@ -107,7 +107,7 @@ impl SearchInput {
 }
 
 /// ID に解決した検索条件。項目内は OR（同じキーの反復）、項目間は AND。
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct IssueQuery {
     /// `None` は全参加プロジェクト（`projectId[]` を付けない）。
     pub project_id: Option<u64>,
