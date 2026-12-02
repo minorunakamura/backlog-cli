@@ -1,0 +1,792 @@
+//! TUI の状態と、状態を更新する関数 `State::update`。
+//! `update` は端末と通信に触れない。キー入力か通信の結果を受け取り、状態を変えて、実行する操作（`Effect`）を返す。
+
+use std::collections::BTreeMap;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use serde_json::Value;
+
+/// 課題一覧の1ページの件数（`bl-cli issue list` の既定と同じ）。
+pub const PAGE_SIZE: u32 = 20;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Project {
+    pub id: u64,
+    pub key: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssueRow {
+    pub key: String,
+    pub status: String,
+    pub assignee: String,
+    /// API の値のまま。
+    pub updated: String,
+    pub summary: String,
+}
+
+/// 課題一覧の取得に使う、ID に解決したプロジェクトと状態の条件。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolved {
+    pub project: Project,
+    pub status_ids: Vec<u64>,
+}
+
+/// 取得した1ページ。`total` は件数も取得したときだけある。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssuePage {
+    pub issues: Vec<IssueRow>,
+    pub total: Option<u64>,
+}
+
+/// 課題一覧の要求の対象。`generation` はプロジェクトの切替と再取得のたびに新しくなる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IssueTarget {
+    pub generation: u64,
+    pub page: u64,
+}
+
+/// キー入力か通信の結果。通信の結果は、要求に付けた対象をそのまま持って返る。
+#[derive(Debug)]
+pub enum Msg {
+    Key(KeyEvent),
+    ProjectsLoaded {
+        generation: u64,
+        result: Result<(String, Vec<Project>), String>,
+    },
+    ProjectResolved {
+        generation: u64,
+        result: Result<Resolved, String>,
+    },
+    IssuesLoaded {
+        target: IssueTarget,
+        result: Result<IssuePage, String>,
+    },
+}
+
+/// 実行する通信。結果は対応する `Msg` で返す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Effect {
+    /// スペース名とプロジェクト一覧。
+    FetchProjects { generation: u64 },
+    /// プロジェクト（キーか ID）の ID と、状態の名前の ID を得る。
+    ResolveProject {
+        generation: u64,
+        project: String,
+        status_names: Vec<String>,
+    },
+    /// 課題一覧の1ページ。`with_count` なら件数も取得する。
+    FetchIssues {
+        target: IssueTarget,
+        project_id: u64,
+        status_ids: Vec<u64>,
+        with_count: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    Projects,
+    Issues,
+}
+
+/// 取得した1ページと、その中の選択位置。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    pub issues: Vec<IssueRow>,
+    pub selected: usize,
+}
+
+/// 送信中の課題一覧の要求。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pending {
+    pub target: IssueTarget,
+    /// 再取得か。成功したら保持したページを捨てる。
+    pub refresh: bool,
+}
+
+/// 選んだプロジェクトの課題一覧。
+#[derive(Debug)]
+pub struct IssueList {
+    /// 選んだときのプロジェクトの指定（キーか ID）。
+    pub project: String,
+    pub resolved: Option<Resolved>,
+    /// 表示中のページの世代。
+    generation: u64,
+    /// 訪問済みのページ。
+    pub pages: BTreeMap<u64, Page>,
+    pub page: u64,
+    pub total: Option<u64>,
+    pub pending: Option<Pending>,
+}
+
+impl IssueList {
+    pub fn current(&self) -> Option<&Page> {
+        self.pages.get(&self.page)
+    }
+
+    /// ページ数。件数が分からなければ `None`。
+    pub fn page_count(&self) -> Option<u64> {
+        self.total.map(|t| t.div_ceil(u64::from(PAGE_SIZE)).max(1))
+    }
+}
+
+#[derive(Debug)]
+pub struct State {
+    pub space_name: Option<String>,
+    pub projects: Vec<Project>,
+    pub project_cursor: usize,
+    pub projects_pending: Option<u64>,
+    pub focus: Focus,
+    pub issue_list: Option<IssueList>,
+    /// 作業ディレクトリの設定 `issue.list.status`。
+    status_names: Vec<String>,
+    pub error: Option<String>,
+    pub quit: bool,
+    next_generation: u64,
+}
+
+impl State {
+    /// 起動時の状態と、最初に実行する通信。`project` があれば、そのプロジェクトを選択済みにして課題一覧を取得する。
+    pub fn new(project: Option<String>, status_names: Vec<String>) -> (State, Vec<Effect>) {
+        let mut state = State {
+            space_name: None,
+            projects: Vec::new(),
+            project_cursor: 0,
+            projects_pending: None,
+            focus: Focus::Projects,
+            issue_list: None,
+            status_names,
+            error: None,
+            quit: false,
+            next_generation: 0,
+        };
+        let mut effects = vec![state.fetch_projects()];
+        if let Some(project) = project {
+            effects.push(state.open_project(project));
+        }
+        (state, effects)
+    }
+
+    pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
+        match msg {
+            Msg::Key(key) => self.on_key(key),
+            Msg::ProjectsLoaded { generation, result } => {
+                if self.projects_pending != Some(generation) {
+                    return Vec::new();
+                }
+                self.projects_pending = None;
+                match result {
+                    Ok((space_name, projects)) => {
+                        self.error = None;
+                        self.space_name = Some(space_name);
+                        self.projects = projects;
+                        self.project_cursor = self.opened_project_index().unwrap_or(
+                            self.project_cursor
+                                .min(self.projects.len().saturating_sub(1)),
+                        );
+                    }
+                    Err(message) => self.error = Some(message),
+                }
+                Vec::new()
+            }
+            Msg::ProjectResolved { generation, result } => {
+                let Some(list) = self.issue_list.as_mut() else {
+                    return Vec::new();
+                };
+                let Some(pending) = list.pending else {
+                    return Vec::new();
+                };
+                if pending.target.generation != generation || list.resolved.is_some() {
+                    return Vec::new();
+                }
+                match result {
+                    Ok(resolved) => {
+                        let effect = Effect::FetchIssues {
+                            target: pending.target,
+                            project_id: resolved.project.id,
+                            status_ids: resolved.status_ids.clone(),
+                            with_count: true,
+                        };
+                        list.resolved = Some(resolved);
+                        if let Some(index) = self.opened_project_index() {
+                            self.project_cursor = index;
+                        }
+                        vec![effect]
+                    }
+                    Err(message) => {
+                        list.pending = None;
+                        self.error = Some(message);
+                        Vec::new()
+                    }
+                }
+            }
+            Msg::IssuesLoaded { target, result } => {
+                let Some(list) = self.issue_list.as_mut() else {
+                    return Vec::new();
+                };
+                // 要求の対象が送信中のものと違えば、古い応答として捨てる。
+                let Some(pending) = list.pending.filter(|p| p.target == target) else {
+                    return Vec::new();
+                };
+                list.pending = None;
+                match result {
+                    Ok(page) => {
+                        // 再取得の成功で、保持したページを捨てる。失敗なら元の表示を保つ。
+                        if pending.refresh {
+                            list.pages.clear();
+                            self.error = None;
+                        }
+                        list.generation = target.generation;
+                        if page.total.is_some() {
+                            list.total = page.total;
+                        }
+                        list.pages.insert(
+                            target.page,
+                            Page {
+                                issues: page.issues,
+                                selected: 0,
+                            },
+                        );
+                        list.page = target.page;
+                    }
+                    Err(message) => self.error = Some(message),
+                }
+                Vec::new()
+            }
+        }
+    }
+
+    fn on_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        if key.modifiers.contains(KeyModifiers::CONTROL) {
+            if key.code == KeyCode::Char('c') {
+                self.quit = true;
+            }
+            return Vec::new();
+        }
+        match key.code {
+            KeyCode::Char('q') => {
+                self.quit = true;
+                Vec::new()
+            }
+            KeyCode::Char('r') => match self.focus {
+                Focus::Projects => vec![self.fetch_projects()],
+                Focus::Issues => self.refresh_issues(),
+            },
+            KeyCode::Tab | KeyCode::BackTab => {
+                if self.issue_list.is_some() {
+                    self.focus = match self.focus {
+                        Focus::Projects => Focus::Issues,
+                        Focus::Issues => Focus::Projects,
+                    };
+                }
+                Vec::new()
+            }
+            KeyCode::Esc => {
+                self.focus = Focus::Projects;
+                Vec::new()
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.move_cursor(1);
+                Vec::new()
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.move_cursor(-1);
+                Vec::new()
+            }
+            KeyCode::Enter if self.focus == Focus::Projects => {
+                let Some(project) = self.projects.get(self.project_cursor) else {
+                    return Vec::new();
+                };
+                let project = project.clone();
+                self.focus = Focus::Issues;
+                if self.opened_project_index() == Some(self.project_cursor) {
+                    return Vec::new();
+                }
+                vec![self.open_project(project.key)]
+            }
+            KeyCode::Right | KeyCode::Char('n') if self.focus == Focus::Issues => {
+                self.go_to_page(1)
+            }
+            KeyCode::Left | KeyCode::Char('p') if self.focus == Focus::Issues => {
+                self.go_to_page(-1)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn move_cursor(&mut self, delta: isize) {
+        let (cursor, len) = match self.focus {
+            Focus::Projects => (&mut self.project_cursor, self.projects.len()),
+            Focus::Issues => {
+                let Some(page) = self
+                    .issue_list
+                    .as_mut()
+                    .and_then(|l| l.pages.get_mut(&l.page))
+                else {
+                    return;
+                };
+                let len = page.issues.len();
+                (&mut page.selected, len)
+            }
+        };
+        if len == 0 {
+            return;
+        }
+        *cursor = cursor.saturating_add_signed(delta).min(len - 1);
+    }
+
+    fn generation(&mut self) -> u64 {
+        self.next_generation += 1;
+        self.next_generation
+    }
+
+    fn fetch_projects(&mut self) -> Effect {
+        let generation = self.generation();
+        self.projects_pending = Some(generation);
+        Effect::FetchProjects { generation }
+    }
+
+    /// プロジェクトを切り替える。保持したページを捨て、名前の解決から始める。
+    fn open_project(&mut self, project: String) -> Effect {
+        let generation = self.generation();
+        self.error = None;
+        self.focus = Focus::Issues;
+        self.issue_list = Some(IssueList {
+            project: project.clone(),
+            resolved: None,
+            generation,
+            pages: BTreeMap::new(),
+            page: 0,
+            total: None,
+            pending: Some(Pending {
+                target: IssueTarget {
+                    generation,
+                    page: 0,
+                },
+                refresh: false,
+            }),
+        });
+        Effect::ResolveProject {
+            generation,
+            project,
+            status_names: self.status_names.clone(),
+        }
+    }
+
+    fn refresh_issues(&mut self) -> Vec<Effect> {
+        let generation = self.generation();
+        let Some(list) = self.issue_list.as_mut() else {
+            return Vec::new();
+        };
+        self.error = None;
+        let Some(resolved) = &list.resolved else {
+            let project = list.project.clone();
+            return vec![self.open_project(project)];
+        };
+        let target = IssueTarget {
+            generation,
+            page: list.page,
+        };
+        list.pending = Some(Pending {
+            target,
+            refresh: true,
+        });
+        vec![Effect::FetchIssues {
+            target,
+            project_id: resolved.project.id,
+            status_ids: resolved.status_ids.clone(),
+            with_count: true,
+        }]
+    }
+
+    fn go_to_page(&mut self, delta: i64) -> Vec<Effect> {
+        let Some(list) = self.issue_list.as_mut() else {
+            return Vec::new();
+        };
+        let Some(resolved) = &list.resolved else {
+            return Vec::new();
+        };
+        if list.pending.is_some() {
+            return Vec::new();
+        }
+        let Some(page) = list.page.checked_add_signed(delta) else {
+            return Vec::new();
+        };
+        if list.page_count().is_some_and(|count| page >= count) {
+            return Vec::new();
+        }
+        self.error = None;
+        // 訪問済みのページは取得し直さず、選択位置ごと戻る。
+        if list.pages.contains_key(&page) {
+            list.page = page;
+            return Vec::new();
+        }
+        let target = IssueTarget {
+            generation: list.generation,
+            page,
+        };
+        list.pending = Some(Pending {
+            target,
+            refresh: false,
+        });
+        vec![Effect::FetchIssues {
+            target,
+            project_id: resolved.project.id,
+            status_ids: resolved.status_ids.clone(),
+            with_count: list.total.is_none(),
+        }]
+    }
+
+    /// 課題一覧を出しているプロジェクトの、プロジェクト一覧での位置。
+    fn opened_project_index(&self) -> Option<usize> {
+        let list = self.issue_list.as_ref()?;
+        self.projects.iter().position(|p| match &list.resolved {
+            Some(r) => p.id == r.project.id,
+            None => p.key == list.project || p.id.to_string() == list.project,
+        })
+    }
+}
+
+/// `GET /projects` の応答から、プロジェクトの一覧を得る。
+pub fn parse_projects(value: &Value) -> Option<Vec<Project>> {
+    value.as_array()?.iter().map(parse_project).collect()
+}
+
+/// `GET /projects/:p` の応答（1件）から、プロジェクトを得る。
+pub fn parse_project(value: &Value) -> Option<Project> {
+    Some(Project {
+        id: value.get("id")?.as_u64()?,
+        key: value.get("projectKey")?.as_str()?.to_string(),
+        name: value.get("name")?.as_str()?.to_string(),
+    })
+}
+
+/// `GET /issues` の応答から、課題一覧の行を得る。
+pub fn parse_issues(value: &Value) -> Option<Vec<IssueRow>> {
+    let text = |issue: &Value, key: &str| match issue.get(key) {
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    let name = |issue: &Value, key: &str| {
+        issue
+            .get(key)
+            .and_then(|v| v.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    value
+        .as_array()?
+        .iter()
+        .map(|issue| {
+            issue.as_object()?;
+            Some(IssueRow {
+                key: text(issue, "issueKey"),
+                status: name(issue, "status"),
+                assignee: name(issue, "assignee"),
+                updated: text(issue, "updated"),
+                summary: text(issue, "summary"),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(code: KeyCode) -> Msg {
+        Msg::Key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    fn project(id: u64, key: &str) -> Project {
+        Project {
+            id,
+            key: key.to_string(),
+            name: format!("{key} の名前"),
+        }
+    }
+
+    fn rows(prefix: &str, n: usize) -> Vec<IssueRow> {
+        (0..n)
+            .map(|i| IssueRow {
+                key: format!("{prefix}-{i}"),
+                status: "未対応".to_string(),
+                assignee: String::new(),
+                updated: "2026-12-01T00:00:00Z".to_string(),
+                summary: format!("件名 {i}"),
+            })
+            .collect()
+    }
+
+    /// 起動してプロジェクト一覧が届いた状態。
+    fn started() -> State {
+        let (mut state, effects) = State::new(None, Vec::new());
+        let Effect::FetchProjects { generation } = effects[0] else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::ProjectsLoaded {
+            generation,
+            result: Ok((
+                "スペース".to_string(),
+                vec![project(1, "AAA"), project(2, "BBB")],
+            )),
+        });
+        state
+    }
+
+    /// 選択中のプロジェクトを Enter で開き、名前の解決の結果を返して、課題一覧の要求を得る。
+    fn open_selected(state: &mut State) -> Effect {
+        let effects = state.update(key(KeyCode::Enter));
+        let [
+            Effect::ResolveProject {
+                generation,
+                project: key,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        let resolved = state
+            .projects
+            .iter()
+            .find(|p| &p.key == key)
+            .unwrap()
+            .clone();
+        let effects = state.update(Msg::ProjectResolved {
+            generation: *generation,
+            result: Ok(Resolved {
+                project: resolved,
+                status_ids: Vec::new(),
+            }),
+        });
+        let [effect] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        effect.clone()
+    }
+
+    fn target_of(effect: &Effect) -> IssueTarget {
+        let Effect::FetchIssues { target, .. } = effect else {
+            panic!("{effect:?}");
+        };
+        *target
+    }
+
+    fn shown_keys(state: &State) -> Vec<String> {
+        state
+            .issue_list
+            .as_ref()
+            .and_then(IssueList::current)
+            .map(|p| p.issues.iter().map(|i| i.key.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn response_for_previous_project_is_discarded_after_switching() {
+        let mut state = started();
+        let old = target_of(&open_selected(&mut state));
+
+        // 応答が届く前に、別のプロジェクトへ切り替える。
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Down));
+        let new = target_of(&open_selected(&mut state));
+
+        // 旧プロジェクトの応答が後から届いても、表示に反映しない。
+        state.update(Msg::IssuesLoaded {
+            target: old,
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        assert_eq!(shown_keys(&state), Vec::<String>::new());
+
+        // 新しいプロジェクトの応答は反映する。
+        state.update(Msg::IssuesLoaded {
+            target: new,
+            result: Ok(IssuePage {
+                issues: rows("BBB", 2),
+                total: Some(2),
+            }),
+        });
+        assert_eq!(shown_keys(&state), vec!["BBB-0", "BBB-1"]);
+    }
+
+    fn selected(state: &State) -> usize {
+        state
+            .issue_list
+            .as_ref()
+            .and_then(IssueList::current)
+            .unwrap()
+            .selected
+    }
+
+    #[test]
+    fn returning_to_visited_page_keeps_selection_without_fetching() {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("P0", 20),
+                total: Some(25),
+            }),
+        });
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Down));
+
+        let effects = state.update(key(KeyCode::Char('n')));
+        let [next] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::IssuesLoaded {
+            target: target_of(next),
+            result: Ok(IssuePage {
+                issues: rows("P1", 5),
+                total: None,
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "P1-0");
+
+        // 訪問済みの前のページへ戻る: 取得せず、選択位置が残る。
+        assert_eq!(state.update(key(KeyCode::Char('p'))), Vec::new());
+        assert_eq!(shown_keys(&state)[0], "P0-0");
+        assert_eq!(selected(&state), 2);
+
+        // 次のページも訪問済み。
+        assert_eq!(state.update(key(KeyCode::Char('n'))), Vec::new());
+        assert_eq!(shown_keys(&state)[0], "P1-0");
+    }
+
+    #[test]
+    fn failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages() {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("P0", 20),
+                total: Some(25),
+            }),
+        });
+        let effects = state.update(key(KeyCode::Char('n')));
+        state.update(Msg::IssuesLoaded {
+            target: target_of(&effects[0]),
+            result: Ok(IssuePage {
+                issues: rows("P1", 5),
+                total: None,
+            }),
+        });
+        state.update(key(KeyCode::Down));
+
+        // 再取得が失敗しても、表示中のページと選択位置、保持したページを保ち、エラーを出す。
+        let effects = state.update(key(KeyCode::Char('r')));
+        let [refresh] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::IssuesLoaded {
+            target: target_of(refresh),
+            result: Err("Backlog がエラーを返しました（HTTP 429）".to_string()),
+        });
+        assert_eq!(shown_keys(&state)[0], "P1-0");
+        assert_eq!(selected(&state), 1);
+        assert!(state.error.as_deref().unwrap().contains("429"));
+        assert_eq!(state.update(key(KeyCode::Char('p'))), Vec::new());
+        assert_eq!(shown_keys(&state)[0], "P0-0");
+
+        // 再取得が成功したら、保持していた他のページを捨てる。
+        let effects = state.update(key(KeyCode::Char('r')));
+        state.update(Msg::IssuesLoaded {
+            target: target_of(&effects[0]),
+            result: Ok(IssuePage {
+                issues: rows("R0", 20),
+                total: Some(25),
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "R0-0");
+        assert_eq!(state.error, None);
+        let effects = state.update(key(KeyCode::Char('n')));
+        assert!(
+            matches!(effects.as_slice(), [Effect::FetchIssues { .. }]),
+            "{effects:?}"
+        );
+    }
+
+    /// Enter でプロジェクトを開き、名前の解決の要求の世代を得る。
+    fn resolve_generation(state: &mut State) -> u64 {
+        let effects = state.update(key(KeyCode::Enter));
+        let [Effect::ResolveProject { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        *generation
+    }
+
+    #[test]
+    fn resolution_for_previous_project_is_discarded_after_switching() {
+        let mut state = started();
+        let old = resolve_generation(&mut state);
+
+        // 名前の解決の結果が届く前に、別のプロジェクトへ切り替える。
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Down));
+        let new = resolve_generation(&mut state);
+
+        // 旧プロジェクトの解決結果が後から届いても、課題一覧を要求しない。
+        let effects = state.update(Msg::ProjectResolved {
+            generation: old,
+            result: Ok(Resolved {
+                project: project(1, "AAA"),
+                status_ids: Vec::new(),
+            }),
+        });
+        assert_eq!(effects, Vec::new());
+        assert!(state.issue_list.as_ref().unwrap().resolved.is_none());
+
+        // 新しいプロジェクトの解決結果で、課題一覧を要求する。
+        let effects = state.update(Msg::ProjectResolved {
+            generation: new,
+            result: Ok(Resolved {
+                project: project(2, "BBB"),
+                status_ids: Vec::new(),
+            }),
+        });
+        assert!(
+            matches!(effects.as_slice(), [Effect::FetchIssues { .. }]),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn successful_project_refetch_clears_previous_error() {
+        let mut state = started();
+
+        // プロジェクト一覧の再取得が失敗したら、エラーを出す。
+        let effects = state.update(key(KeyCode::Char('r')));
+        let [Effect::FetchProjects { generation }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::ProjectsLoaded {
+            generation: *generation,
+            result: Err("Backlog がエラーを返しました（HTTP 429）".to_string()),
+        });
+        assert!(state.error.as_deref().unwrap().contains("429"));
+
+        // 再取得が成功したら、エラーを消す。
+        let effects = state.update(key(KeyCode::Char('r')));
+        let [Effect::FetchProjects { generation }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::ProjectsLoaded {
+            generation: *generation,
+            result: Ok((
+                "スペース".to_string(),
+                vec![project(1, "AAA"), project(2, "BBB")],
+            )),
+        });
+        assert_eq!(state.error, None);
+    }
+}

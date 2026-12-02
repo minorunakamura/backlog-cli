@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）。
-- 対象外（まだ節がない）: TUI `bl`、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）。
+- 対象外（まだ節がない）: TUI の課題の詳細、コメント、検索、書込み、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -481,3 +481,88 @@ n0=$(cl l0)   # 作成直後は 0
 - 変更つきの追加が1回の要求であることは、コメント一覧で本文と変更履歴が同じ1件にあり、件数が1だけ増えることで確かめる。
 - 担当者の変更は `self` だけで行う（他人を担当者にしない）。
 - Backlog のレート制限で HTTP 429（`kind` api、`status` 429、`write` not_performed）になったケースは失敗とせず、60秒待ってからそのケースだけ再実行し、record に書く（429 以外の失敗は再実行で消さない）。429 は Backlog が拒否したので、課題とコメントは変わっていない。
+
+## Work Item #6: TUI の骨格と課題一覧
+
+- 担当: T1〜T12 は Agent（Worker が実行し、Root が自分で再実行して照合する）。T13 はユーザー。
+- 入口: `bl`（`target/debug/bl`）を、herdr の pane の中のシェルで起動する。実 Backlog の `default` profile。製品は GET だけ。
+- 書込み: 準備の `scripts/seed-pages.sh` だけが、課題が2ページ（21件）に足りないときに、足りない件数の検証用の課題を作る（件名 `[bl-verify] blverifypages <日時>-<連番>`）。足りていれば作らない。削除はできないので課題は残る。
+- 前提: SKILL.md の前提に加えて、Pi が Herdr の desktop app（herdr-app）の pane の中で動いている（`HC_TERMINAL_ID` が空でない）。`herdr-app` と `hc` がある。なければ BLOCKED（tmux で代用しない）。先頭のプロジェクトに状態が2つ以上ある。操作の前に `herdr-app --skill` と `hc --skill` を読む。
+- 読替え: Issue/Plan の `HERDR_ENV=1` と `herdr pane` は旧 herdr のもの。herdr-app ではそれぞれ `HC_TERMINAL_ID` と `herdr-app do pane.*` / `hc send|keys|read` に読み替える。
+- 課題の検索 API（`/issues`、`/issues/count`）は1分15回程度の制限がある。`bl` は課題一覧の取得1回で最大2回使う（件数を取るとき）。ページ移動と再取得のケースは5秒以上あけて行う。HTTP 429（画面の下の行に `API エラー: ...（HTTP 429）`）になったケースは失敗とせず、60秒待ってそのケースだけやり直し、record に書く。
+
+### 準備
+
+```sh
+S=$PWD/.pi/skills/verify-project/scripts/screen.sh     # 画面を $EV/<ケース名>.screen に保存して表示
+R=$PWD/.pi/skills/verify-project/scripts/run-case.sh
+BLT=$PWD/target/debug/bl
+"$BL" --version && "$BLT" --version
+P=$("$BL" project list --json | jq -r '.items[0].projectKey')
+.pi/skills/verify-project/scripts/seed-pages.sh "$BL" "$P" | tee "$EV/seed-pages.txt"   # "total <作成前> created <作った数>"
+ST2N=$("$BL" status list -p "$P" --json | jq -r '.items[1].name')
+mkdir -p "$T/work/.backlog" "$T/work-bad/.backlog"
+jq -n --arg p "$P" --arg s "$ST2N" '{project:$p, issue:{list:{status:[$s]}}}' > "$T/work/.backlog/settings.json"
+jq -n --arg p "$P" '{project:$p, issue:{list:{status:["all"]}}}' > "$T/work-bad/.backlog/settings.json"
+```
+
+pane を作る（自分の pane の右に分割。ID は記録して後始末に使う）。SKILL.md 手順2で `XDG_CONFIG_HOME` を隔離設定へ export した後は、`herdr-app` がその配下に自分の socket を探して失敗するので、`herdr-app` は必ず `HA`（`XDG_CONFIG_HOME` を外して呼ぶ）経由で呼ぶ（`hc` は影響を受けない）:
+
+```sh
+HA() { env -u XDG_CONFIG_HOME herdr-app "$@"; }
+ME=$(HA ls | jq -r '.. | objects | select(.terminal?==env.HC_TERMINAL_ID) | .pane')
+OUT=$(HA do pane.split --direction right --pane "$ME" --argv '["/bin/zsh","-f"]')
+PANE=$(printf '%s' "$OUT" | jq -r .pane); TT=$(printf '%s' "$OUT" | jq -r .terminal)
+case "$TT" in ''|null) echo "pane.split に失敗: $OUT" >&2; false ;; esac   # terminal が空か null なら止まる
+sleep 1   # pane のシェルが起動する前の送信は落ちうる
+echo "pane=$PANE terminal=$TT" > "$EV/pane.txt"
+```
+
+分割した pane のシェルには Pi の環境変数が引き継がれない。API key は値を表示・保存・コマンド行に出さずに FIFO で渡す（`zsh -f` なので履歴にも残らない）。FIFO への書込みは pane 側が `read` を始めていないと無期限に待つので、5秒で時間切れにする。終了コードが非0なら `hc read "$TT" --lines 0` で pane 側の画面を確かめ、FIFO を作り直してやり直す:
+
+```sh
+D=$(mktemp -d -t bl-key); chmod 700 "$D"; mkfifo -m 600 "$D/k"
+hc send "$TT" "IFS= read -r $K < $D/k; export $K"
+sleep 1; timeout 5 sh -c 'printenv "$1" > "$2/k"' _ "$K" "$D"; echo "fifo exit=$?"; rm -rf "$D"   # fifo exit=0 であること
+hc send "$TT" "export XDG_CONFIG_HOME=$T/xdg; cd $T; PS1='%% '; stty size; [ -n \"\$$K\" ] && echo KEY_SET"
+hc read "$TT" --lines 0      # KEY_SET と、stty size（行 桁）が出ていること
+```
+
+`$T` には作業ディレクトリの設定がない（T1〜T9 は設定なしで行う）。操作は `hc send "$TT" '<シェルの1行>'`（貼付けと Enter）、`hc keys "$TT" <キー名>...`（`enter`、`down`、`esc`、`tab`、`ctrl+c`、`q`、`n`、`p`、`r`）、画面は `"$S" "$EV" <ケース名> "$TT"`。キーを送ったら、取得を待つときは2〜4秒あけてから画面を読む。
+
+### T. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| T1 起動 | `hc send "$TT" "clear; $BLT"`、3秒後に `"$S" "$EV" t1-start "$TT"` | 1行目に ` bl ` とスペース名。左のパネル「プロジェクト」に `$P` とプロジェクト名、先頭に `> `。右のパネル「課題」に「プロジェクトを選んで Enter」。最下行にキーの案内 | 画面のテキスト（`grep -F "$P"`）。スペース名は `"$BL"` にないので、画面に出ていることだけを見る |
+| T2 プロジェクトの選択 | `hc keys "$TT" enter`、3秒後に `t2-issues` | 右のパネルのタイトルが `課題 $P  ページ 1/N（M件）`（M は `"$BL" issue list -p "$P" --status all --json` の `total`、N は M/20 の切上げ）。見出し `キー 状態 担当者 更新日時 件名` と、20件（M<20 なら M 件）の行。並びは `"$BL" issue list -p "$P" --status all --json` の `.items[].issueKey` と同じ（更新日時の降順）。先頭行に `> ` | 画面の行のキーと `jq -r '.items[].issueKey'` の比較、タイトルの件数 |
+| T3 ページの前後 | `hc keys "$TT" down down down`（4行目を選ぶ。`t3a-selected`）。5秒後に `hc keys "$TT" n`、3秒後に `t3b-next`。`hc keys "$TT" p`、すぐに `t3c-prev`。`hc keys "$TT" n`、すぐに `t3d-next-again` | t3b: タイトルが `ページ 2/N`、行は `--offset 20` の結果（`"$BL" issue list -p "$P" --status all --offset 20 --json`）。t3c: `ページ 1/N`、選択（`> `）が t3a と同じ4行目の課題。待たずに表示される。t3d: 2ページ目がすぐ表示される | 画面の `> ` の行のキー、タイトル。取得し直さないこと（要求の数）は画面では観測しにくいので、自動テスト `tui::state::tests::returning_to_visited_page_keeps_selection_without_fetching` が保証する。ここでは「`取得中` を経ずに即座に切り替わり、選択位置が残る」ことを見る |
+| T4 再取得 | 5秒あけて `hc keys "$TT" r`、すぐに `t4a-refreshing`、3秒後に `t4b-refreshed`。続けて `hc keys "$TT" esc r`、すぐに `t4c-projects-refreshing`、3秒後に `t4d-projects-refreshed` | t4a: 課題のパネルのタイトルに `取得中`、表示中の行は残る。t4b: `取得中` が消え、同じページの行。最下行はキーの案内（エラーなし）。t4c/t4d: プロジェクトのパネルのタイトルに一瞬 `（取得中）`（速いと見えない）、その後スペース名とプロジェクト一覧が出たまま | 画面のタイトル、最下行。再取得の失敗で元の表示を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages` が保証する |
+| T5 再取得で保持を捨てる | 2ページ目を表示した状態で（`n`、5秒あける）`hc keys "$TT" r`、3秒後に `t5a-refreshed-page2`。`hc keys "$TT" esc tab p`、すぐに `t5b-prev-refetching`、3秒後に `t5c-after-refresh` | 2ページ目で再取得した後でも、前のページへ移動すると1ページ目が出る（取り直した内容）。保持を捨てたため取得し直すが、取得が速いと `取得中` は画面に見えず、保持からの表示と区別できない | 画面のタイトルと行。保持を捨てること自体は上の自動テストが保証する。`取得中` が見えなかったときは record に「画面では区別できず」と書く |
+| T6 通信中のキー操作 | 5秒あけて、`hc keys "$TT" tab p down down n p tab up down tab`（取得中に続けて送る）。すぐに `t6a-keys-during-fetch`、3秒後に `t6b-after-fetch` | 罫線、タイトル、行、最下行が崩れない（表示の行が欠けたり重なったりしない）。取得中のページ移動は無視される。最終的にどちらかのページの一覧と案内の行が出ている | 画面の行数が `stty size` の行と同じ、1行目が ` bl `、最下行がキーの案内 |
+| T7 小さい端末と復帰 | `HA do pane.resize --direction right --pane "$PANE" --px 400`（幅が 60 桁未満になるまで px を増やすか繰り返す）、1秒後に `t7a-small`。`--direction left` で同じだけ戻し、`t7b-restored`。続けて、5秒あけて `hc keys "$TT" r` の直後に `--direction right --px 200` で縮め（60桁以上のまま）、3秒後に `t7c-resized-during-fetch`、`--direction left --px 200` で戻して `t7d-restored` | t7a: 画面に `端末が小さすぎます`、`60x12 以上に広げてください`、`現在 <桁>x<行>`、`q で終了` の4行だけ（罫線やパネルなし）。t7b、t7d: 元のパネルと一覧が崩れずに出る。t7c: 狭い幅で列が詰まっても罫線、タイトル、最下行が崩れない | `grep -v '^ *$' t7a-small.screen` が4行、`現在` の桁が 60 未満。t7b/t7d は T6 と同じ観測 |
+| T8 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`t8-after-q` | 同じ pane に shell のプロンプトが戻る。`bl exit=0`、`SHELL_OK`、`icanon isig echo`（`-icanon`、`-echo` ではない。raw mode でない） | 画面の最後の数行 |
+| T9 Ctrl+C で終了 | `hc send "$TT" "clear; $BLT"`、3秒後に `t9a-before-ctrlc`、`hc keys "$TT" ctrl+c`、T8 と同じ確認で `t9b-after-ctrlc` | T8 と同じ（終了コード 0、`SHELL_OK`、`icanon isig echo`） | 同上 |
+| T10 作業ディレクトリの設定 | 期待の一覧: `"$BL" issue list -p "$P" --status "$ST2N" --json \| jq -r '"total \(.total)", .items[].issueKey' > "$EV/t10-expected.txt"`。5秒あけて `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `t10a-workdir`。`hc keys "$TT" q`。`hc send "$TT" "clear; cd $T/work-bad && $BLT"`、4秒後に `t10b-bad-status`、`hc keys "$TT" q` | t10a: Enter を押さずに、`project` の `$P` が選択済みで課題一覧が出る。タイトルの件数と行が t10-expected.txt と同じで、状態の列がすべて `$ST2N`。t10b: 右のパネルは空で、最下行に `入力エラー: issue.list.status の "all" に完全一致する状態がありません`（設定の `all` は状態の名前として扱い、条件を外さない） | 画面の行のキーと t10-expected.txt の比較、状態の列、最下行 |
+| T11 `NO_COLOR` | `hc send "$TT" "clear; NO_COLOR=1 $BLT"`（`$T/work` で）、4秒後に `t11-no-color`、`hc keys "$TT" q` の後に T8 と同じ確認 | 画面の内容は T10a と同じで崩れない。終了後に shell が使える | 画面のテキスト。`hc read` は色を返さないので、色が出ないことは Agent では観測しない（ユーザーが T13 で見る） |
+| T12 起動前の設定エラー | Pi 側で `$R "$EV" t12-no-key env -u "$K" "$BLT"`、`$R "$EV" t12-no-profile "$BLT" --profile no-such-profile` | どちらも終了 1。端末を切り替えずに、標準エラーに `設定エラー:` で始まる日本語の1行（環境変数名、profile 名を含む）。標準出力は空 | `.exit`、`.stderr`、`.stdout` が0行 |
+| T13 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、プロジェクトを選び、ページを移動し、`q` で終了する。もう一度起動して Ctrl+C で終了する。`NO_COLOR=1 bl` でも起動する | 終了の後、プロンプトが普通に出て、入力した文字が見え、Enter で実行される。`NO_COLOR=1` では色がない | ユーザーの目視 |
+
+### 後始末
+
+```sh
+HA do pane.close --pane "$PANE"
+HA ls | jq -r --arg p "$PANE" '[.. | objects | select(.pane?==$p)] | length'   # 0
+```
+
+続けて SKILL.md 手順 4 の key とスペース URL の確認、手順 5 の後始末を行う。閉じるのは自分が作った `$PANE` だけ。他の pane と terminal には送信もしない。
+
+### 証拠
+
+`*.screen`（`hc read` の画面のテキスト）、`seed-pages.txt`、`t10-expected.txt`、`t12-*` の `.cmd`、`.exit`、`.stdout`、`.stderr`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの期待と観測（タイトルの件数、選択した課題キー、`bl exit=`、`stty` の結果）と、seed で作った件数、429 の有無、未確認の範囲（色、要求の数、再取得の失敗）を書く。スペース名は画面に出るが、スペース URL ではないので証拠に残してよい。
+
+### 注意
+
+- `seed-pages.sh` が作るのは、足りない件数の `[bl-verify] blverifypages` の課題だけ。2回目以降は総数が足りていれば作らない。
+- 課題の総数が変わると（他の検証で課題を作るなど）、T2、T3 の期待の並びも変わる。期待は毎回その場で `"$BL"` から取る。
+- 自動テストが担う保証: 古い応答を捨てる（`response_for_previous_project_is_discarded_after_switching`）、訪問済みのページで取得しない（`returning_to_visited_page_keeps_selection_without_fetching`）、再取得の失敗で元の表示を保つ（`failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages`）、小さい端末の案内（`tui::view::tests::small_terminal_shows_only_the_guide`）。この節の実操作は、それらを実端末で置き換えない。

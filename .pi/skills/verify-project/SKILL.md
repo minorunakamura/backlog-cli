@@ -1,6 +1,6 @@
 ---
 name: verify-project
-description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の実動作を、実 Backlog の開発用スペースと隔離した設定で確かめる手順。Feature Map から今回の対象機能の節を選んで実行し、証拠を残す。bl-cli の一覧や設定エラー、課題とコメントの書込みなど、機能を足した・変えたときの受入確認に使う。
+description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の実動作を、実 Backlog の開発用スペースと隔離した設定で確かめる手順。Feature Map から今回の対象機能の節を選んで実行し、証拠を残す。bl-cli の一覧や設定エラー、課題とコメントの書込み、TUI の起動・課題一覧・端末の復元（herdr の pane で操作）など、機能を足した・変えたときの受入確認に使う。
 ---
 
 # backlog-cli の実動作確認
@@ -11,7 +11,7 @@ description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の�
 
 ## 保証の対象と対象外
 
-- 対象: Feature Map に節がある機能を、利用者の入口（`bl-cli` の実行ファイル）から実 Backlog に対して操作した結果。
+- 対象: Feature Map に節がある機能を、利用者の入口（`bl-cli` と `bl` の実行ファイル。`bl` は herdr の pane の中で操作する）から実 Backlog に対して操作した結果。
 - 対象外: 通常の自動テストと正式チェック（`cargo fmt` / `clippy` / `test`）の代わり、Root・ユーザーの最終受入、Map にない機能。
 
 ## 前提
@@ -19,6 +19,7 @@ description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の�
 - `jq` と Rust（`rust-toolchain.toml` の版）がある。
 - 利用者の共通設定（`$XDG_CONFIG_HOME/backlog/config.json`、未設定なら `~/.config/backlog/config.json`）に `default` profile がある。
 - `default` profile の `apiKeyEnv` が指す環境変数が、Pi を起動したシェルにある。名前は決め打ちせず設定から読み、値は出さずに確かめる（隔離設定を作る前なので利用者設定を読む）: `K=$(jq -r .profiles.default.apiKeyEnv "${XDG_CONFIG_HOME:-$HOME/.config}/backlog/config.json") && [ -n "$(printenv "$K")" ] && echo set`。なければ BLOCKED で止まる（代わりの key を探さない）。
+- TUI `bl` の節は、Pi が Herdr の desktop app の pane の中で動いている（`HC_TERMINAL_ID` が空でない）ことを前提とする。なければ BLOCKED で止まる（tmux で代用しない）。手順は Map の節に書く。
 - 実 Backlog は開発用スペースだけを使う。読取り以外の操作は、その節に明記がある場合だけ行う。大量の要求や意図的な障害を起こさない。
 
 ## 機密と公開
