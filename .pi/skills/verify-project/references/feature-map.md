@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）。
-- 対象外（まだ節がない）: コメントの書込み（`issue comment add`、`update`）、TUI `bl`、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）。
+- 対象外（まだ節がない）: TUI `bl`、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -375,3 +375,109 @@ M3、M4 で課題が作られていないことは、run の終わりに `$TAG` 
 - 作る課題は A と B の2件だけ。失敗したケースを直して再実行するときも、新しい課題を作らず A に対して行う（M1、M2 の再実行が要るときは新しい run にする）。
 - 担当者の変更は、プロジェクトのユーザーが自分だけのスペースでは「名前で指定した自分」への変更で確かめる（他人を担当者にしない）。
 - 本文の比較は、改行と空白を含めて完全一致で行う（`jq -j` は末尾に改行を足さない）。
+
+## Work Item #5: コメントの追加と更新
+
+- 担当: 観点 #6 以外の全ケース Agent（Worker が実行し、Root が自分で再実行して照合する）。観点 #6（Pi に「課題を読んで、コメントして、処理中にして」と頼んで通る）はユーザーが行い、Agent の確認で代えない。ユーザーは最終受入も行う。
+- 入口: `bl-cli issue comment add`、`bl-cli issue comment update`（`target/debug/bl-cli`）。観測に `issue create`、`issue view`、`issue comment list`、`issue comment view` を使う。実 Backlog の `default` profile。
+- 書込み: 1回の run で課題を1件だけ作る（件名の先頭は `[bl-verify]`）。コメントの追加と更新、状態などの変更は、その run で作った課題 `$I` と、そこに自分が追加したコメントに対してだけ行う。他の課題とコメントは変更しない。削除はできないので課題とコメントは残る。
+- 前提: SKILL.md の前提。先頭のプロジェクトに状態が2つ以上、種別と優先度が1つ以上ある。完了理由に ID 0 と、ID 0 以外が1つ以上ある。なければ BLOCKED（状態や完了理由を作らない）。
+
+### 準備
+
+名前、ID、課題キーは実行時に得る（Map に書かない）。名前は空白を含むことがあるので、1つの引数として渡す。
+
+```sh
+R=$PWD/.pi/skills/verify-project/scripts/run-case.sh
+$R "$EV" project-json "$BL" project list --json
+P=$(jq -r '.items[0].projectKey' "$EV/project-json.stdout")
+for c in issue-type status; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+for c in priority resolution; do $R "$EV" $c-json "$BL" $c list --json; done
+jq -e '.items|any(.id==0) and any(.id!=0)' "$EV/resolution-json.stdout"   # 偽なら BLOCKED
+TY=$(jq '.items[0].id' "$EV/issue-type-json.stdout"); PR=$(jq '.items[0].id' "$EV/priority-json.stdout")
+RS=$(jq '[.items[]|select(.id!=0)][0].id' "$EV/resolution-json.stdout"); RSN=$(jq -r '[.items[]|select(.id!=0)][0].name' "$EV/resolution-json.stdout")
+TAG="[bl-verify] wi5 $(date +%Y%m%d-%H%M%S)"
+$R "$EV" create "$BL" issue create -p "$P" --title "$TAG" --issue-type-id "$TY" --priority-id "$PR" --json
+I=$(jq -r .issueKey "$EV/create.stdout")
+# 状態1 = 作成直後の状態、状態2 = 状態一覧のうち状態1 以外の最初のもの
+ST1=$(jq .status.id "$EV/create.stdout"); ST1N=$(jq -r .status.name "$EV/create.stdout")
+ST2=$(jq --argjson s "$ST1" '[.items[]|select(.id!=$s)][0].id' "$EV/status-json.stdout"); ST2N=$(jq -r --argjson s "$ST1" '[.items[]|select(.id!=$s)][0].name' "$EV/status-json.stdout")
+# 課題の取得し直し: view <ケース名>
+view() { $R "$EV" "$1" "$BL" issue view "$I" --json; }
+# コメント一覧（昇順、全件）を取り、件数を出す: n=$(cl <ケース名>)
+cl() { $R "$EV" "$1" "$BL" issue comment list "$I" --order asc --limit 100 --json >/dev/null; jq '.items|length' "$EV/$1.stdout"; }
+# 一覧の最新1件の本文と、変更履歴の項目名（並べ替え）
+last() { jq -c '.items[-1]|{content, fields: ([.changeLog[].field]|sort)}' "$EV/$1.stdout"; }
+n0=$(cl l0)   # 作成直後は 0
+```
+
+変更履歴の項目名は API の値（状態 `status`、担当者 `assigner`、完了理由 `resolution`）。
+
+### Q. 追加
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| Q1 本文だけ（`POST comments`） | `printf '  \n  wi5 本文だけ\n\n  ' > "$T/c1.txt"`。`$R "$EV" add-body "$BL" issue comment add "$I" --body-file "$T/c1.txt" --json`。`C1=$(jq .id "$EV/add-body.stdout")`、`n1=$(cl l1)` | 終了 0。標準出力はコメント object 1文書（`issueKey` を持たず `content` を持つ）で、`.content` が `$T/c1.txt` と完全一致（前後の空白と改行を含む）、`changeLog` が空。一覧の件数が `n0+1` で、`$C1` のコメントがあり `changeLog` が空 | `jq -e '(has("issueKey")\|not) and has("content") and .changeLog==[]' add-body.stdout`、`cmp <(jq -j .content add-body.stdout) "$T/c1.txt"`、`[ $n1 = $((n0+1)) ]`、`jq -e --argjson c $C1 '.items\|map(select(.id==$c))\|length==1 and .[0].changeLog==[]' l1.stdout` |
+| Q2 本文と状態（名前）、担当者 self、完了理由（名前）（`PATCH issue` の1回） | `$R "$EV" add-change "$BL" issue comment add "$I" --body "wi5 変更つき" --status "$ST2N" --assignee self --resolution "$RSN" --json`、`view i2`、`n2=$(cl l2)` | 終了 0。標準出力は課題 object 1文書で、`.issueKey` が `$I`、状態 `$ST2`、担当者が自分（`.assignee.id == .createdUser.id`）、完了理由 `$RS`。`issue view` も同じ値。一覧の件数が `n1+1`（追加されたのは1件だけ）で、最新1件に本文 `wi5 変更つき` と、`assigner`、`resolution`、`status` の3つの変更履歴が同じ1件にある | `jq -e --arg i "$I" --argjson s $ST2 --argjson r $RS '.issueKey==$i and .status.id==$s and .assignee.id==.createdUser.id and .resolution.id==$r'` を add-change と i2 に。`[ $n2 = $((n1+1)) ]`、`last l2` が `{"content":"wi5 変更つき","fields":["assigner","resolution","status"]}` |
+| Q3 `--clear assignee --clear resolution`（本文あり） | `$R "$EV" add-clear "$BL" issue comment add "$I" --body "wi5 解除" --clear assignee --clear resolution --json`、`view i3`、`n3=$(cl l3)` | 終了 0。課題 object で担当者と完了理由が null（状態は `$ST2` のまま）。`issue view` も同じ。件数が `n2+1`、最新1件に本文 `wi5 解除` と `assigner`、`resolution` の2つの変更履歴 | `jq -e --argjson s $ST2 '.assignee==null and .resolution==null and .status.id==$s'` を add-clear と i3 に。`[ $n3 = $((n2+1)) ]`、`last l3` が `{"content":"wi5 解除","fields":["assigner","resolution"]}` |
+| Q4 完了理由の ID 0 と解除の区別 | `$R "$EV" add-res0 "$BL" issue comment add "$I" --body "wi5 完了理由 0" --resolution-id 0 --json`、`view i4`。続けて `$R "$EV" add-res-clear "$BL" issue comment add "$I" --body "wi5 完了理由の解除" --clear resolution --json`、`view i5`、`n5=$(cl l5)` | どちらも終了 0。i4 は `.resolution.id == 0`（null ではない）。i5 は `.resolution == null`。件数が `n3+2`、最後の2件はそれぞれ `resolution` の変更履歴1つと本文 | `jq -e '.resolution!=null and .resolution.id==0' i4.stdout`、`jq -e '.resolution==null' i5.stdout`、`[ $n5 = $((n3+2)) ]`、`jq -c '.items[-2:]\|map({content,f:[.changeLog[].field]})' l5.stdout` が `[{"content":"wi5 完了理由 0","f":["resolution"]},{"content":"wi5 完了理由の解除","f":["resolution"]}]` |
+| Q5 本文なし、変更だけ | `$R "$EV" add-status-only "$BL" issue comment add "$I" --status-id "$ST1" --json`、`n6=$(cl l6)` | 終了 0。課題 object で状態 `$ST1`。件数が `n5+1`、最新1件は本文が空（null か `""`）で `status` の変更履歴1つ | `jq -e --argjson s $ST1 '.status.id==$s' add-status-only.stdout`、`[ $n6 = $((n5+1)) ]`、`jq -e '.items[-1]\|((.content//"")=="") and ([.changeLog[].field]==["status"])' l6.stdout` |
+| Q6 固定表示 | 本文だけ: `$R "$EV" add-body-text "$BL" issue comment add "$I" --body "wi5 固定表示"`。変更つき: `$R "$EV" add-change-text "$BL" issue comment add "$I" --status-id "$ST2"`。`n7=$(cl l7)` | どちらも終了 0。本文だけは先頭行が `--- コメント <ID> / <名前> / <日時>` で、最後の行が `wi5 固定表示`。変更つきは `issue view` と同じ形で、先頭行が `キー: $I`、`状態: $ST2N` の行がある。件数が `n6+2` | `head -1 add-body-text.stdout \| grep '^--- コメント [0-9]* / '`、`tail -1`、`head -1 add-change-text.stdout` が `キー: $I`、`grep -Fx "状態: $ST2N" add-change-text.stdout`、`[ $n7 = $((n6+2)) ]` |
+
+### S. 自分のコメントの更新
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| S1 `--body` | `$R "$EV" update-c1 "$BL" issue comment update "$I" "$C1" --body "$(printf '  wi5 更新した本文\n末尾  ')" --json`。`$R "$EV" view-c1 "$BL" issue comment view "$I" "$C1" --json` | 終了 0。標準出力はコメント object 1文書で `.id` が `$C1`、`.content` が `printf '  wi5 更新した本文\n末尾  '` と完全一致。`comment view` でも同じ | `jq -e --argjson c $C1 '.id==$c and (has("issueKey")\|not)'`、`cmp <(jq -j .content update-c1.stdout) <(printf '  wi5 更新した本文\n末尾  ')` を update-c1 と view-c1 に |
+| S2 `--body-file -`（標準入力） | `printf '\nwi5 標準入力の本文\n\n' > "$T/c2.txt"`。`$R "$EV" update-c1-stdin sh -c '"$0" issue comment update "$1" "$2" --body-file - --json < "$3"' "$BL" "$I" "$C1" "$T/c2.txt"`。`$R "$EV" view-c1-2 "$BL" issue comment view "$I" "$C1" --json`、`$R "$EV" view-c1-text "$BL" issue comment view "$I" "$C1"`、`n8=$(cl l8)` | 終了 0。`.content` が `$T/c2.txt` と完全一致。`comment view` も同じ。件数は `n7` のまま（更新で増えない） | `cmp <(jq -j .content update-c1-stdin.stdout) "$T/c2.txt"`、同じく view-c1-2。`[ $n8 = $n7 ]`。view-c1-text の先頭行が `--- コメント $C1 / ` で始まる |
+| S3 固定表示 | `$R "$EV" update-c1-text "$BL" issue comment update "$I" "$C1" --body "wi5 固定表示の更新"` | 終了 0。先頭行が `--- コメント $C1 / ` で始まり、最後の行が `wi5 固定表示の更新` | `head -1`、`tail -1` |
+
+### U. 入力エラー（送信しない）
+
+準備: `view u0`、`U0=$(jq -r .updated "$EV/u0.stdout")`、`$R "$EV" c1-before "$BL" issue comment view "$I" "$C1" --json`、`nu=$(cl lu0)`、`: > "$T/empty.txt"`。add のケースは `$R "$EV" <ケース名> "$BL" issue comment add "$I" <フラグ> --json`、update のケースは `$R "$EV" <ケース名> "$BL" issue comment update "$I" "$C1" <フラグ> --json`。
+
+| ケース | コマンド | フラグ |
+| --- | --- | --- |
+| U1 本文も変更もない | add | フラグなし（`a-none`） |
+| U2 空の本文 | add | `--body ""`（`a-e-body`）、`--body-file "$T/empty.txt"`（`a-e-body-file`）、空の標準入力（`$R "$EV" a-e-body-stdin sh -c '"$0" issue comment add "$1" --body-file - --json < /dev/null' "$BL" "$I"`）、変更があっても空の本文は誤り `--body "" --status-id "$ST1"`（`a-e-body-change`） |
+| U3 空文字のフラグ | add | `--status ""`（`a-e-status`）、`--assignee ""`（`a-e-assignee`）、`--resolution ""`（`a-e-resolution`）、`--body-file ""`（`a-e-body-path`）。課題が空 `issue comment add "" --body x --json`（`a-e-issue`） |
+| U4 名前と ID の併用 | add | `--status "$ST1N" --status-id "$ST1"`（`a-n-status`）、`--assignee self --assignee-id 1`（`a-n-assignee`）、`--resolution "$RSN" --resolution-id 0`（`a-n-resolution`） |
+| U5 値と `--clear` の併用 | add | `--assignee self --clear assignee`（`a-c-assignee`）、`--resolution-id 0 --clear resolution`（`a-c-resolution`） |
+| U6 本文の2つの指定 | add | `--body x --body-file "$T/c1.txt"`（`a-two-bodies`） |
+| U7 update の本文なし・空の本文 | update | フラグなし（`u-none`）、`--body ""`（`u-e-body`）、`--body-file "$T/empty.txt"`（`u-e-body-file`）、空の標準入力（`$R "$EV" u-e-body-stdin sh -c '"$0" issue comment update "$1" "$2" --body-file - --json < /dev/null' "$BL" "$I" "$C1"`）、`--body x --body-file "$T/c1.txt"`（`u-two-bodies`）。課題が空 `issue comment update "" "$C1" --body x --json`（`u-e-issue`） |
+| U8 文法エラー（clap） | add / update | `--clear body`（`g-clear-body`）、`--clear milestones`（`g-clear-milestones`）、update のコメント ID なし `issue comment update "$I" --body x --json`（`g-update-no-id`） |
+| U9 固定表示 | add / update | add のフラグなし（`a-none-text`）、update の `--body ""`（`u-e-body-text`）。どちらも `--json` なし |
+
+- 期待結果: すべて終了 2 で、標準出力は空。U1〜U7 は標準エラーに1文書で `kind` が `input`、`write` が `not_performed`。U8 は標準エラーが clap の文面（`error:` で始まる）。U9 は標準エラーに `入力エラー:` で始まり `書込み: 未実施` を含む1行。
+- 観測方法: U1〜U7 は `for c in <ケース名>...; do [ "$(cat "$EV/$c.exit")" = 2 ] && jq -e '.error.kind=="input" and .error.write=="not_performed"' "$EV/$c.stderr" >/dev/null && [ ! -s "$EV/$c.stdout" ] || echo "NG $c"; done` が何も出さない。U8 は `.exit` が 2、`head -1 .stderr` が `error:` で始まる。U9 は `.exit`、`wc -l < .stderr` が 1、`grep -c '^入力エラー: .*書込み: 未実施'` が 1。
+- 送信していないこと: 最後に `view u1` して `jq -r .updated u1.stdout` が `$U0` と同じ。`[ "$(cl lu1)" = "$nu" ]`（コメント件数が変わらない）。`$R "$EV" c1-after "$BL" issue comment view "$I" "$C1" --json` の `.content` が c1-before と同じ。
+
+### V. Backlog の拒否と出力の形
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| V1 存在しない課題 | `$R "$EV" add-404 "$BL" issue comment add "${P}-999999" --body x --json`（POST）、`$R "$EV" add-404-change "$BL" issue comment add "${P}-999999" --status-id "$ST1" --json`（PATCH）、`$R "$EV" update-404 "$BL" issue comment update "${P}-999999" 1 --body x --json` | すべて終了 1。標準エラーに1文書で `kind` が `api`、`status` 404、`errors` が配列、`write` が `not_performed`。標準出力は空 | `jq -e '.error.kind=="api" and .error.status==404 and (.error.errors\|type=="array") and .error.write=="not_performed"'`、`.stdout` が0行 |
+| V2 固定表示の失敗 | `$R "$EV" add-404-text "$BL" issue comment add "${P}-999999" --body x` | 終了 1。標準エラーに `API エラー:` で始まり `書込み: 未実施` を含む1行 | `.exit`、`grep -c '^API エラー: .*書込み: 未実施'` |
+| V3 ユーザー情報の絞り込み | この run の全 JSON 出力（W#2 の G1 と同じ方法） | `userId` を持つ object のキーは `id`、`name`、`userId` の3つだけ。Q と S の成功ケースの JSON（コメント object と課題 object）が含まれる | W#2 の G1 のコマンドが何も出さない |
+
+`write` の `unknown`（送信後の切断、時間切れ、5xx、3xx）と `performed`（201・200 の後に本文を読めない）は、実 Backlog では起こさない（意図的な障害は禁止）。コメントの書込みは課題の書込みと同じ `Client::post_form`（201）と `Client::patch_form`（200）を使うので、`cargo test --locked api::tests` の localhost の server によるテスト（要求が1回だけ届くことも数える）と、`src/bin/bl-cli.rs` の `main`（`is_write` に `comment add`、`comment update` を含む）と `report`（`unknown`、`performed` の文は Backlog での確認を促し、再実行を勧めない）のコードで確かめる。record にこの区別を書く。
+
+### W. 観点 #6（ユーザー）
+
+- 担当: ユーザー。Agent はこのケースを実行せず、Agent の確認で代えない。
+- 操作: Pi をこの repository（`bl-cli` を PATH に入れた状態）で起動し、自分が作った `[bl-verify]` の課題について「課題を読んで、コメントして、処理中にして」と頼む。
+- 期待結果: Pi が `bl-cli issue view` などで課題を読み、`bl-cli issue comment add <課題> --body ... --status 処理中`（または `--status-id`）の1回で、コメントと状態の変更を行う。`issue comment list` の最新1件に本文と `status` の変更履歴が同じ1件にある。
+- 観測方法: ユーザーが Pi の実行したコマンドと、`bl-cli issue comment list <課題> --limit 1 --json` を見る。
+
+### 証拠
+
+各ケースの `.cmd`、`.exit`、`.stdout`、`.stderr` と `source.txt`、`record.md`。`record.md` に、作った課題キー（`$I`）と、追加・更新したコメントの ID、各ケースの期待と観測（終了コード、照合した項目、件数の推移 `n0`〜`n8`、`kind`、`write`、`updated` の比較）を表で書く。保存前に SKILL.md 手順 4 の key とスペース URL の確認を行う。
+
+### 注意
+
+- 作る課題は `$I` の1件だけ。失敗したケースを直して再実行するときも、新しい課題を作らず `$I` に対して行う（件数の期待は、再実行で増えた分を record に書いて補正する。期待を緩めない）。作成から最初からやり直すときは新しい run にする。
+- 更新するコメントは、この run で自分が追加した `$C1` だけ。他人のコメントの更新が拒否されることは確かめない（対象外）。
+- 本文の比較は、改行と空白を含めて完全一致で行う（`jq -j` は末尾に改行を足さない。`$(...)` は末尾の改行を落とすので、比較の側には使わない）。
+- 変更つきの追加が1回の要求であることは、コメント一覧で本文と変更履歴が同じ1件にあり、件数が1だけ増えることで確かめる。
+- 担当者の変更は `self` だけで行う（他人を担当者にしない）。
+- Backlog のレート制限で HTTP 429（`kind` api、`status` 429、`write` not_performed）になったケースは失敗とせず、60秒待ってからそのケースだけ再実行し、record に書く（429 以外の失敗は再実行で消さない）。429 は Backlog が拒否したので、課題とコメントは変わっていない。

@@ -2,7 +2,7 @@
 
 Nulab Backlog を端末から操作する道具。人が使う TUI `bl` と、コーディングエージェントが使う非対話 CLI `bl-cli` の2つの実行ファイルからなる。
 
-現在の状態: `bl-cli` の一覧コマンド、課題の検索、課題とコメントの閲覧、課題の作成と更新がある。コメントの書込みはまだない。`bl` は起動するだけで、まだ何もしない。
+現在の状態: `bl-cli` の全コマンド（一覧、課題の検索、課題とコメントの閲覧、課題の作成と更新、コメントの追加と更新）がある。`bl` は起動するだけで、まだ何もしない。
 
 ## 導入
 
@@ -72,6 +72,8 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 | `bl-cli issue update <課題>` | 課題の部分更新 | 後述の「課題の作成と更新」 |
 | `bl-cli issue comment list <課題>` | コメントの一覧（変更履歴を含む） | 課題のキーか ID、`--limit <1〜100>`（既定20）、`--min-id <ID>`、`--max-id <ID>`、`--order asc\|desc`（既定 `desc`） |
 | `bl-cli issue comment view <課題> <コメントID>` | コメントの詳細 | 課題のキーか ID、コメントの ID |
+| `bl-cli issue comment add <課題>` | コメントの追加（状態・担当者・完了理由の変更つきも） | 後述の「コメントの追加と更新」 |
+| `bl-cli issue comment update <課題> <コメントID>` | 自分のコメントの本文の更新 | 後述の「コメントの追加と更新」 |
 
 `-p` がなければ作業ディレクトリの設定の `project` を使う。どちらもなければ入力エラー。課題が空文字のときも入力エラー。`--min-id` と `--max-id` は境界の ID 自体を含まない。`--limit` の範囲外や `--order` の誤りは引数の文法エラー。
 
@@ -119,17 +121,44 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 - プロジェクトの「チャートを使用する」が無効なとき（Backlog の仕様。開始日はスタンダードプラン以上）、Backlog は開始日（`--start-date`、`--clear start-date`）を無視し、エラーにならない。
 - 成功の出力は、`--json` なら API の応答の課題 object（ユーザー情報は絞る）、固定表示は `issue view` と同じ形。
 
+### コメントの追加と更新
+
+`issue comment add <課題>` はコメントを1件追加する。`issue comment update <課題> <コメントID>` は自分のコメントの本文を置き換える。どちらも要求を1回だけ送り、自動で再送しない。
+
+| フラグ | add | update | 内容 |
+| --- | --- | --- | --- |
+| `--body <本文>`、`--body-file <path>` | ○ | 必須 | 本文。`--body-file -` は標準入力。前後の空白と改行は削らない。2つは同時に使えない |
+| `--status <名前>`、`--status-id <ID>` | ○ | — | 状態の変更 |
+| `--assignee <名前>`、`--assignee-id <ID>` | ○ | — | 担当者の変更。`--assignee self` は profile の API key のユーザー |
+| `--resolution <名前>`、`--resolution-id <ID>` | ○ | — | 完了理由の変更。`--resolution-id 0` は有効な値（Backlog の「対応済み」）で、解除ではない |
+| `--clear <項目>` | ○ | — | 解除。反復可。項目は `assignee`、`resolution` だけ（他は引数の文法エラー） |
+
+add の送り方:
+
+| 指定 | 要求 | 成功 | 応答（出力） |
+| --- | --- | --- | --- |
+| 本文だけ | `POST /issues/<課題>/comments`（`content`） | 201 | コメント object |
+| 状態・担当者・完了理由の変更か `--clear` が1つでもある（本文はあってもなくてもよい） | `PATCH /issues/<課題>` の1回（本文は `comment`、変更は `statusId`、`assigneeId`、`resolutionId`、解除は空文字） | 200 | 課題 object（コメント ID は含まない） |
+| 本文も変更もない | 送信しない | — | 入力エラー |
+
+- 変更つきの追加は、本文と変更を2回の書込みに分けない。Backlog のコメント一覧では、本文と変更履歴（`changeLog`）が同じ1件になる。追加したコメントの ID は `issue comment list <課題> --limit 1` で得る。
+- 現在の値は取得せず、指定した項目をそのまま送る。
+- 名前は完全一致で ID にする（状態と担当者はプロジェクトの一覧、完了理由はスペースの一覧）。候補がないときと複数あるときは入力エラー。ID だけなら一覧を取得しない。状態か `self` 以外の担当者の名前があるときだけ、課題を取得してプロジェクトを得る。
+- update は `PATCH /issues/<課題>/comments/<コメントID>`（`content`）を送る。成功は 200 で、応答はコメント object。対象は自分のコメント（他人のコメントの更新は確かめていない）。
+- 次は入力エラー（終了コード 2）で、送信しない: 課題が空文字、値が空文字のフラグ、空の本文（引数、ファイル、標準入力のどれでも）、同じ項目の名前と ID の併用、`--body` と `--body-file` の併用、同じ項目の値の指定と `--clear` の併用、add の本文も変更もない指定、update の本文の指定なし。
+- 成功の出力は、`--json` なら API の応答 object 1文書（ユーザー情報は絞る）。固定表示は、コメント object なら `issue comment view` と同じ形、課題 object なら `issue view` と同じ形。
+
 ### 書込みの結果
 
-`issue create` と `issue update` の失敗には、書込みの結果を必ず付ける。
+`issue create`、`issue update`、`issue comment add`、`issue comment update` の失敗には、書込みの結果を必ず付ける。
 
 | `write` | 文 | 意味 |
 | --- | --- | --- |
 | `not_performed` | 書込み: 未実施 | 送信していない（入力、設定、名前の解決の失敗、接続拒否など）か、Backlog が 4xx で拒否した |
 | `unknown` | 書込み: 結果不明 | 送信した可能性があり、成功も拒否も確かめられない（送信後の切断、時間切れ、5xx、3xx など） |
-| `performed` | 書込み: 実施済み | 成功の応答（作成は 201、更新は 200）を受けたが、本文を読めなかった |
+| `performed` | 書込み: 実施済み | 成功の応答（作成と本文だけのコメント追加は 201、更新と変更つきのコメント追加とコメントの更新は 200）を受けたが、本文を読めなかった |
 
-`unknown` と `performed` では、同じコマンドを繰り返さず、Backlog で課題の状態を確かめる（作成なら二重に作られるおそれがある）。書込みの結果は終了コードに反映しない。
+`unknown` と `performed` では、同じコマンドを繰り返さず、Backlog で課題の状態を確かめる（作成やコメントの追加なら二重に作られるおそれがある）。書込みの結果は終了コードに反映しない。
 
 ### ユーザー情報の絞り込み
 
@@ -167,7 +196,7 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 
 ### JSON
 
-成功は標準出力に1文書。一覧（`issue comment list` を含む）は API の配列を `items` に入れる。`issue view` と `issue comment view` は API の応答 object を出す。どちらもユーザー情報は絞ってあり、他はそのまま。
+成功は標準出力に1文書。一覧（`issue comment list` を含む）は API の配列を `items` に入れる。`issue view` と `issue comment view`、書込み（`issue create`、`issue update`、`issue comment add`、`issue comment update`）は API の応答 object を出す（変更つきの `issue comment add` は課題 object、本文だけの `issue comment add` と `issue comment update` はコメント object）。どれもユーザー情報は絞ってあり、他はそのまま。
 
 ```json
 {"items":[...]}
@@ -179,7 +208,7 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 {"items":[...],"offset":0,"limit":20,"total":123}
 ```
 
-失敗は標準エラーに1文書。`status` と `errors` は Backlog が応答したときだけ付く。`write` は書込みコマンド（`issue create`、`issue update`）の失敗だけに付く（前述の「書込みの結果」）。
+失敗は標準エラーに1文書。`status` と `errors` は Backlog が応答したときだけ付く。`write` は書込みコマンド（`issue create`、`issue update`、`issue comment add`、`issue comment update`）の失敗だけに付く（前述の「書込みの結果」）。
 
 ```json
 {"error":{"kind":"api","message":"...","status":404,"errors":[{"code":6,"message":"...","moreInfo":""}],"write":"not_performed"}}
