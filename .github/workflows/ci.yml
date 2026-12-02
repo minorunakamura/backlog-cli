@@ -7,7 +7,7 @@ on:
 
 jobs:
   check:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       # rustup が rust-toolchain.toml の版と components を入れる
