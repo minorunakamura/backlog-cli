@@ -9,7 +9,8 @@ use backlog_cli::api::{self, Client};
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
 use backlog_cli::tui::state::{
-    Effect, IssuePage, Msg, PAGE_SIZE, Resolved, State, parse_issues, parse_project, parse_projects,
+    Effect, IssueDetail, IssuePage, Msg, PAGE_SIZE, Resolved, State, parse_issue_detail,
+    parse_issues, parse_project, parse_projects,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, config};
@@ -32,7 +33,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 fn main() -> ExitCode {
     let cli = Cli::parse();
     // 設定の誤りは、端末を切り替える前に標準エラーへ出す。
-    let (client, project, status_names) = match setup(&cli) {
+    let (client, space_url, project, status_names) = match setup(&cli) {
         Ok(setup) => setup,
         Err(err) => {
             eprintln!("{}", describe(&err));
@@ -45,6 +46,7 @@ fn main() -> ExitCode {
     let result = run(
         &mut terminal,
         Arc::new(client),
+        Arc::new(space_url),
         project,
         status_names,
         color,
@@ -59,7 +61,8 @@ fn main() -> ExitCode {
     }
 }
 
-fn setup(cli: &Cli) -> Result<(Client, Option<String>, Vec<String>), Error> {
+/// 接続の client、ブラウザで開く URL の基底（profile の `spaceUrl`）、作業ディレクトリの設定。
+fn setup(cli: &Cli) -> Result<(Client, String, Option<String>, Vec<String>), Error> {
     if cli.profile.is_empty() {
         return Err(Error::input("--profile の値が空です"));
     }
@@ -76,50 +79,58 @@ fn setup(cli: &Cli) -> Result<(Client, Option<String>, Vec<String>), Error> {
         .and_then(|i| i.list)
         .and_then(|l| l.status)
         .unwrap_or_default();
-    Ok((client, project, status_names))
+    Ok((client, profile.space_url, project, status_names))
 }
 
 fn run(
     terminal: &mut ratatui::DefaultTerminal,
     client: Arc<Client>,
+    space_url: Arc<String>,
     project: Option<String>,
     status_names: Vec<String>,
     color: bool,
 ) -> std::io::Result<()> {
     let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
     let (mut state, effects) = State::new(project, status_names);
-    spawn_all(&client, &tx, effects);
+    let spawn_all = |effects| spawn_all(&client, &space_url, &tx, effects);
+    spawn_all(effects);
     while !state.quit {
-        terminal.draw(|frame| view::draw(frame, &state, color))?;
+        let mut max_scroll = 0;
+        terminal.draw(|frame| max_scroll = view::draw(frame, &state, color))?;
+        state.update(Msg::DetailScrollLimit { max: max_scroll });
         if event::poll(POLL_INTERVAL)? {
             // 大きさの変更は、次の描画で反映する。
             if let Event::Key(key) = event::read()?
                 && key.kind == KeyEventKind::Press
             {
-                let effects = state.update(Msg::Key(key));
-                spawn_all(&client, &tx, effects);
+                spawn_all(state.update(Msg::Key(key)));
             }
         }
         while let Ok(msg) = rx.try_recv() {
-            let effects = state.update(msg);
-            spawn_all(&client, &tx, effects);
+            spawn_all(state.update(msg));
         }
     }
     Ok(())
 }
 
 /// 要求ごとに thread を作り、結果を channel に送る。終了後に届いた結果は捨てられる。
-fn spawn_all(client: &Arc<Client>, tx: &Sender<Msg>, effects: Vec<Effect>) {
+fn spawn_all(
+    client: &Arc<Client>,
+    space_url: &Arc<String>,
+    tx: &Sender<Msg>,
+    effects: Vec<Effect>,
+) {
     for effect in effects {
         let client = Arc::clone(client);
+        let space_url = Arc::clone(space_url);
         let tx = tx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(perform(&client, effect));
+            let _ = tx.send(perform(&client, &space_url, effect));
         });
     }
 }
 
-fn perform(client: &Client, effect: Effect) -> Msg {
+fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
     match effect {
         Effect::FetchProjects { generation } => Msg::ProjectsLoaded {
             generation,
@@ -150,6 +161,37 @@ fn perform(client: &Client, effect: Effect) -> Msg {
                     .map_err(|e| describe(&e)),
             }
         }
+        Effect::FetchIssueDetail { target } => Msg::IssueDetailLoaded {
+            result: fetch_issue_detail(client, &target.key).map_err(|e| describe(&e)),
+            target,
+        },
+        Effect::OpenInBrowser { key } => Msg::BrowserOpened {
+            result: open_in_browser(space_url, &key),
+        },
+    }
+}
+
+fn fetch_issue_detail(client: &Client, key: &str) -> Result<IssueDetail, Error> {
+    let issue = client.get(&format!("/issues/{}", api::path_segment(key)))?;
+    parse_issue_detail(&issue).ok_or_else(|| Error::network("Backlog の課題の応答の形が違います"))
+}
+
+/// 課題の URL（`<spaceUrl>/view/<課題キー>`）を macOS の `open` に渡す。shell は介さない。
+fn open_in_browser(space_url: &str, key: &str) -> Result<(), String> {
+    let url = format!("{space_url}/view/{}", api::path_segment(key));
+    let status = std::process::Command::new("open")
+        .arg(&url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("ブラウザで開けませんでした: open を起動できません（{e}）"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "ブラウザで開けませんでした: open が失敗しました（{status}）"
+        ))
     }
 }
 
@@ -175,8 +217,10 @@ fn resolve_project(
     status_names: &[String],
 ) -> Result<Resolved, Error> {
     let segment = api::path_segment(project);
-    let project = parse_project(&client.get(&format!("/projects/{segment}"))?)
+    let value = client.get(&format!("/projects/{segment}"))?;
+    let project = parse_project(&value)
         .ok_or_else(|| Error::network("Backlog のプロジェクトの応答の形が違います"))?;
+    let markdown = value.get("textFormattingRule").and_then(Value::as_str) == Some("markdown");
     let mut status_ids = Vec::new();
     if !status_names.is_empty() {
         let list = client.get(&format!("/projects/{segment}/statuses"))?;
@@ -187,6 +231,7 @@ fn resolve_project(
     Ok(Resolved {
         project,
         status_ids,
+        markdown,
     })
 }
 

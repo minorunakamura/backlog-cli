@@ -9,6 +9,9 @@ use serde_json::Value;
 /// 課題一覧の1ページの件数（`bl-cli issue list` の既定と同じ）。
 pub const PAGE_SIZE: u32 = 20;
 
+/// 詳細のパネルで PageUp、PageDown が動かす行数。
+const DETAIL_PAGE_LINES: isize = 10;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
     pub id: u64,
@@ -31,6 +34,43 @@ pub struct IssueRow {
 pub struct Resolved {
     pub project: Project,
     pub status_ids: Vec<u64>,
+    /// プロジェクトの `textFormattingRule` が `markdown` か。偽なら本文を原文のまま出す。
+    pub markdown: bool,
+}
+
+/// `GET /issues/:key` から得た、課題の詳細。日時は API の値のまま。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssueDetail {
+    pub key: String,
+    pub summary: String,
+    pub issue_type: String,
+    pub status: String,
+    pub priority: String,
+    pub assignee: String,
+    pub created_user: String,
+    pub created: String,
+    pub updated: String,
+    pub description: String,
+}
+
+/// 課題の詳細の要求の対象。`generation` は要求のたびに新しくなる。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetailTarget {
+    pub generation: u64,
+    pub key: String,
+}
+
+/// 課題の詳細のパネル。課題一覧で選択中の課題の詳細を出す。
+#[derive(Debug, Default)]
+pub struct DetailPanel {
+    /// 表示中の詳細。
+    pub shown: Option<IssueDetail>,
+    /// 送信中の要求。
+    pub pending: Option<DetailTarget>,
+    /// 本文の表示を始める行。
+    pub scroll: u16,
+    /// 描画で分かった、スクロールの上限。
+    max_scroll: u16,
 }
 
 /// 取得した1ページ。`total` は件数も取得したときだけある。
@@ -63,6 +103,18 @@ pub enum Msg {
         target: IssueTarget,
         result: Result<IssuePage, String>,
     },
+    IssueDetailLoaded {
+        target: DetailTarget,
+        result: Result<IssueDetail, String>,
+    },
+    /// ブラウザで開く操作の結果。
+    BrowserOpened {
+        result: Result<(), String>,
+    },
+    /// 描画で分かった、詳細のパネルのスクロールの上限。
+    DetailScrollLimit {
+        max: u16,
+    },
 }
 
 /// 実行する通信。結果は対応する `Msg` で返す。
@@ -83,12 +135,17 @@ pub enum Effect {
         status_ids: Vec<u64>,
         with_count: bool,
     },
+    /// 課題の詳細。
+    FetchIssueDetail { target: DetailTarget },
+    /// 課題をブラウザで開く。通信ではないが、終了を待つので thread で行う。
+    OpenInBrowser { key: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
     Projects,
     Issues,
+    Detail,
 }
 
 /// 取得した1ページと、その中の選択位置。
@@ -140,6 +197,7 @@ pub struct State {
     pub projects_pending: Option<u64>,
     pub focus: Focus,
     pub issue_list: Option<IssueList>,
+    pub detail: DetailPanel,
     /// 作業ディレクトリの設定 `issue.list.status`。
     status_names: Vec<String>,
     pub error: Option<String>,
@@ -157,6 +215,7 @@ impl State {
             projects_pending: None,
             focus: Focus::Projects,
             issue_list: None,
+            detail: DetailPanel::default(),
             status_names,
             error: None,
             quit: false,
@@ -250,9 +309,34 @@ impl State {
                             },
                         );
                         list.page = target.page;
+                        return self.sync_detail();
                     }
                     Err(message) => self.error = Some(message),
                 }
+                Vec::new()
+            }
+            Msg::IssueDetailLoaded { target, result } => {
+                // 要求の対象が送信中のものと違えば、古い応答として捨てる。
+                if self.detail.pending.as_ref() != Some(&target) {
+                    return Vec::new();
+                }
+                self.detail.pending = None;
+                match result {
+                    Ok(detail) => self.detail.shown = Some(detail),
+                    // 失敗なら元の表示を保つ。
+                    Err(message) => self.error = Some(message),
+                }
+                Vec::new()
+            }
+            Msg::BrowserOpened { result } => {
+                if let Err(message) = result {
+                    self.error = Some(message);
+                }
+                Vec::new()
+            }
+            Msg::DetailScrollLimit { max } => {
+                self.detail.max_scroll = max;
+                self.detail.scroll = self.detail.scroll.min(max);
                 Vec::new()
             }
         }
@@ -273,12 +357,24 @@ impl State {
             KeyCode::Char('r') => match self.focus {
                 Focus::Projects => vec![self.fetch_projects()],
                 Focus::Issues => self.refresh_issues(),
+                Focus::Detail => self.refresh_detail(),
             },
-            KeyCode::Tab | KeyCode::BackTab => {
+            KeyCode::Tab => {
                 if self.issue_list.is_some() {
                     self.focus = match self.focus {
                         Focus::Projects => Focus::Issues,
+                        Focus::Issues => Focus::Detail,
+                        Focus::Detail => Focus::Projects,
+                    };
+                }
+                Vec::new()
+            }
+            KeyCode::BackTab => {
+                if self.issue_list.is_some() {
+                    self.focus = match self.focus {
+                        Focus::Projects => Focus::Detail,
                         Focus::Issues => Focus::Projects,
+                        Focus::Detail => Focus::Issues,
                     };
                 }
                 Vec::new()
@@ -287,13 +383,17 @@ impl State {
                 self.focus = Focus::Projects;
                 Vec::new()
             }
-            KeyCode::Down | KeyCode::Char('j') => {
-                self.move_cursor(1);
-                Vec::new()
-            }
-            KeyCode::Up | KeyCode::Char('k') => {
-                self.move_cursor(-1);
-                Vec::new()
+            KeyCode::Down | KeyCode::Char('j') => self.move_cursor(1),
+            KeyCode::Up | KeyCode::Char('k') => self.move_cursor(-1),
+            KeyCode::PageDown if self.focus == Focus::Detail => self.move_cursor(DETAIL_PAGE_LINES),
+            KeyCode::PageUp if self.focus == Focus::Detail => self.move_cursor(-DETAIL_PAGE_LINES),
+            KeyCode::Char('o') if self.focus != Focus::Projects => {
+                match self.selected_issue_key() {
+                    Some(key) => vec![Effect::OpenInBrowser {
+                        key: key.to_string(),
+                    }],
+                    None => Vec::new(),
+                }
             }
             KeyCode::Enter if self.focus == Focus::Projects => {
                 let Some(project) = self.projects.get(self.project_cursor) else {
@@ -316,7 +416,8 @@ impl State {
         }
     }
 
-    fn move_cursor(&mut self, delta: isize) {
+    /// フォーカスのあるパネルの選択を動かす。詳細のパネルでは本文をスクロールする。
+    fn move_cursor(&mut self, delta: isize) -> Vec<Effect> {
         let (cursor, len) = match self.focus {
             Focus::Projects => (&mut self.project_cursor, self.projects.len()),
             Focus::Issues => {
@@ -325,16 +426,70 @@ impl State {
                     .as_mut()
                     .and_then(|l| l.pages.get_mut(&l.page))
                 else {
-                    return;
+                    return Vec::new();
                 };
                 let len = page.issues.len();
                 (&mut page.selected, len)
             }
+            Focus::Detail => {
+                let detail = &mut self.detail;
+                let scroll = usize::from(detail.scroll).saturating_add_signed(delta);
+                detail.scroll = u16::try_from(scroll)
+                    .unwrap_or(u16::MAX)
+                    .min(detail.max_scroll);
+                return Vec::new();
+            }
         };
         if len == 0 {
-            return;
+            return Vec::new();
         }
         *cursor = cursor.saturating_add_signed(delta).min(len - 1);
+        if self.focus == Focus::Issues {
+            self.sync_detail()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// 課題一覧で選択中の課題のキー。
+    fn selected_issue_key(&self) -> Option<&str> {
+        let page = self.issue_list.as_ref()?.current()?;
+        page.issues.get(page.selected).map(|i| i.key.as_str())
+    }
+
+    /// 詳細のパネルを、課題一覧で選択中の課題に合わせる。別の課題なら表示を消して取得する。
+    fn sync_detail(&mut self) -> Vec<Effect> {
+        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+            self.detail = DetailPanel::default();
+            return Vec::new();
+        };
+        let current = match &self.detail.pending {
+            Some(pending) => Some(&pending.key),
+            None => self.detail.shown.as_ref().map(|d| &d.key),
+        };
+        if current == Some(&key) {
+            return Vec::new();
+        }
+        self.detail = DetailPanel::default();
+        vec![self.fetch_detail(key)]
+    }
+
+    /// 詳細を取得し直す。失敗したら表示中の詳細を保つ。
+    fn refresh_detail(&mut self) -> Vec<Effect> {
+        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+            return Vec::new();
+        };
+        self.error = None;
+        vec![self.fetch_detail(key)]
+    }
+
+    fn fetch_detail(&mut self, key: String) -> Effect {
+        let target = DetailTarget {
+            generation: self.generation(),
+            key,
+        };
+        self.detail.pending = Some(target.clone());
+        Effect::FetchIssueDetail { target }
     }
 
     fn generation(&mut self) -> u64 {
@@ -353,6 +508,7 @@ impl State {
         let generation = self.generation();
         self.error = None;
         self.focus = Focus::Issues;
+        self.detail = DetailPanel::default();
         self.issue_list = Some(IssueList {
             project: project.clone(),
             resolved: None,
@@ -421,7 +577,7 @@ impl State {
         // 訪問済みのページは取得し直さず、選択位置ごと戻る。
         if list.pages.contains_key(&page) {
             list.page = page;
-            return Vec::new();
+            return self.sync_detail();
         }
         let target = IssueTarget {
             generation: list.generation,
@@ -463,20 +619,25 @@ pub fn parse_project(value: &Value) -> Option<Project> {
     })
 }
 
+/// `GET /issues/:key` の応答から、課題の詳細を得る。値がない項目（担当者、本文など）は空文字にする。
+pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
+    issue.as_object()?;
+    Some(IssueDetail {
+        key: text(issue, "issueKey"),
+        summary: text(issue, "summary"),
+        issue_type: name(issue, "issueType"),
+        status: name(issue, "status"),
+        priority: name(issue, "priority"),
+        assignee: name(issue, "assignee"),
+        created_user: name(issue, "createdUser"),
+        created: text(issue, "created"),
+        updated: text(issue, "updated"),
+        description: text(issue, "description"),
+    })
+}
+
 /// `GET /issues` の応答から、課題一覧の行を得る。
 pub fn parse_issues(value: &Value) -> Option<Vec<IssueRow>> {
-    let text = |issue: &Value, key: &str| match issue.get(key) {
-        Some(Value::String(s)) => s.clone(),
-        _ => String::new(),
-    };
-    let name = |issue: &Value, key: &str| {
-        issue
-            .get(key)
-            .and_then(|v| v.get("name"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
     value
         .as_array()?
         .iter()
@@ -491,6 +652,23 @@ pub fn parse_issues(value: &Value) -> Option<Vec<IssueRow>> {
             })
         })
         .collect()
+}
+
+/// `v[key]` の文字列。文字列でない、ないときは空文字。
+fn text(v: &Value, key: &str) -> String {
+    match v.get(key) {
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    }
+}
+
+/// `v[key].name` の文字列。ないときは空文字。
+fn name(v: &Value, key: &str) -> String {
+    v.get(key)
+        .and_then(|v| v.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
 }
 
 #[cfg(test)]
@@ -561,6 +739,7 @@ mod tests {
             result: Ok(Resolved {
                 project: resolved,
                 status_ids: Vec::new(),
+                markdown: true,
             }),
         });
         let [effect] = effects.as_slice() else {
@@ -616,6 +795,13 @@ mod tests {
         assert_eq!(shown_keys(&state), vec!["BBB-0", "BBB-1"]);
     }
 
+    /// 課題一覧の取得を含むか。選択の課題が変わると詳細の取得は出るので、それとは分けて見る。
+    fn fetches_issues(effects: &[Effect]) -> bool {
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::FetchIssues { .. }))
+    }
+
     fn selected(state: &State) -> usize {
         state
             .issue_list
@@ -653,12 +839,12 @@ mod tests {
         assert_eq!(shown_keys(&state)[0], "P1-0");
 
         // 訪問済みの前のページへ戻る: 取得せず、選択位置が残る。
-        assert_eq!(state.update(key(KeyCode::Char('p'))), Vec::new());
+        assert!(!fetches_issues(&state.update(key(KeyCode::Char('p')))));
         assert_eq!(shown_keys(&state)[0], "P0-0");
         assert_eq!(selected(&state), 2);
 
         // 次のページも訪問済み。
-        assert_eq!(state.update(key(KeyCode::Char('n'))), Vec::new());
+        assert!(!fetches_issues(&state.update(key(KeyCode::Char('n')))));
         assert_eq!(shown_keys(&state)[0], "P1-0");
     }
 
@@ -695,7 +881,7 @@ mod tests {
         assert_eq!(shown_keys(&state)[0], "P1-0");
         assert_eq!(selected(&state), 1);
         assert!(state.error.as_deref().unwrap().contains("429"));
-        assert_eq!(state.update(key(KeyCode::Char('p'))), Vec::new());
+        assert!(!fetches_issues(&state.update(key(KeyCode::Char('p')))));
         assert_eq!(shown_keys(&state)[0], "P0-0");
 
         // 再取得が成功したら、保持していた他のページを捨てる。
@@ -741,6 +927,7 @@ mod tests {
             result: Ok(Resolved {
                 project: project(1, "AAA"),
                 status_ids: Vec::new(),
+                markdown: true,
             }),
         });
         assert_eq!(effects, Vec::new());
@@ -752,11 +939,163 @@ mod tests {
             result: Ok(Resolved {
                 project: project(2, "BBB"),
                 status_ids: Vec::new(),
+                markdown: true,
             }),
         });
         assert!(
             matches!(effects.as_slice(), [Effect::FetchIssues { .. }]),
             "{effects:?}"
+        );
+    }
+
+    fn detail(key: &str) -> IssueDetail {
+        IssueDetail {
+            key: key.to_string(),
+            summary: format!("{key} の件名"),
+            issue_type: "タスク".to_string(),
+            status: "未対応".to_string(),
+            priority: "中".to_string(),
+            assignee: String::new(),
+            created_user: "作成者".to_string(),
+            created: "2026-12-01T00:00:00Z".to_string(),
+            updated: "2026-12-01T00:00:00Z".to_string(),
+            description: format!("{key} の本文"),
+        }
+    }
+
+    /// 要求の一覧から、課題の詳細の要求の対象を得る。
+    fn detail_target_of(effects: &[Effect]) -> DetailTarget {
+        let [Effect::FetchIssueDetail { target }] = effects else {
+            panic!("{effects:?}");
+        };
+        target.clone()
+    }
+
+    fn shown_detail_key(state: &State) -> Option<String> {
+        state.detail.shown.as_ref().map(|d| d.key.clone())
+    }
+
+    #[test]
+    fn detail_response_for_previous_issue_is_discarded_after_moving_selection() {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        // 課題一覧が届くと、選択中の先頭の課題の詳細を要求する。
+        let effects = state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        let old = detail_target_of(&effects);
+        assert_eq!(old.key, "AAA-0");
+
+        // 応答が届く前に、別の課題へ選択を移す。
+        let effects = state.update(key(KeyCode::Down));
+        let new = detail_target_of(&effects);
+        assert_eq!(new.key, "AAA-1");
+
+        // 前の課題の応答が後から届いても、表示に反映しない。
+        state.update(Msg::IssueDetailLoaded {
+            target: old,
+            result: Ok(detail("AAA-0")),
+        });
+        assert_eq!(shown_detail_key(&state), None);
+
+        // 選択中の課題の応答は反映する。
+        state.update(Msg::IssueDetailLoaded {
+            target: new,
+            result: Ok(detail("AAA-1")),
+        });
+        assert_eq!(shown_detail_key(&state), Some("AAA-1".to_string()));
+    }
+
+    #[test]
+    fn failed_detail_refresh_keeps_shown_detail() {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        let effects = state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("AAA-0")),
+        });
+
+        // 詳細のパネルへ移り、r で取得し直す。失敗したら元の詳細を保ち、エラーを出す。
+        state.update(key(KeyCode::Tab));
+        assert_eq!(state.focus, Focus::Detail);
+        let effects = state.update(key(KeyCode::Char('r')));
+        let refresh = detail_target_of(&effects);
+        assert_eq!(refresh.key, "AAA-0");
+        state.update(Msg::IssueDetailLoaded {
+            target: refresh,
+            result: Err("通信エラー: 時間切れ".to_string()),
+        });
+        assert_eq!(state.detail.shown, Some(detail("AAA-0")));
+        assert!(state.error.as_deref().unwrap().contains("時間切れ"));
+
+        // 成功したら表示を入れ替え、エラーを消す。
+        let effects = state.update(key(KeyCode::Char('r')));
+        let mut updated = detail("AAA-0");
+        updated.description = "更新後の本文".to_string();
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(updated.clone()),
+        });
+        assert_eq!(state.detail.shown, Some(updated));
+        assert_eq!(state.error, None);
+    }
+
+    #[test]
+    fn detail_scroll_stays_within_limit_and_resets_on_another_issue() {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        state.update(Msg::DetailScrollLimit { max: 12 });
+        state.update(key(KeyCode::Tab));
+        state.update(key(KeyCode::Down));
+        assert_eq!(state.detail.scroll, 1);
+        state.update(key(KeyCode::PageDown));
+        state.update(key(KeyCode::PageDown));
+        assert_eq!(state.detail.scroll, 12);
+        state.update(key(KeyCode::PageUp));
+        assert_eq!(state.detail.scroll, 2);
+
+        // 課題一覧で別の課題を選ぶと、本文の先頭から出す。
+        state.update(key(KeyCode::BackTab));
+        assert_eq!(state.focus, Focus::Issues);
+        state.update(key(KeyCode::Down));
+        assert_eq!(state.detail.scroll, 0);
+    }
+
+    #[test]
+    fn open_in_browser_targets_selected_issue() {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        state.update(key(KeyCode::Down));
+        assert_eq!(
+            state.update(key(KeyCode::Char('o'))),
+            vec![Effect::OpenInBrowser {
+                key: "AAA-1".to_string()
+            }]
         );
     }
 

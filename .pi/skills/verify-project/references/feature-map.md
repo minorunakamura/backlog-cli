@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）。
-- 対象外（まだ節がない）: TUI の課題の詳細、コメント、検索、書込み、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）。
+- 対象外（まだ節がない）: TUI のコメントと変更履歴、検索、書込み、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -566,3 +566,58 @@ HA ls | jq -r --arg p "$PANE" '[.. | objects | select(.pane?==$p)] | length'   #
 - `seed-pages.sh` が作るのは、足りない件数の `[bl-verify] blverifypages` の課題だけ。2回目以降は総数が足りていれば作らない。
 - 課題の総数が変わると（他の検証で課題を作るなど）、T2、T3 の期待の並びも変わる。期待は毎回その場で `"$BL"` から取る。
 - 自動テストが担う保証: 古い応答を捨てる（`response_for_previous_project_is_discarded_after_switching`）、訪問済みのページで取得しない（`returning_to_visited_page_keeps_selection_without_fetching`）、再取得の失敗で元の表示を保つ（`failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages`）、小さい端末の案内（`tui::view::tests::small_terminal_shows_only_the_guide`）。この節の実操作は、それらを実端末で置き換えない。
+
+## Work Item #7: 課題の詳細
+
+- 担当: D1〜D9 は Agent（Worker が実行し、Root が自分で再実行して照合する）。D10 はユーザー。
+- 入口: `bl`（`target/debug/bl`）を、herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。製品は GET だけ（ブラウザで開く操作は `open` の起動だけ）。
+- 書込み: 準備の `scripts/seed-detail.sh` だけが、検証用の課題（件名 `[bl-verify] blverifydetail D1 <U+009B>31m`、Markdown の本文）がプロジェクトの新しい100件になければ1件作る。あれば作らず、件名か本文が期待と違うときだけその課題を更新する。削除はできないので課題は残る。
+- 制御文字: Backlog は保存時に ESC などの C0 の制御文字と DEL を落とし、U+0085、U+009B などの C1 の制御文字は残す（2026-12-02 に確認）。実 Backlog で無害化を確かめるのは C1 の U+009B（8bit の CSI）。ESC の無害化は自動テスト（`sanitize` と `tui::view::tests::markdown_project_body_is_formatted`）が保証する。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（開発用スペースの設定。Agent はプロジェクトの設定を変えない）。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。詳細の取得（`GET /issues/:key`）は検索 API ではないが、選択の移動ごとに1回出るので、キーは連打しない。
+- 詳細は課題一覧の下のパネルに出る。フォーカスは `Tab` で プロジェクト → 課題 → 詳細 の順。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+"$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown であること
+.pi/skills/verify-project/scripts/seed-detail.sh "$BL" "$P" | tee "$EV/seed-detail.txt"   # "<課題キー> <created|unchanged>"
+D1=$(cut -d' ' -f1 "$EV/seed-detail.txt")
+"$BL" issue view "$D1" --json > "$EV/d1-view.json"
+jq -r '.created, .updated' "$EV/d1-view.json"   # API の UTC。期待の JST は +9時間
+# ブラウザで開く操作の観測: 引数をファイルに書くだけの `open` の shim（PATH の先頭に置く）
+SHIM=$(mktemp -d -t bl-open); printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > %s/argv.txt\n' "$SHIM" > "$SHIM/open"; chmod +x "$SHIM/open"
+```
+
+### D. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| D1 詳細が出る | `hc send "$TT" "clear; PATH=$SHIM:\$PATH $BLT"`、3秒後に `hc keys "$TT" enter`、4秒後に `d1a-list`。課題一覧で `$D1` の行まで `down` を送り（行の位置は d1a の画面から数える）、3秒後に `d1b-detail` | 課題一覧の下に「詳細 $D1」のパネル。件名、`種別 … 状態 … 優先度 … 担当者 …`、`作成者 …  作成 …  更新 …（JST）`、区切り線、本文 | 画面のテキスト |
+| D2 Markdown の整形 | d1b の画面 | 見出しが `## 概要`、`### リスト` の形。リストが `- 項目その1` と入れ子、番号つき。表が罫線（`┌`、`│`、`┼`）で囲まれ、`\| --- \|` の行が出ない。コードブロックが ```` ```rust ```` と `fn main() {` の行。日本語の幅がずれず、右の罫線が揃う | 画面のテキスト（表とコードブロックが画面に入らなければ D6 のスクロール後の画面で見る） |
+| D3 制御文字 | d1b の画面 | 件名が `[bl-verify] blverifydetail D1 \u{9b}31m`、本文の行が `ここに CSI があります: \u{9b}2J 終わり`（D6 の画面）。課題一覧の件名の列も `\u{9b}31m`。画面の色が変わったり消えたりしない | 画面のテキスト。d1-view.json に U+009B があること（`jq '[.summary, .description \| explode[] \| select(. == 155)] \| length'` が 2） |
+| D4 JST | d1b の画面 | `作成 <created+9h>  更新 <updated+9h>（JST）`（`YYYY-MM-DD HH:MM`）。期待は d1-view.json の `.created`、`.updated` を9時間進めた値 | 期待を `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'` で作り、画面と比べる |
+| D5 別の課題へ移る | `hc keys "$TT" down`、3秒後に `d5a-next`。`hc keys "$TT" up`、3秒後に `d5b-back` | d5a: 詳細のタイトルと件名が、課題一覧で選んだ次の課題に変わる（d1b と違う）。d5b: `$D1` の詳細に戻る | 画面の `> ` の行のキーと、詳細のタイトルのキーが一致。前の課題の内容が残らないこと。別の課題へ移った後の応答を捨てることは、自動テスト `tui::state::tests::detail_response_for_previous_issue_is_discarded_after_moving_selection` が保証する（画面では応答の順を作れない） |
+| D6 本文のスクロール | `hc keys "$TT" tab`（詳細へ）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`PgUp/PgDn スクロール`、`o ブラウザで開く`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `## 概要` に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
+| D7 詳細の再取得 | 詳細にフォーカスがある状態で `hc keys "$TT" r`、すぐに `d7a-refreshing`、3秒後に `d7b-refreshed` | d7a: 詳細のタイトルに `取得中`（速いと見えない）。表示中の詳細は残る。d7b: 同じ課題の詳細。最下行にエラーがない | 画面のタイトル、最下行。再取得の失敗で元の詳細を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_detail_refresh_keeps_shown_detail` が保証する |
+| D8 ブラウザで開く | `hc keys "$TT" o`、1秒後に `d8-open`。証拠には host を伏せて残す: `sed -E 's#^https://[^/]+/#https://<host>/#' "$SHIM/argv.txt" > "$EV/d8-argv.txt"`（`$SHIM/argv.txt` を `$EV` に写さない） | `argv.txt` の1行目が `1`（引数が1つ）、2行目が `https://<spaceUrl の host>/view/$D1`。host が隔離設定の `spaceUrl` と同じ（比べるだけで表示しない）。画面の最下行にエラーがない | `U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); [ "$(sed -n 2p "$SHIM/argv.txt")" = "${U%/}/view/$D1" ] && echo URL_MATCH`（値は表示しない。`bl` は `spaceUrl` の末尾の `/` を除いて使うので、期待も除く）。shell を介さないことはコード（`Command::new("open").arg(url)`）で確かめる |
+| D9 Backlog 記法の原文表示 | 実 Backlog では行わない（開発用スペースのプロジェクトは Markdown だけで、Agent はプロジェクトの設定を変えない） | Backlog 記法のプロジェクトの本文が、変換されずに原文のまま出る（`* 見出し`、`\|列A\|列B\|h`、`{code}` がそのまま。Markdown の表の記法も整形しない） | 自動テスト `tui::view::tests::backlog_notation_project_body_is_shown_as_is`（`TestBackend`）。record には「実 Backlog では未確認、自動テストで保証」と書く |
+| D10 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題を選んで詳細と本文を読み、`o` で既定のブラウザに課題が開くことを確かめる | 課題のページがブラウザで開く。本文が読める | ユーザーの目視 |
+
+終了: `hc keys "$TT" q`。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加えて `rm -rf "$SHIM"`。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`text-formatting-rule.txt`、`seed-detail.txt`、`d1-view.json`、`d8-argv.txt`（host を伏せたもの）、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの期待と観測（課題キー、JST の期待値と画面の値、スクロールの位置、argv の形、`URL_MATCH`）と、seed で作ったかどうか、429 の有無、未確認の範囲（Backlog 記法は自動テストのみ、再取得の失敗、応答の順、実際にブラウザが開くこと）を書く。
+
+### 注意
+
+- `seed-detail.sh` は件名と本文に U+009B を含む課題を作る。件名と本文を端末にそのまま出さない（`"$BL"` の固定表示は無害化するが、`jq -r .summary` は制御文字をそのまま出す）。`d1-view.json` の `.summary` と `.description` を `jq -r` で出さない。
+- 課題一覧の並びは更新日時の降順。他の検証で課題が増えると `$D1` の行の位置が変わるので、毎回 d1a の画面から数える。`$D1` が1ページ目になければ `n` で移る。
+- 自動テストが担う保証: 別の課題へ移った後の応答を捨てる（`detail_response_for_previous_issue_is_discarded_after_moving_selection`）、再取得の失敗で元の詳細を保つ（`failed_detail_refresh_keeps_shown_detail`）、スクロールの上限（`detail_scroll_stays_within_limit_and_resets_on_another_issue`）、`o` の対象（`open_in_browser_targets_selected_issue`）、Markdown の整形と制御文字と JST（`tui::view::tests::markdown_project_body_is_formatted`、`jst_adds_nine_hours_to_api_time`）、Backlog 記法の原文（`backlog_notation_project_body_is_shown_as_is`）。
