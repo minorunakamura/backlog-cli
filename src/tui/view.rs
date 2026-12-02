@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
 
-use super::state::{Focus, IssueDetail, State};
+use super::state::{ChangeTag, Comment, CommentChange, CommentWindow, Focus, IssueDetail, State};
 use crate::sanitize::sanitize;
 
 /// これより小さい端末では、案内だけを出す。
@@ -21,14 +21,23 @@ pub const MIN_HEIGHT: u16 = 12;
 /// 本文のタブを置き換える空白。端末へ出すときにタブは消えるため。
 const TAB: &str = "    ";
 
+/// 描画で分かった、スクロールの上限。`Msg::DetailScrollLimit` と `Msg::CommentsScrollLimit` で状態へ戻す。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollLimits {
+    pub detail: u16,
+    pub comments: u16,
+}
+
 /// `color` が偽（`NO_COLOR`）なら色を使わない。
-/// 返り値は、詳細の本文のスクロールの上限（`Msg::DetailScrollLimit` で状態へ戻す）。
-pub fn draw(frame: &mut Frame, state: &State, color: bool) -> u16 {
+pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     let area = frame.area();
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
         draw_too_small(frame, area);
         // 本文を出していないので、今の位置から動かさない。
-        return state.detail.scroll;
+        return ScrollLimits {
+            detail: state.detail.scroll,
+            comments: state.comments.scroll,
+        };
     }
     let style = Styles::new(color);
     let [title, body, footer] = Layout::vertical([
@@ -39,8 +48,14 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> u16 {
     .areas(area);
     let [projects, right] =
         Layout::horizontal([Constraint::Length(24), Constraint::Min(0)]).areas(body);
-    let [issues, detail] =
-        Layout::vertical([Constraint::Percentage(45), Constraint::Min(0)]).areas(right);
+    // 課題一覧は最低でも罫線、見出し、1行が入る高さにし、残りを詳細とコメントで分ける。
+    let issues_height = (right.height * 3 / 11).max(4);
+    let [issues, detail, comments] = Layout::vertical([
+        Constraint::Length(issues_height),
+        Constraint::Fill(1),
+        Constraint::Fill(1),
+    ])
+    .areas(right);
 
     let space = state
         .space_name
@@ -57,9 +72,12 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> u16 {
     );
     draw_projects(frame, state, projects, &style);
     draw_issues(frame, state, issues, &style);
-    let max_scroll = draw_detail(frame, state, detail, &style, color);
+    let limits = ScrollLimits {
+        detail: draw_detail(frame, state, detail, &style, color),
+        comments: draw_comments(frame, state, comments, &style, color),
+    };
     draw_footer(frame, state, footer, &style);
-    max_scroll
+    limits
 }
 
 fn draw_too_small(frame: &mut Frame, area: Rect) {
@@ -252,12 +270,8 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     let body_area = body_block.inner(body_block_area);
     frame.render_widget(body_block, body_block_area);
 
-    let markdown = state
-        .issue_list
-        .as_ref()
-        .and_then(|l| l.resolved.as_ref())
-        .is_some_and(|r| r.markdown);
     let description = sanitize(&detail.description);
+    let markdown = is_markdown(state);
     let text = body_text(&description, markdown, body_area.width, color);
     let body = Paragraph::new(text).wrap(Wrap { trim: false });
     let lines = u16::try_from(body.line_count(body_area.width)).unwrap_or(u16::MAX);
@@ -265,6 +279,126 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     let body = body.scroll((panel_state.scroll.min(max_scroll), 0));
     frame.render_widget(body, body_area);
     max_scroll
+}
+
+/// 課題一覧のプロジェクトの本文が Markdown か。
+fn is_markdown(state: &State) -> bool {
+    state
+        .issue_list
+        .as_ref()
+        .and_then(|l| l.resolved.as_ref())
+        .is_some_and(|r| r.markdown)
+}
+
+/// 選択中の課題のコメントを1件。返り値はスクロールの上限。
+fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, color: bool) -> u16 {
+    let focused = state.focus == Focus::Comments;
+    let panel_state = &state.comments;
+    let loading = if panel_state.pending.is_some() {
+        " 取得中"
+    } else {
+        ""
+    };
+    let Some(window) = &panel_state.shown else {
+        let block = panel(format!(" コメント{loading} "), focused, style);
+        let text = if panel_state.pending.is_some() {
+            "取得中…"
+        } else {
+            ""
+        };
+        frame.render_widget(Paragraph::new(text).block(block), area);
+        return 0;
+    };
+    let key = one_line(&window.key);
+    let Some(comment) = window.current() else {
+        let block = panel(format!(" コメント {key}{loading} "), focused, style);
+        frame.render_widget(Paragraph::new("コメントはありません").block(block), area);
+        return 0;
+    };
+    let block = panel(
+        format!(" コメント {key}{}{loading} ", comment_position(window)),
+        focused,
+        style,
+    );
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let content = sanitize(&comment.content);
+    let text = comment_text(comment, &content, is_markdown(state), inner.width, color);
+    let body = Paragraph::new(text).wrap(Wrap { trim: false });
+    let lines = u16::try_from(body.line_count(inner.width)).unwrap_or(u16::MAX);
+    let max_scroll = lines.saturating_sub(inner.height);
+    let body = body.scroll((panel_state.scroll.min(max_scroll), 0));
+    frame.render_widget(body, inner);
+    max_scroll
+}
+
+/// 表示中のコメントの位置。窓は全件ではないので、全体の件数は出さず、端にいるときだけ示す。
+fn comment_position(window: &CommentWindow) -> &'static str {
+    let oldest = window.index == 0 && window.has_oldest;
+    let newest = window.index + 1 == window.comments.len() && window.has_newest;
+    match (oldest, newest) {
+        (true, true) => "（最古・最新）",
+        (true, false) => "（最古）",
+        (false, true) => "（最新）",
+        (false, false) => "",
+    }
+}
+
+/// コメント1件の表示: 見出し、変更履歴、本文。`content` は無害化済みの本文。
+fn comment_text<'a>(
+    comment: &Comment,
+    content: &'a str,
+    markdown: bool,
+    width: u16,
+    color: bool,
+) -> Text<'a> {
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let mut lines = vec![Line::styled(
+        format!(
+            "{}  {}（JST）  ID {}",
+            one_line(&comment.author),
+            jst(&comment.created),
+            comment.id
+        ),
+        bold,
+    )];
+    for change in &comment.changes {
+        match change {
+            CommentChange::Field {
+                field,
+                original,
+                new,
+            } => lines.push(Line::raw(format!(
+                "{}: {} -> {}",
+                one_line(field),
+                one_line(original),
+                one_line(new)
+            ))),
+            CommentChange::Description(diff) => {
+                lines.push(Line::raw("description:"));
+                for line in diff {
+                    let (mark, fg) = match line.tag {
+                        ChangeTag::Delete => ("-", Some(Color::Red)),
+                        ChangeTag::Insert => ("+", Some(Color::Green)),
+                        ChangeTag::Equal => (" ", None),
+                    };
+                    let text = format!("{mark}{}", sanitize(&line.text).replace('\t', TAB));
+                    let line_style = match fg {
+                        Some(fg) if color => Style::new().fg(fg),
+                        _ => Style::new(),
+                    };
+                    lines.push(Line::styled(text, line_style));
+                }
+            }
+        }
+    }
+    let mut text = Text::from(lines);
+    if !content.is_empty() {
+        text.lines.push(Line::raw(""));
+        text.lines
+            .extend(body_text(content, markdown, width, color).lines);
+    }
+    text
 }
 
 /// 詳細の見出しの行: 件名、種別などの項目、作成と更新の日時（JST）。
@@ -358,6 +492,9 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         (None, Focus::Detail) => Line::raw(
             " ↑↓/jk PgUp/PgDn スクロール  Tab 切替  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
         ),
+        (None, Focus::Comments) => Line::raw(
+            " ←→/p n 古い・新しい  Home/End/g G 最古・最新  ↑↓/jk PgUp/PgDn スクロール  Tab 切替  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
+        ),
         (None, _) => Line::raw(
             " ↑↓/jk 移動  Enter 選択  Tab 切替  ←→/p n ページ  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
         ),
@@ -373,7 +510,9 @@ fn one_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::state::{DetailTarget, Effect, IssuePage, IssueRow, Msg, Project, Resolved};
+    use crate::tui::state::{
+        DetailTarget, Effect, IssuePage, IssueRow, Msg, Project, Resolved, description_diff,
+    };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
@@ -428,10 +567,13 @@ mod tests {
                 total: Some(1),
             }),
         });
-        let [Effect::FetchIssueDetail { target }] = effects.as_slice() else {
+        let Some(target) = effects.iter().find_map(|e| match e {
+            Effect::FetchIssueDetail { target } => Some(target.clone()),
+            _ => None,
+        }) else {
             panic!("{effects:?}");
         };
-        let target: DetailTarget = target.clone();
+        let target: DetailTarget = target;
         state.update(Msg::IssueDetailLoaded {
             target,
             result: Ok(IssueDetail {
@@ -450,8 +592,9 @@ mod tests {
         state
     }
 
+    /// 課題一覧、詳細、コメントのパネルが縦に並ぶので、詳細の本文とコメントが収まる高さで描く。
     fn screen(state: &State) -> String {
-        let mut terminal = Terminal::new(TestBackend::new(100, 40)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(100, 80)).unwrap();
         terminal
             .draw(|frame| {
                 draw(frame, state, true);
@@ -505,6 +648,95 @@ mod tests {
         // Markdown として読まれる本文でも、整形しない。
         let screen = super::tests::screen(&state_with_detail(false, BODY));
         assert!(screen.contains("| --- | --- |"), "{screen}");
+    }
+
+    /// `state_with_detail` に、選択中の課題のコメント（最新のページ、降順）が届いた状態。
+    fn with_comments(mut state: State, newest_first: Vec<Comment>) -> State {
+        let target = state.comments.pending.clone().unwrap().target;
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Ok(newest_first),
+        });
+        state
+    }
+
+    fn comment(id: u64, content: &str, changes: Vec<CommentChange>) -> Comment {
+        Comment {
+            id,
+            author: "書いた人\u{1b}".to_string(),
+            created: "2026-12-01T15:30:00Z".to_string(),
+            content: content.to_string(),
+            changes,
+        }
+    }
+
+    fn field(field: &str, original: &str, new: &str) -> CommentChange {
+        CommentChange::Field {
+            field: field.to_string(),
+            original: original.to_string(),
+            new: new.to_string(),
+        }
+    }
+
+    #[test]
+    fn comment_shows_heading_changes_diff_and_body_one_at_a_time() {
+        let state = with_comments(
+            state_with_detail(true, "本文"),
+            vec![
+                comment(
+                    3,
+                    "## 両方の本文\n\n終わり\u{1b}[2J",
+                    vec![field("status", "未対応", "処理中")],
+                ),
+                comment(
+                    2,
+                    "",
+                    vec![
+                        field("limitDate", "", "2026-12-31"),
+                        CommentChange::Description(description_diff(
+                            "一行目\n二行目\n",
+                            "一行目\n二行目を変更\n三行目\n",
+                        )),
+                    ],
+                ),
+                comment(1, "本文だけのコメント", Vec::new()),
+            ],
+        );
+        // 最新の1件（本文と変更履歴の両方）だけを出す。
+        let screen = screen(&state);
+        assert!(screen.contains("コメント AAA-1（最新）"), "{screen}");
+        assert!(
+            screen.contains("書いた人\\u{1b}  2026-12-02 00:30（JST）  ID 3"),
+            "{screen}"
+        );
+        assert!(screen.contains("status: 未対応 -> 処理中"), "{screen}");
+        assert!(screen.contains("## 両方の本文"), "{screen}");
+        assert!(screen.contains("終わり\\u{1b}[2J"), "{screen}");
+        assert!(!screen.contains("本文だけのコメント"), "{screen}");
+
+        // ひとつ古い項目（変更履歴だけ）: 本文の変更は行単位の差分で出す。
+        let mut state = state;
+        // 課題一覧 → 詳細 → コメント。
+        for _ in 0..2 {
+            state.update(Msg::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
+        }
+        assert_eq!(state.focus, Focus::Comments);
+        state.update(Msg::Key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
+        let screen = super::tests::screen(&state);
+        assert!(screen.contains("ID 2"), "{screen}");
+        assert!(screen.contains("limitDate:  -> 2026-12-31"), "{screen}");
+        assert!(screen.contains("description:"), "{screen}");
+        assert!(screen.contains("│ 一行目 "), "{screen}");
+        assert!(screen.contains("│-二行目 "), "{screen}");
+        assert!(screen.contains("│+二行目を変更 "), "{screen}");
+        assert!(screen.contains("│+三行目 "), "{screen}");
+
+        // 最古へ直接移る（本文だけのコメント）。
+        state.update(Msg::Key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)));
+        let screen = super::tests::screen(&state);
+        assert!(screen.contains("コメント AAA-1（最古）"), "{screen}");
+        assert!(screen.contains("本文だけのコメント"), "{screen}");
+        assert!(!screen.contains("description:"), "{screen}");
     }
 
     #[test]

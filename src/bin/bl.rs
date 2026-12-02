@@ -9,8 +9,9 @@ use backlog_cli::api::{self, Client};
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
 use backlog_cli::tui::state::{
-    Effect, IssueDetail, IssuePage, Msg, PAGE_SIZE, Resolved, State, parse_issue_detail,
-    parse_issues, parse_project, parse_projects,
+    COMMENTS_PAGE_SIZE, Comment, CommentFetch, Effect, IssueDetail, IssuePage, Msg, PAGE_SIZE,
+    Resolved, State, parse_comments, parse_issue_detail, parse_issues, parse_project,
+    parse_projects,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, config};
@@ -95,9 +96,12 @@ fn run(
     let spawn_all = |effects| spawn_all(&client, &space_url, &tx, effects);
     spawn_all(effects);
     while !state.quit {
-        let mut max_scroll = 0;
-        terminal.draw(|frame| max_scroll = view::draw(frame, &state, color))?;
-        state.update(Msg::DetailScrollLimit { max: max_scroll });
+        let mut limits = view::ScrollLimits::default();
+        terminal.draw(|frame| limits = view::draw(frame, &state, color))?;
+        state.update(Msg::DetailScrollLimit { max: limits.detail });
+        state.update(Msg::CommentsScrollLimit {
+            max: limits.comments,
+        });
         if event::poll(POLL_INTERVAL)? {
             // 大きさの変更は、次の描画で反映する。
             if let Event::Key(key) = event::read()?
@@ -165,6 +169,10 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
             result: fetch_issue_detail(client, &target.key).map_err(|e| describe(&e)),
             target,
         },
+        Effect::FetchComments { target, fetch } => Msg::CommentsLoaded {
+            result: fetch_comments(client, &target.key, fetch).map_err(|e| describe(&e)),
+            target,
+        },
         Effect::OpenInBrowser { key } => Msg::BrowserOpened {
             result: open_in_browser(space_url, &key),
         },
@@ -174,6 +182,22 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
 fn fetch_issue_detail(client: &Client, key: &str) -> Result<IssueDetail, Error> {
     let issue = client.get(&format!("/issues/{}", api::path_segment(key)))?;
     parse_issue_detail(&issue).ok_or_else(|| Error::network("Backlog の課題の応答の形が違います"))
+}
+
+/// コメントの1ページ。`minId` と `maxId` は境界の ID 自体を含まない。
+fn fetch_comments(client: &Client, key: &str, fetch: CommentFetch) -> Result<Vec<Comment>, Error> {
+    let bound = match fetch {
+        CommentFetch::Newest => "order=desc".to_string(),
+        CommentFetch::Oldest => "order=asc".to_string(),
+        CommentFetch::OlderThan(id) => format!("order=desc&maxId={id}"),
+        CommentFetch::NewerThan(id) => format!("order=asc&minId={id}"),
+    };
+    let path = format!(
+        "/issues/{}/comments?count={COMMENTS_PAGE_SIZE}&{bound}",
+        api::path_segment(key)
+    );
+    parse_comments(&client.get(&path)?)
+        .ok_or_else(|| Error::network("Backlog のコメント一覧の応答の形が違います"))
 }
 
 /// 課題の URL（`<spaceUrl>/view/<課題キー>`）を macOS の `open` に渡す。shell は介さない。

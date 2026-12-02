@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）。
-- 対象外（まだ節がない）: TUI のコメントと変更履歴、検索、書込み、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）。
+- 対象外（まだ節がない）: TUI の検索、書込み、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -621,3 +621,61 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - `seed-detail.sh` は件名と本文に U+009B を含む課題を作る。件名と本文を端末にそのまま出さない（`"$BL"` の固定表示は無害化するが、`jq -r .summary` は制御文字をそのまま出す）。`d1-view.json` の `.summary` と `.description` を `jq -r` で出さない。
 - 課題一覧の並びは更新日時の降順。他の検証で課題が増えると `$D1` の行の位置が変わるので、毎回 d1a の画面から数える。`$D1` が1ページ目になければ `n` で移る。
 - 自動テストが担う保証: 別の課題へ移った後の応答を捨てる（`detail_response_for_previous_issue_is_discarded_after_moving_selection`）、再取得の失敗で元の詳細を保つ（`failed_detail_refresh_keeps_shown_detail`）、スクロールの上限（`detail_scroll_stays_within_limit_and_resets_on_another_issue`）、`o` の対象（`open_in_browser_targets_selected_issue`）、Markdown の整形と制御文字と JST（`tui::view::tests::markdown_project_body_is_formatted`、`jst_adds_nine_hours_to_api_time`）、Backlog 記法の原文（`backlog_notation_project_body_is_shown_as_is`）。
+
+## Work Item #8: コメントと変更履歴
+
+- 担当: C1〜C10 は Agent（Worker が実行し、Root が自分で再実行して照合する）。C11 はユーザー。
+- 入口: `bl`（`target/debug/bl`）を、herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。製品は GET だけ。
+- 書込み: 準備の `scripts/seed-comments.sh` だけが、検証用の課題（件名 `[bl-verify] blverifycomments C1`）がプロジェクトの新しい100件になければ1件作り、その課題のコメントが24件に足りないときだけ、足りない分の手順（本文だけ20件、状態だけの変更、期限日だけの変更、本文と状態の変更、課題の本文の更新）を行う。足りていれば何もしない。変更するのはこの課題だけ。削除はできないので課題とコメントは残る。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上ある。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。コメント一覧（`GET /issues/:key/comments`）は検索 API ではないが、課題の選択の移動ごとに1回出るので、キーは連打しない。
+- コメントは課題の詳細の下のパネルに出る。フォーカスは `Tab` で プロジェクト → 課題 → 詳細 → コメント の順。コメントのパネルでは `←`/`p` がひとつ古い、`→`/`n` がひとつ新しい、`Home`/`g` が最古、`End`/`G` が最新、`↑↓`/`PgUp`/`PgDn` がスクロール、`r` が最新の20件の取り直し。1回の取得は20件。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+.pi/skills/verify-project/scripts/seed-comments.sh "$BL" "$P" "$T/long-v1.txt" "$T/long-v2.txt" | tee "$EV/seed-comments.txt"   # "<課題キー> <created|existing> before <n> added <m>"
+C=$(cut -d' ' -f1 "$EV/seed-comments.txt")
+wc -l -c "$T/long-v1.txt" "$T/long-v2.txt" | tee "$EV/long-body-size.txt"   # 版1 2000行、版2 2050行
+$R "$EV" c-all "$BL" issue comment list "$C" --order asc --limit 100 --json
+jq -c '.items[] | {id, content, f: [.changeLog[].field]}' "$EV/c-all.stdout" > "$EV/c-all.txt"   # 24件。期待の ID と並びはここから取る
+jq -e '.items | length == 24' "$EV/c-all.stdout"
+```
+
+`c-all.txt` の各行は古い順。1行目が `wi8 本文だけ #01 最古のコメント`、21行目が `status` だけ、22行目が `limitDate` だけ、23行目が本文 `wi8 本文と状態の変更` と `status`、24行目が `description` だけ（本文は空か null）。ID は `jq -r '.items[<n>].id'` で得る（`$ID1`=最古、`$ID24`=最新）。
+
+### C. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| C1 最新のコメント | `hc send "$TT" "clear; $BLT"`、3秒後に `hc keys "$TT" enter`、4秒後に `c1a-list`。`$C` の行まで `down`（d1a と同じく画面から数える。更新が最新なら先頭）、3秒後に `c1b-newest` | 詳細の下に「コメント $C（最新）」のパネル。1行目が `<作成者>  <作成日時 JST>（JST）  ID $ID24`、続いて `description:` と差分の行 | 画面のテキスト。課題一覧の `> ` の行が `$C` |
+| C2 本文の差分 | `hc keys "$TT" tab tab`（コメントへ）、`c2a-diff`。`hc keys "$TT" pagedown pagedown`、`c2b-diff-scrolled` | 差分の行は先頭が ` `（変わらない行）、`-`（版1の行）、`+`（版2の行）。c2a に ` 行 0001: 長い本文…` から並び、`-行 0010: 長い本文の差分の確認に使う行です。…` と `+行 0010: 版2で書き換えた行です。` が続く。c2b は20行進む。最下行がコメントのキーの案内（`←→/p n 古い・新しい`）でエラーがない | 画面のテキスト |
+| C3 差分の速さ | C2 の各キーの直後（1秒以内）に画面を読む: `hc keys "$TT" pagedown; sleep 0.3; "$S" "$EV" c3a-fast "$TT"`。`hc keys "$TT" pagedown pagedown`（差分の途中へ）、1秒後に `hc keys "$TT" left right` を送って 0.3 秒後に `c3b-back` | c3a が c2b からさらに10行進んだ画面。c3b が再び `ID $ID24` の差分の先頭（`description:` の行。取得し直さずに窓から出し、スクロールは先頭に戻る）。いずれも `取得中` が出ず、キーの後 0.3 秒で反映している | 画面のテキスト。描画1回と差分の計算の時間は「注意」の計測で確かめ、record に書く |
+| C4 本文と変更履歴の両方 | `hc keys "$TT" left`、1秒後に `c4-both` | `ID $ID23`。`status: <状態1以外> -> <状態1>` の行と、空行の後に本文 `wi8 本文と状態の変更` | 画面のテキストと c-all.txt の23行目 |
+| C5 変更履歴だけ | `hc keys "$TT" left`、1秒後に `c5a-due`。`hc keys "$TT" left`、1秒後に `c5b-status` | c5a: `ID $ID22`、`limitDate:  -> 2026-12-31`（変更前が空なら `: ` の後に空白2つ）の行だけで本文なし。c5b: `ID $ID21`、`status: <状態1> -> <状態2>` の行だけ | 画面のテキスト |
+| C6 本文だけ | `hc keys "$TT" left`、1秒後に `c6-body` | `ID $ID20`、変更履歴の行がなく、本文 `wi8 本文だけ #20` | 画面のテキスト |
+| C7 窓の端を越える | `hc keys "$TT"` に `left` を15回（`#05` へ。最新の20件の窓の最古）、2秒後に `c7a-window-oldest`。`hc keys "$TT" left`、すぐに `c7b-fetching`、3秒後に `c7c-older` | c7a: `wi8 本文だけ #05`、タイトルに `（最古）` がない。c7b: タイトルに `取得中`（速いと見えない）。c7c: `wi8 本文だけ #04`（`maxId=$ID5` の続きの4件を窓の前に足した）。続けて `hc keys "$TT" left left left`、1秒後に `c7d-oldest-by-steps`: `wi8 本文だけ #01 最古のコメント` とタイトル `（最古）`。さらに `left` を送っても変わらない（`c7e-stay`） | 画面のテキスト。要求の引数（`maxId` つきの降順）は自動テスト `tui::state::tests::moving_past_oldest_in_window_fetches_older_page_with_max_id` が保証する |
+| C8 最新・最古へ直接 | `hc keys "$TT" r`、3秒後に `c8a-refreshed`。`hc keys "$TT" home`、すぐに `c8b-fetching-oldest`、3秒後に `c8c-oldest`。`hc keys "$TT" end`、3秒後に `c8d-newest`。`hc keys "$TT" g`、3秒後に `c8e-oldest-again`。`hc keys "$TT" shift+g`（`G`。`hc keys "$TT" G` は小文字の `g` として届くので使わない）、3秒後に `c8f-newest-shift-g` | c8a: `r` で最新の20件に置き換わり、`ID $ID24`（最新）、エラーなし。c8c: 1件ずつたどらずに `ID $ID1`、`wi8 本文だけ #01 最古のコメント`、タイトル `（最古）`。c8d: `ID $ID24`、`（最新）`。c8e: `ID $ID1`。c8f: `ID $ID24` | 画面のテキスト。全件を取得しないこと（`order=asc` の1ページだけ）は自動テスト `tui::state::tests::jumping_to_oldest_outside_window_fetches_only_the_oldest_page` が保証する。画面では、c8c が1回の取得（3秒以内）で出ることを見る |
+| C9 別の課題へ移る | `hc keys "$TT" shift+tab shift+tab`（課題一覧へ。最下行が課題一覧の案内 `←→/p n ページ` になる）、`hc keys "$TT" down`、3秒後に `c9a-other`。`hc keys "$TT" up`、3秒後に `c9b-back` | c9a: コメントのパネルのタイトルが選んだ課題のキーに変わり、`$C` のコメントが残らない（コメントがない課題は `コメントはありません`）。c9b: `$C` の最新 `ID $ID24`（`（最新）`）に戻る | 画面の `> ` の行のキーと、コメントのパネルのタイトルのキーが一致。別の課題へ移った後の応答を捨てることは、自動テスト `tui::state::tests::comments_response_for_previous_issue_is_discarded_after_moving_selection` が保証する |
+| C10 再取得の失敗 | 実 Backlog では起こさない（意図的な障害は禁止） | 再取得の失敗で、元の窓と表示位置を保ち、最下行にエラーを出す | 自動テスト `tui::state::tests::failed_comments_refresh_keeps_window_and_position`。record には「実 Backlog では未確認、自動テストで保証」と書く |
+| C11 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題を選んでコメントを読み、古い方・新しい方、最古・最新へ移る。本文の変更の差分の色（削除が赤、追加が緑。`NO_COLOR=1` では色なし）を見る | 1件ずつ読めて、差分の色が出る | ユーザーの目視 |
+
+終了: `hc keys "$TT" q`。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`$T` の長い本文も消える）。
+
+### 証拠
+
+`*.screen`、`seed-comments.txt`、`long-body-size.txt`、`c-all.*`、`c-all.txt`、`diff-timing.txt`（`measure-diff.sh` の出力）、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの期待と観測（コメントの ID、タイトルの `（最古）`/`（最新）`、差分の行、キーから画面の反映までの時間）と、seed で足した件数、長い本文の大きさ（行数とバイト数）と差分の計測結果、429 の有無、未確認の範囲（再取得の失敗、応答の順、色）を書く。
+
+### 注意
+
+- 差分の計測（C3 と一緒に行う）: `.pi/skills/verify-project/scripts/measure-diff.sh "$PWD" "$T/measure" "$EV/c-all.stdout" "$T/long-v1.txt" "$T/long-v2.txt" | tee "$EV/diff-timing.txt"`。`$T` に一時の Cargo package を作り、`bl` と同じ library の関数（`parse_comments`。差分の計算はここで一度だけ行う）と描画（`view::draw` を `TestBackend` 120x40 へ）の時間を、debug と release で測る（repository の製品に測定用のコードを足さない。通信しない）。入力は実 Backlog の変更履歴（`real`）と、長い本文の全文どうし（`full`、最悪値）。期待: どちらも差分の計算が 1秒未満、描画1回（`draw_avg_ms`）が debug で 100ms 未満。超えたら「遅い」として Root に報告する。
+- 実 Backlog の変更履歴の `description` の `originalValue` と `newValue` は、それぞれ先頭の 10,000 文字までになる（2026-12-02 に確認。`jq '.items[23].changeLog[0] | [(.originalValue|length), (.newValue|length)]' c-all.stdout` が `[10000,10000]`）。画面の差分も、その範囲（変更前は版1の 0223 行目の途中まで、変更後は版2の 0235 行目の途中まで。`jq -r '.items[23].changeLog[0].originalValue' c-all.stdout | tail -1` が `行 0223: 長い`、`newValue` が `行 0235: 長い本文の差分の確認に使う行`）で終わる。両者の切れる位置が違うので、差分の末尾（版1の 0223 行目の途中から版2の 0235 行目の途中まで）は、実際には変わっていない行も切り詰めのせいで `+`/`-` に見える。
+- seed の課題の更新日時は seed を実行した時刻なので、通常は課題一覧の先頭にある。他の検証で課題が増えたら、行の位置を画面から数える。
+- `seed-comments.sh` はコメントの件数で進み具合を決める。この課題に別のコメントを足さない。
+- 自動テストが担う保証: 別の課題へ移った後の応答を捨てる（`comments_response_for_previous_issue_is_discarded_after_moving_selection`）、再取得の失敗で元の窓と表示位置を保つ（`failed_comments_refresh_keeps_window_and_position`）、最古への移動で全件を取得しない（`jumping_to_oldest_outside_window_fetches_only_the_oldest_page`）、窓の端を越えると `maxId` つきで取得する（`moving_past_oldest_in_window_fetches_older_page_with_max_id`）、差分の行（`description_diff_marks_removed_and_added_lines`）、描画（`tui::view::tests::comment_shows_heading_changes_diff_and_body_one_at_a_time`）。
