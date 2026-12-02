@@ -9,7 +9,7 @@ jobs:
   check:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # rustup が rust-toolchain.toml の版と components を入れる
       - run: rustup toolchain install
       - run: cargo fmt --all -- --check
