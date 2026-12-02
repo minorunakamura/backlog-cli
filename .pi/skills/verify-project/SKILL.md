@@ -1,6 +1,6 @@
 ---
 name: verify-project
-description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の実動作を、実 Backlog の開発用スペースと隔離した設定で確かめる手順。Feature Map から今回の対象機能の節を選んで実行し、証拠を残す。bl-cli の一覧や設定エラーなど、機能を足した・変えたときの受入確認に使う。
+description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の実動作を、実 Backlog の開発用スペースと隔離した設定で確かめる手順。Feature Map から今回の対象機能の節を選んで実行し、証拠を残す。bl-cli の一覧や設定エラー、課題とコメントの書込みなど、機能を足した・変えたときの受入確認に使う。
 ---
 
 # backlog-cli の実動作確認

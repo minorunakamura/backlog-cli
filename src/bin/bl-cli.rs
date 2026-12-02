@@ -94,6 +94,10 @@ enum CommentCommand {
     List(CommentListArgs),
     /// コメントの詳細
     View(CommentViewArgs),
+    /// コメントの追加。状態・担当者・完了理由の変更があれば課題の更新の1回で送る
+    Add(CommentAddArgs),
+    /// 自分のコメントの本文の更新
+    Update(CommentUpdateArgs),
 }
 
 #[derive(Args)]
@@ -163,6 +167,27 @@ struct IssueUpdateArgs {
     title: Option<String>,
     #[command(flatten)]
     fields: IssueFieldArgs,
+    #[command(flatten)]
+    state: StatusResolutionArgs,
+    /// 解除する項目（反復可）
+    #[arg(long, value_enum)]
+    clear: Vec<Clear>,
+}
+
+/// 本文の2つの指定。同時には使えない。課題の本文とコメントの本文に共通。
+#[derive(Args)]
+struct BodyArgs {
+    /// 本文
+    #[arg(long)]
+    body: Option<String>,
+    /// 本文のファイル。- で標準入力
+    #[arg(long)]
+    body_file: Option<String>,
+}
+
+/// 状態と完了理由。課題の更新と、変更つきのコメント追加に共通。名前と ID は同じ項目に両方は指定できない。
+#[derive(Args)]
+struct StatusResolutionArgs {
     /// 状態の名前
     #[arg(long)]
     status: Option<String>,
@@ -172,23 +197,16 @@ struct IssueUpdateArgs {
     /// 完了理由の名前
     #[arg(long)]
     resolution: Option<String>,
-    /// 完了理由の ID
+    /// 完了理由の ID（0 も有効な値）
     #[arg(long)]
     resolution_id: Option<u64>,
-    /// 解除する項目（反復可）
-    #[arg(long, value_enum)]
-    clear: Vec<Clear>,
 }
 
 /// 作成と更新に共通の項目。名前と ID は同じ項目に両方は指定できない。
 #[derive(Args)]
 struct IssueFieldArgs {
-    /// 本文
-    #[arg(long)]
-    body: Option<String>,
-    /// 本文のファイル。- で標準入力
-    #[arg(long)]
-    body_file: Option<String>,
+    #[command(flatten)]
+    body: BodyArgs,
     /// 種別の名前
     #[arg(long)]
     issue_type: Option<String>,
@@ -229,6 +247,43 @@ enum Clear {
     DueDate,
     Milestones,
     Body,
+}
+
+#[derive(Args)]
+struct CommentAddArgs {
+    /// 課題のキーか ID
+    issue: String,
+    #[command(flatten)]
+    body: BodyArgs,
+    #[command(flatten)]
+    state: StatusResolutionArgs,
+    /// 担当者の名前か self
+    #[arg(long)]
+    assignee: Option<String>,
+    /// 担当者の ID
+    #[arg(long)]
+    assignee_id: Option<u64>,
+    /// 解除する項目（反復可）
+    #[arg(long, value_enum)]
+    clear: Vec<CommentClear>,
+}
+
+/// コメント追加で解除できる項目。
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum CommentClear {
+    Assignee,
+    Resolution,
+}
+
+#[derive(Args)]
+struct CommentUpdateArgs {
+    /// 課題のキーか ID
+    issue: String,
+    /// コメントの ID
+    comment_id: u64,
+    // 新しい本文。--body か --body-file のどちらかが必須（run_comment_update が確かめる）
+    #[command(flatten)]
+    body: BodyArgs,
 }
 
 #[derive(Args)]
@@ -276,7 +331,11 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let is_write = matches!(
         cli.command,
-        Command::Issue(IssueCommand::Create(_) | IssueCommand::Update(_))
+        Command::Issue(
+            IssueCommand::Create(_)
+                | IssueCommand::Update(_)
+                | IssueCommand::Comment(CommentCommand::Add(_) | CommentCommand::Update(_))
+        )
     );
     match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
@@ -306,6 +365,12 @@ fn run(cli: &Cli) -> Result<(), Error> {
         }
         Command::Issue(IssueCommand::Create(args)) => return run_create(cli, args),
         Command::Issue(IssueCommand::Update(args)) => return run_update(cli, args),
+        Command::Issue(IssueCommand::Comment(CommentCommand::Add(args))) => {
+            return run_comment_add(cli, args);
+        }
+        Command::Issue(IssueCommand::Comment(CommentCommand::Update(args))) => {
+            return run_comment_update(cli, args);
+        }
         Command::Project(SpaceList::List) => {
             Request::List("/projects".into(), &["id", "projectKey", "name"])
         }
@@ -541,7 +606,7 @@ fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
     let f = &args.fields;
     non_empty("--title", Some(&args.title))?;
     check_fields(f)?;
-    let body = read_body(f)?;
+    let body = read_body(&f.body, ISSUE_BODY_EMPTY)?;
     let mut issue_type = f.issue_type.clone();
     let mut priority = f.priority.clone();
     let mut assignee = f.assignee.clone();
@@ -627,7 +692,7 @@ fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
     }
     push_dates_and_milestones(&mut form, f, &names)?;
     let mut issue = client.post_form("/issues", &form)?;
-    print_written_issue(cli, &mut issue);
+    print_written(cli, &mut issue, print_issue);
     Ok(())
 }
 
@@ -636,11 +701,8 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
     let f = &args.fields;
     let segment = issue_segment(&args.issue)?;
     non_empty("--title", args.title.as_ref())?;
-    non_empty("--status", args.status.as_ref())?;
-    non_empty("--resolution", args.resolution.as_ref())?;
     check_fields(f)?;
-    one_of("--status", &args.status, args.status_id)?;
-    one_of("--resolution", &args.resolution, args.resolution_id)?;
+    check_status_resolution(&args.state)?;
     let clears = |c: Clear| args.clear.contains(&c);
     let conflicts = [
         (
@@ -648,11 +710,7 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
             "assignee",
             f.assignee.is_some() || f.assignee_id.is_some(),
         ),
-        (
-            Clear::Resolution,
-            "resolution",
-            args.resolution.is_some() || args.resolution_id.is_some(),
-        ),
+        (Clear::Resolution, "resolution", args.state.has_resolution()),
         (Clear::StartDate, "start-date", f.start_date.is_some()),
         (Clear::DueDate, "due-date", f.due_date.is_some()),
         (
@@ -660,11 +718,7 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
             "milestones",
             !f.milestone.is_empty() || !f.milestone_id.is_empty(),
         ),
-        (
-            Clear::Body,
-            "body",
-            f.body.is_some() || f.body_file.is_some(),
-        ),
+        (Clear::Body, "body", f.body.is_specified()),
     ];
     for (clear, name, specified) in conflicts {
         if clears(clear) && specified {
@@ -678,8 +732,7 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
         || f.issue_type_id.is_some()
         || f.priority.is_some()
         || f.priority_id.is_some()
-        || args.status.is_some()
-        || args.status_id.is_some()
+        || args.state.has_status()
         || !args.clear.is_empty()
         || conflicts.iter().any(|(_, _, specified)| *specified);
     if !specified {
@@ -687,24 +740,14 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
             "更新する項目が指定されていません。変更する項目のフラグか --clear を指定してください",
         ));
     }
-    let body = read_body(f)?;
+    let body = read_body(&f.body, ISSUE_BODY_EMPTY)?;
 
     let client = connect(cli)?;
-    // プロジェクトの一覧で名前を解決するときだけ、課題を取得してプロジェクトを得る。
     let needs_project = f.issue_type.is_some()
-        || args.status.is_some()
+        || args.state.status.is_some()
         || f.assignee.as_deref().is_some_and(|a| a != SELF_ASSIGNEE)
         || !f.milestone.is_empty();
-    let project = if needs_project {
-        let project_id = get_id(&client, &format!("/issues/{segment}"), "projectId", "課題")?;
-        Some(project_id.to_string())
-    } else {
-        None
-    };
-    let names = Names {
-        client: &client,
-        project,
-    };
+    let names = Names::for_issue(&client, &segment, needs_project)?;
     let mut form = Vec::new();
     if let Some(title) = &args.title {
         form.push(("summary", title.clone()));
@@ -729,23 +772,7 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
     } {
         form.push(("priorityId", id.to_string()));
     }
-    if let Some(id) = match (&args.status, args.status_id) {
-        (Some(name), _) => Some(names.project_list("statuses", name, "--status", "状態")?),
-        (None, id) => id,
-    } {
-        form.push(("statusId", id.to_string()));
-    }
-    if let Some(id) = match (&args.resolution, args.resolution_id) {
-        (Some(name), _) => Some(resolve_id(
-            &client.get("/resolutions")?,
-            name,
-            "--resolution",
-            "完了理由",
-        )?),
-        (None, id) => id,
-    } {
-        form.push(("resolutionId", id.to_string()));
-    }
+    push_status_resolution(&mut form, &args.state, &names)?;
     if let Some(id) = names.optional_assignee(f.assignee.as_deref(), f.assignee_id, "--assignee")? {
         form.push(("assigneeId", id.to_string()));
     }
@@ -764,7 +791,95 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
         }
     }
     let mut issue = client.patch_form(&format!("/issues/{segment}"), &form)?;
-    print_written_issue(cli, &mut issue);
+    print_written(cli, &mut issue, print_issue);
+    Ok(())
+}
+
+/// コメントの追加。本文だけなら `POST /issues/:key/comments`、状態・担当者・完了理由の変更（解除を含む）が
+/// あれば、本文と変更を `PATCH /issues/:key` の1回で送る（2回の書込みに分けない）。現在の値は取得しない。
+fn run_comment_add(cli: &Cli, args: &CommentAddArgs) -> Result<(), Error> {
+    let segment = issue_segment(&args.issue)?;
+    args.body.check()?;
+    check_status_resolution(&args.state)?;
+    non_empty("--assignee", args.assignee.as_ref())?;
+    one_of("--assignee", &args.assignee, args.assignee_id)?;
+    let clears = |c: CommentClear| args.clear.contains(&c);
+    let has_assignee = args.assignee.is_some() || args.assignee_id.is_some();
+    for (clear, name, specified) in [
+        (CommentClear::Assignee, "assignee", has_assignee),
+        (
+            CommentClear::Resolution,
+            "resolution",
+            args.state.has_resolution(),
+        ),
+    ] {
+        if clears(clear) && specified {
+            return Err(Error::input(format!(
+                "--clear {name} と同じ項目の値の指定は同時に使えません"
+            )));
+        }
+    }
+    let has_change = args.state.has_status()
+        || args.state.has_resolution()
+        || has_assignee
+        || !args.clear.is_empty();
+    if !args.body.is_specified() && !has_change {
+        return Err(Error::input(
+            "本文も変更も指定されていません。--body/--body-file か、状態・担当者・完了理由のフラグか --clear を指定してください",
+        ));
+    }
+    let body = read_body(&args.body, COMMENT_BODY_EMPTY)?;
+
+    let client = connect(cli)?;
+    if !has_change {
+        let body = body.expect("変更がないときは本文があることを送信前に確かめた");
+        let mut comment =
+            client.post_form(&format!("/issues/{segment}/comments"), &[("content", body)])?;
+        print_written(cli, &mut comment, print_comment);
+        return Ok(());
+    }
+    let needs_project =
+        args.state.status.is_some() || args.assignee.as_deref().is_some_and(|a| a != SELF_ASSIGNEE);
+    let names = Names::for_issue(&client, &segment, needs_project)?;
+    let mut form = Vec::new();
+    if let Some(body) = body {
+        form.push(("comment", body));
+    }
+    push_status_resolution(&mut form, &args.state, &names)?;
+    if let Some(id) =
+        names.optional_assignee(args.assignee.as_deref(), args.assignee_id, "--assignee")?
+    {
+        form.push(("assigneeId", id.to_string()));
+    }
+    // 解除は空文字の値で送る。
+    for (clear, key) in [
+        (CommentClear::Assignee, "assigneeId"),
+        (CommentClear::Resolution, "resolutionId"),
+    ] {
+        if clears(clear) {
+            form.push((key, String::new()));
+        }
+    }
+    let mut issue = client.patch_form(&format!("/issues/{segment}"), &form)?;
+    print_written(cli, &mut issue, print_issue);
+    Ok(())
+}
+
+/// 自分のコメントの本文の更新。`PATCH /issues/:key/comments/:id` を1回送る。
+fn run_comment_update(cli: &Cli, args: &CommentUpdateArgs) -> Result<(), Error> {
+    let segment = issue_segment(&args.issue)?;
+    args.body.check()?;
+    let Some(body) = read_body(&args.body, COMMENT_BODY_EMPTY)? else {
+        return Err(Error::input(
+            "本文が指定されていません。--body か --body-file で新しい本文を指定してください",
+        ));
+    };
+    let client = connect(cli)?;
+    let mut comment = client.patch_form(
+        &format!("/issues/{segment}/comments/{}", args.comment_id),
+        &[("content", body)],
+    )?;
+    print_written(cli, &mut comment, print_comment);
     Ok(())
 }
 
@@ -783,7 +898,19 @@ struct Names<'a> {
     project: Option<String>,
 }
 
-impl Names<'_> {
+impl<'a> Names<'a> {
+    /// 課題を指定する操作の名前の解決。プロジェクトの一覧で解決する名前があるとき（`needs_project`）だけ、
+    /// 課題を取得してプロジェクトを得る。
+    fn for_issue(client: &'a Client, segment: &str, needs_project: bool) -> Result<Self, Error> {
+        let project = if needs_project {
+            let project_id = get_id(client, &format!("/issues/{segment}"), "projectId", "課題")?;
+            Some(project_id.to_string())
+        } else {
+            None
+        };
+        Ok(Names { client, project })
+    }
+
     fn project_list(&self, list: &str, name: &str, source: &str, item: &str) -> Result<u64, Error> {
         let project = self
             .project
@@ -838,8 +965,8 @@ fn push_dates_and_milestones(
 
 /// 作成と更新に共通の項目の、送信前の確かめ: 空文字の値と、名前と ID の併用、本文の2つの指定。
 fn check_fields(f: &IssueFieldArgs) -> Result<(), Error> {
+    f.body.check()?;
     for (flag, value) in [
-        ("--body-file", &f.body_file),
         ("--issue-type", &f.issue_type),
         ("--priority", &f.priority),
         ("--assignee", &f.assignee),
@@ -850,9 +977,6 @@ fn check_fields(f: &IssueFieldArgs) -> Result<(), Error> {
     }
     for name in &f.milestone {
         non_empty("--milestone", Some(name))?;
-    }
-    if f.body.is_some() && f.body_file.is_some() {
-        return Err(Error::input("--body と --body-file は同時に指定できません"));
     }
     one_of("--issue-type", &f.issue_type, f.issue_type_id)?;
     one_of("--priority", &f.priority, f.priority_id)?;
@@ -882,9 +1006,71 @@ fn one_of(flag: &str, name: &Option<String>, id: Option<u64>) -> Result<(), Erro
     Ok(())
 }
 
-/// `--body` か `--body-file` の本文。前後の空白と改行は削らない。空なら入力エラー（解除は `--clear body`）。
-fn read_body(f: &IssueFieldArgs) -> Result<Option<String>, Error> {
-    let body = match (&f.body, f.body_file.as_deref()) {
+impl BodyArgs {
+    fn is_specified(&self) -> bool {
+        self.body.is_some() || self.body_file.is_some()
+    }
+
+    /// 送信前の確かめ: `--body-file` の空文字と、2つの指定の併用。空の本文は `read_body` が確かめる。
+    fn check(&self) -> Result<(), Error> {
+        non_empty("--body-file", self.body_file.as_ref())?;
+        if self.body.is_some() && self.body_file.is_some() {
+            return Err(Error::input("--body と --body-file は同時に指定できません"));
+        }
+        Ok(())
+    }
+}
+
+impl StatusResolutionArgs {
+    fn has_status(&self) -> bool {
+        self.status.is_some() || self.status_id.is_some()
+    }
+
+    fn has_resolution(&self) -> bool {
+        self.resolution.is_some() || self.resolution_id.is_some()
+    }
+}
+
+/// 状態と完了理由の、送信前の確かめ: 空文字の値と、名前と ID の併用。
+fn check_status_resolution(s: &StatusResolutionArgs) -> Result<(), Error> {
+    non_empty("--status", s.status.as_ref())?;
+    non_empty("--resolution", s.resolution.as_ref())?;
+    one_of("--status", &s.status, s.status_id)?;
+    one_of("--resolution", &s.resolution, s.resolution_id)
+}
+
+/// 状態（`statusId`）と完了理由（`resolutionId`）を form に足す。完了理由の ID 0 も値として送る。
+fn push_status_resolution(
+    form: &mut Vec<(&'static str, String)>,
+    s: &StatusResolutionArgs,
+    names: &Names,
+) -> Result<(), Error> {
+    if let Some(id) = match (&s.status, s.status_id) {
+        (Some(name), _) => Some(names.project_list("statuses", name, "--status", "状態")?),
+        (None, id) => id,
+    } {
+        form.push(("statusId", id.to_string()));
+    }
+    if let Some(id) = match (&s.resolution, s.resolution_id) {
+        (Some(name), _) => Some(resolve_id(
+            &names.client.get("/resolutions")?,
+            name,
+            "--resolution",
+            "完了理由",
+        )?),
+        (None, id) => id,
+    } {
+        form.push(("resolutionId", id.to_string()));
+    }
+    Ok(())
+}
+
+const ISSUE_BODY_EMPTY: &str = "本文が空です。本文を消すときは --clear body を使ってください";
+const COMMENT_BODY_EMPTY: &str = "本文が空です";
+
+/// `--body` か `--body-file` の本文。前後の空白と改行は削らない。空なら `empty_message` の入力エラー。
+fn read_body(b: &BodyArgs, empty_message: &str) -> Result<Option<String>, Error> {
+    let body = match (&b.body, b.body_file.as_deref()) {
         (Some(body), _) => body.clone(),
         (None, Some("-")) => {
             let mut text = String::new();
@@ -898,20 +1084,18 @@ fn read_body(f: &IssueFieldArgs) -> Result<Option<String>, Error> {
         (None, None) => return Ok(None),
     };
     if body.is_empty() {
-        return Err(Error::input(
-            "本文が空です。本文を消すときは --clear body を使ってください",
-        ));
+        return Err(Error::input(empty_message));
     }
     Ok(Some(body))
 }
 
-/// 書込みの応答の課題を出す。
-fn print_written_issue(cli: &Cli, issue: &mut Value) {
-    narrow_users(issue);
+/// 書込みの応答の object（課題かコメント）を出す。固定表示は `print_text` の形。
+fn print_written(cli: &Cli, written: &mut Value, print_text: fn(&Value)) {
+    narrow_users(written);
     if cli.json {
-        println!("{issue}");
+        println!("{written}");
     } else {
-        print_issue(issue);
+        print_text(written);
     }
 }
 
