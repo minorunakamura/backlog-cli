@@ -5,12 +5,16 @@ use std::collections::BTreeMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
+pub use similar::ChangeTag;
 
 /// 課題一覧の1ページの件数（`bl-cli issue list` の既定と同じ）。
 pub const PAGE_SIZE: u32 = 20;
 
-/// 詳細のパネルで PageUp、PageDown が動かす行数。
+/// 詳細とコメントのパネルで PageUp、PageDown が動かす行数。
 const DETAIL_PAGE_LINES: isize = 10;
+
+/// コメントの1回の取得件数（`bl-cli issue comment list` の既定と同じ）。
+pub const COMMENTS_PAGE_SIZE: u32 = 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
@@ -73,6 +77,146 @@ pub struct DetailPanel {
     max_scroll: u16,
 }
 
+/// コメントの要求の対象。`generation` は要求のたびに新しくなる。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentsTarget {
+    pub generation: u64,
+    pub key: String,
+}
+
+/// コメントの取り方。`minId` と `maxId` は境界の ID 自体を含まない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommentFetch {
+    /// 最新のページ（`order=desc`）。
+    Newest,
+    /// 最古のページ（`order=asc`）。
+    Oldest,
+    /// この ID より古いページ（`order=desc&maxId=`）。
+    OlderThan(u64),
+    /// この ID より新しいページ（`order=asc&minId=`）。
+    NewerThan(u64),
+}
+
+/// コメントの1件。日時は API の値のまま。本文が null なら空文字。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Comment {
+    pub id: u64,
+    pub author: String,
+    pub created: String,
+    pub content: String,
+    pub changes: Vec<CommentChange>,
+}
+
+/// コメントの変更履歴の1項目。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommentChange {
+    /// 項目名と前後の値。
+    Field {
+        field: String,
+        original: String,
+        new: String,
+    },
+    /// 課題の本文（`description`）の変更。取得したときに一度だけ計算した、行単位の差分。
+    Description(Vec<DiffLine>),
+}
+
+/// 行単位の差分の1行。`text` は末尾の改行を除いた行。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffLine {
+    pub tag: ChangeTag,
+    pub text: String,
+}
+
+/// 取得したコメントの、ID 順に連続した窓。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentWindow {
+    /// 課題のキー。
+    pub key: String,
+    /// ID の昇順（古い順）。
+    pub comments: Vec<Comment>,
+    /// 表示中のコメントの位置。
+    pub index: usize,
+    /// 最古のコメントが窓にある。
+    pub has_oldest: bool,
+    /// 最新のコメントが窓にある（取得した時点で）。
+    pub has_newest: bool,
+}
+
+impl CommentWindow {
+    pub fn current(&self) -> Option<&Comment> {
+        self.comments.get(self.index)
+    }
+}
+
+/// 送信中のコメントの要求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentsPending {
+    pub target: CommentsTarget,
+    pub fetch: CommentFetch,
+}
+
+/// コメントのパネル。課題一覧で選択中の課題のコメントを、1件ずつ出す。
+#[derive(Debug, Default)]
+pub struct CommentsPanel {
+    /// 表示中の窓。
+    pub shown: Option<CommentWindow>,
+    /// 送信中の要求。
+    pub pending: Option<CommentsPending>,
+    /// 表示中のコメントの表示を始める行。
+    pub scroll: u16,
+    /// 描画で分かった、スクロールの上限。
+    max_scroll: u16,
+}
+
+impl CommentsPanel {
+    /// 届いたページを、取り方に合わせて窓へ入れる。`page` は要求の `order` のまま。
+    /// 取得した件数が要求より少なければ、その方向の端に達したと記録する。
+    fn apply(&mut self, pending: CommentsPending, mut page: Vec<Comment>) {
+        let reached_end = page.len() < COMMENTS_PAGE_SIZE as usize;
+        let key = pending.target.key;
+        let window = match (pending.fetch, self.shown.take()) {
+            (CommentFetch::OlderThan(_), Some(mut window)) if window.key == key => {
+                page.reverse();
+                let added = page.len();
+                page.append(&mut window.comments);
+                window.comments = page;
+                window.has_oldest = reached_end;
+                // 窓の最古から、ひとつ古いコメントへ移る。
+                window.index = added.saturating_sub(1);
+                window
+            }
+            (CommentFetch::NewerThan(_), Some(mut window)) if window.key == key => {
+                let last = window.comments.len();
+                window.comments.append(&mut page);
+                window.has_newest = reached_end;
+                // 窓の最新から、ひとつ新しいコメントへ移る。
+                window.index = last.min(window.comments.len().saturating_sub(1));
+                window
+            }
+            (CommentFetch::Oldest, _) => CommentWindow {
+                key,
+                comments: page,
+                index: 0,
+                has_oldest: true,
+                has_newest: reached_end,
+            },
+            // 最新のページ。窓を置き換える（古い方、新しい方の取得で窓がないときも）。
+            _ => {
+                page.reverse();
+                CommentWindow {
+                    key,
+                    index: page.len().saturating_sub(1),
+                    comments: page,
+                    has_oldest: reached_end,
+                    has_newest: true,
+                }
+            }
+        };
+        self.shown = Some(window);
+        self.scroll = 0;
+    }
+}
+
 /// 取得した1ページ。`total` は件数も取得したときだけある。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssuePage {
@@ -107,12 +251,21 @@ pub enum Msg {
         target: DetailTarget,
         result: Result<IssueDetail, String>,
     },
+    /// コメントの1ページ。API の順（要求の `order`）のまま。
+    CommentsLoaded {
+        target: CommentsTarget,
+        result: Result<Vec<Comment>, String>,
+    },
     /// ブラウザで開く操作の結果。
     BrowserOpened {
         result: Result<(), String>,
     },
     /// 描画で分かった、詳細のパネルのスクロールの上限。
     DetailScrollLimit {
+        max: u16,
+    },
+    /// 描画で分かった、コメントのパネルのスクロールの上限。
+    CommentsScrollLimit {
         max: u16,
     },
 }
@@ -137,6 +290,11 @@ pub enum Effect {
     },
     /// 課題の詳細。
     FetchIssueDetail { target: DetailTarget },
+    /// 課題のコメントの1ページ（`COMMENTS_PAGE_SIZE` 件）。
+    FetchComments {
+        target: CommentsTarget,
+        fetch: CommentFetch,
+    },
     /// 課題をブラウザで開く。通信ではないが、終了を待つので thread で行う。
     OpenInBrowser { key: String },
 }
@@ -146,6 +304,7 @@ pub enum Focus {
     Projects,
     Issues,
     Detail,
+    Comments,
 }
 
 /// 取得した1ページと、その中の選択位置。
@@ -198,6 +357,7 @@ pub struct State {
     pub focus: Focus,
     pub issue_list: Option<IssueList>,
     pub detail: DetailPanel,
+    pub comments: CommentsPanel,
     /// 作業ディレクトリの設定 `issue.list.status`。
     status_names: Vec<String>,
     pub error: Option<String>,
@@ -216,6 +376,7 @@ impl State {
             focus: Focus::Projects,
             issue_list: None,
             detail: DetailPanel::default(),
+            comments: CommentsPanel::default(),
             status_names,
             error: None,
             quit: false,
@@ -309,7 +470,7 @@ impl State {
                             },
                         );
                         list.page = target.page;
-                        return self.sync_detail();
+                        return self.sync_selected_issue();
                     }
                     Err(message) => self.error = Some(message),
                 }
@@ -328,6 +489,22 @@ impl State {
                 }
                 Vec::new()
             }
+            Msg::CommentsLoaded { target, result } => {
+                // 要求の対象が送信中のものと違えば、古い応答として捨てる。
+                let Some(pending) = self
+                    .comments
+                    .pending
+                    .take_if(|pending| pending.target == target)
+                else {
+                    return Vec::new();
+                };
+                match result {
+                    Ok(page) => self.comments.apply(pending, page),
+                    // 失敗なら元の表示を保つ。
+                    Err(message) => self.error = Some(message),
+                }
+                Vec::new()
+            }
             Msg::BrowserOpened { result } => {
                 if let Err(message) = result {
                     self.error = Some(message);
@@ -337,6 +514,11 @@ impl State {
             Msg::DetailScrollLimit { max } => {
                 self.detail.max_scroll = max;
                 self.detail.scroll = self.detail.scroll.min(max);
+                Vec::new()
+            }
+            Msg::CommentsScrollLimit { max } => {
+                self.comments.max_scroll = max;
+                self.comments.scroll = self.comments.scroll.min(max);
                 Vec::new()
             }
         }
@@ -358,13 +540,15 @@ impl State {
                 Focus::Projects => vec![self.fetch_projects()],
                 Focus::Issues => self.refresh_issues(),
                 Focus::Detail => self.refresh_detail(),
+                Focus::Comments => self.refresh_comments(),
             },
             KeyCode::Tab => {
                 if self.issue_list.is_some() {
                     self.focus = match self.focus {
                         Focus::Projects => Focus::Issues,
                         Focus::Issues => Focus::Detail,
-                        Focus::Detail => Focus::Projects,
+                        Focus::Detail => Focus::Comments,
+                        Focus::Comments => Focus::Projects,
                     };
                 }
                 Vec::new()
@@ -372,9 +556,10 @@ impl State {
             KeyCode::BackTab => {
                 if self.issue_list.is_some() {
                     self.focus = match self.focus {
-                        Focus::Projects => Focus::Detail,
+                        Focus::Projects => Focus::Comments,
                         Focus::Issues => Focus::Projects,
                         Focus::Detail => Focus::Issues,
+                        Focus::Comments => Focus::Detail,
                     };
                 }
                 Vec::new()
@@ -385,8 +570,12 @@ impl State {
             }
             KeyCode::Down | KeyCode::Char('j') => self.move_cursor(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_cursor(-1),
-            KeyCode::PageDown if self.focus == Focus::Detail => self.move_cursor(DETAIL_PAGE_LINES),
-            KeyCode::PageUp if self.focus == Focus::Detail => self.move_cursor(-DETAIL_PAGE_LINES),
+            KeyCode::PageDown if matches!(self.focus, Focus::Detail | Focus::Comments) => {
+                self.move_cursor(DETAIL_PAGE_LINES)
+            }
+            KeyCode::PageUp if matches!(self.focus, Focus::Detail | Focus::Comments) => {
+                self.move_cursor(-DETAIL_PAGE_LINES)
+            }
             KeyCode::Char('o') if self.focus != Focus::Projects => {
                 match self.selected_issue_key() {
                     Some(key) => vec![Effect::OpenInBrowser {
@@ -412,6 +601,18 @@ impl State {
             KeyCode::Left | KeyCode::Char('p') if self.focus == Focus::Issues => {
                 self.go_to_page(-1)
             }
+            KeyCode::Left | KeyCode::Char('p') if self.focus == Focus::Comments => {
+                self.go_to_older_comment()
+            }
+            KeyCode::Right | KeyCode::Char('n') if self.focus == Focus::Comments => {
+                self.go_to_newer_comment()
+            }
+            KeyCode::Home | KeyCode::Char('g') if self.focus == Focus::Comments => {
+                self.go_to_oldest_comment()
+            }
+            KeyCode::End | KeyCode::Char('G') if self.focus == Focus::Comments => {
+                self.go_to_newest_comment()
+            }
             _ => Vec::new(),
         }
     }
@@ -433,10 +634,12 @@ impl State {
             }
             Focus::Detail => {
                 let detail = &mut self.detail;
-                let scroll = usize::from(detail.scroll).saturating_add_signed(delta);
-                detail.scroll = u16::try_from(scroll)
-                    .unwrap_or(u16::MAX)
-                    .min(detail.max_scroll);
+                detail.scroll = scrolled(detail.scroll, delta, detail.max_scroll);
+                return Vec::new();
+            }
+            Focus::Comments => {
+                let comments = &mut self.comments;
+                comments.scroll = scrolled(comments.scroll, delta, comments.max_scroll);
                 return Vec::new();
             }
         };
@@ -445,7 +648,7 @@ impl State {
         }
         *cursor = cursor.saturating_add_signed(delta).min(len - 1);
         if self.focus == Focus::Issues {
-            self.sync_detail()
+            self.sync_selected_issue()
         } else {
             Vec::new()
         }
@@ -455,6 +658,42 @@ impl State {
     fn selected_issue_key(&self) -> Option<&str> {
         let page = self.issue_list.as_ref()?.current()?;
         page.issues.get(page.selected).map(|i| i.key.as_str())
+    }
+
+    /// 詳細とコメントのパネルを、課題一覧で選択中の課題に合わせる。
+    fn sync_selected_issue(&mut self) -> Vec<Effect> {
+        let mut effects = self.sync_detail();
+        effects.extend(self.sync_comments());
+        effects
+    }
+
+    /// コメントのパネルを、選択中の課題に合わせる。別の課題なら表示を消して、最新のページを取得する。
+    fn sync_comments(&mut self) -> Option<Effect> {
+        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+            self.comments = CommentsPanel::default();
+            return None;
+        };
+        let current = match &self.comments.pending {
+            Some(pending) => Some(&pending.target.key),
+            None => self.comments.shown.as_ref().map(|w| &w.key),
+        };
+        if current == Some(&key) {
+            return None;
+        }
+        self.comments = CommentsPanel::default();
+        Some(self.fetch_comments(key, CommentFetch::Newest))
+    }
+
+    fn fetch_comments(&mut self, key: String, fetch: CommentFetch) -> Effect {
+        let target = CommentsTarget {
+            generation: self.generation(),
+            key,
+        };
+        self.comments.pending = Some(CommentsPending {
+            target: target.clone(),
+            fetch,
+        });
+        Effect::FetchComments { target, fetch }
     }
 
     /// 詳細のパネルを、課題一覧で選択中の課題に合わせる。別の課題なら表示を消して取得する。
@@ -472,6 +711,97 @@ impl State {
         }
         self.detail = DetailPanel::default();
         vec![self.fetch_detail(key)]
+    }
+
+    /// コメントの最新のページを取得し直して、窓を置き換える。失敗したら表示中の窓と表示位置を保つ。
+    fn refresh_comments(&mut self) -> Vec<Effect> {
+        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+            return Vec::new();
+        };
+        self.error = None;
+        vec![self.fetch_comments(key, CommentFetch::Newest)]
+    }
+
+    /// 表示中の窓。取得中は移動を受け付けないので `None`。
+    fn comment_window_to_move(&mut self) -> Option<&mut CommentWindow> {
+        if self.comments.pending.is_some() {
+            return None;
+        }
+        self.comments
+            .shown
+            .as_mut()
+            .filter(|w| !w.comments.is_empty())
+    }
+
+    /// 窓の中で表示するコメントを変える。先頭から読む。
+    fn show_comment(&mut self, index: usize) -> Vec<Effect> {
+        if let Some(window) = self.comments.shown.as_mut() {
+            window.index = index;
+        }
+        self.comments.scroll = 0;
+        Vec::new()
+    }
+
+    /// ひとつ古いコメントへ。窓の端を越えるときは、窓の最古より古いページを取得する。
+    fn go_to_older_comment(&mut self) -> Vec<Effect> {
+        let Some(window) = self.comment_window_to_move() else {
+            return Vec::new();
+        };
+        if window.index > 0 {
+            let index = window.index - 1;
+            return self.show_comment(index);
+        }
+        if window.has_oldest {
+            return Vec::new();
+        }
+        let (key, oldest) = (window.key.clone(), window.comments[0].id);
+        self.error = None;
+        vec![self.fetch_comments(key, CommentFetch::OlderThan(oldest))]
+    }
+
+    /// ひとつ新しいコメントへ。窓の端を越えるときは、窓の最新より新しいページを取得する。
+    fn go_to_newer_comment(&mut self) -> Vec<Effect> {
+        let Some(window) = self.comment_window_to_move() else {
+            return Vec::new();
+        };
+        let last = window.comments.len() - 1;
+        if window.index < last {
+            let index = window.index + 1;
+            return self.show_comment(index);
+        }
+        if window.has_newest {
+            return Vec::new();
+        }
+        let (key, newest) = (window.key.clone(), window.comments[last].id);
+        self.error = None;
+        vec![self.fetch_comments(key, CommentFetch::NewerThan(newest))]
+    }
+
+    /// 最古のコメントへ。最古が窓になければ、全件を取得せずに最古のページを取り直して窓を置き換える。
+    fn go_to_oldest_comment(&mut self) -> Vec<Effect> {
+        let Some(window) = self.comment_window_to_move() else {
+            return Vec::new();
+        };
+        if window.has_oldest {
+            return self.show_comment(0);
+        }
+        let key = window.key.clone();
+        self.error = None;
+        vec![self.fetch_comments(key, CommentFetch::Oldest)]
+    }
+
+    /// 最新のコメントへ。最新が窓になければ、最新のページを取り直して窓を置き換える。
+    fn go_to_newest_comment(&mut self) -> Vec<Effect> {
+        let Some(window) = self.comment_window_to_move() else {
+            return Vec::new();
+        };
+        if window.has_newest {
+            let last = window.comments.len() - 1;
+            return self.show_comment(last);
+        }
+        let key = window.key.clone();
+        self.error = None;
+        vec![self.fetch_comments(key, CommentFetch::Newest)]
     }
 
     /// 詳細を取得し直す。失敗したら表示中の詳細を保つ。
@@ -509,6 +839,7 @@ impl State {
         self.error = None;
         self.focus = Focus::Issues;
         self.detail = DetailPanel::default();
+        self.comments = CommentsPanel::default();
         self.issue_list = Some(IssueList {
             project: project.clone(),
             resolved: None,
@@ -577,7 +908,7 @@ impl State {
         // 訪問済みのページは取得し直さず、選択位置ごと戻る。
         if list.pages.contains_key(&page) {
             list.page = page;
-            return self.sync_detail();
+            return self.sync_selected_issue();
         }
         let target = IssueTarget {
             generation: list.generation,
@@ -602,6 +933,73 @@ impl State {
             Some(r) => p.id == r.project.id,
             None => p.key == list.project || p.id.to_string() == list.project,
         })
+    }
+}
+
+/// スクロールの位置を `delta` 行動かし、`0..=max` に収める。
+fn scrolled(scroll: u16, delta: isize, max: u16) -> u16 {
+    let scroll = usize::from(scroll).saturating_add_signed(delta);
+    u16::try_from(scroll).unwrap_or(u16::MAX).min(max)
+}
+
+/// `GET /issues/:key/comments` の応答から、コメントを得る（応答の順のまま）。
+/// 本文（`description`）の変更履歴は、ここで一度だけ行単位の差分にする（描画のたびに計算しない）。
+pub fn parse_comments(value: &Value) -> Option<Vec<Comment>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|comment| {
+            let changes = match comment.get("changeLog") {
+                Some(Value::Array(items)) => items.iter().map(parse_change).collect(),
+                _ => Vec::new(),
+            };
+            Some(Comment {
+                id: comment.get("id")?.as_u64()?,
+                author: name(comment, "createdUser"),
+                created: text(comment, "created"),
+                content: text(comment, "content"),
+                changes,
+            })
+        })
+        .collect()
+}
+
+fn parse_change(change: &Value) -> CommentChange {
+    let field = text(change, "field");
+    let original = value_text(change.get("originalValue"));
+    let new = value_text(change.get("newValue"));
+    if field == "description" {
+        CommentChange::Description(description_diff(&original, &new))
+    } else {
+        CommentChange::Field {
+            field,
+            original,
+            new,
+        }
+    }
+}
+
+/// 変更前後の本文の、行単位の差分。変更のない行も含めて、前から順に並べる。長さの上限は設けない。
+pub fn description_diff(original: &str, new: &str) -> Vec<DiffLine> {
+    similar::TextDiff::from_lines(original, new)
+        .iter_all_changes()
+        .map(|change| DiffLine {
+            tag: change.tag(),
+            text: change
+                .value()
+                .strip_suffix('\n')
+                .unwrap_or(change.value())
+                .to_string(),
+        })
+        .collect()
+}
+
+/// 変更履歴の値。文字列はそのまま、null とないときは空文字、それ以外は JSON の表記。
+fn value_text(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Null) | None => String::new(),
+        Some(v) => v.to_string(),
     }
 }
 
@@ -964,11 +1362,16 @@ mod tests {
     }
 
     /// 要求の一覧から、課題の詳細の要求の対象を得る。
+    /// 課題の選択が変わるとコメントの要求も出るので、詳細の要求だけを見る。
     fn detail_target_of(effects: &[Effect]) -> DetailTarget {
-        let [Effect::FetchIssueDetail { target }] = effects else {
+        let mut found = effects.iter().filter_map(|e| match e {
+            Effect::FetchIssueDetail { target } => Some(target.clone()),
+            _ => None,
+        });
+        let (Some(target), None) = (found.next(), found.next()) else {
             panic!("{effects:?}");
         };
-        target.clone()
+        target
     }
 
     fn shown_detail_key(state: &State) -> Option<String> {
@@ -1096,6 +1499,221 @@ mod tests {
             vec![Effect::OpenInBrowser {
                 key: "AAA-1".to_string()
             }]
+        );
+    }
+
+    /// 要求の一覧から、コメントの要求の対象と取り方を得る。
+    fn comments_request_of(effects: &[Effect]) -> (CommentsTarget, CommentFetch) {
+        let mut found = effects.iter().filter_map(|e| match e {
+            Effect::FetchComments { target, fetch } => Some((target.clone(), *fetch)),
+            _ => None,
+        });
+        let (Some(request), None) = (found.next(), found.next()) else {
+            panic!("{effects:?}");
+        };
+        request
+    }
+
+    fn comment(id: u64) -> Comment {
+        Comment {
+            id,
+            author: "作成者".to_string(),
+            created: "2026-12-01T00:00:00Z".to_string(),
+            content: format!("コメント {id}"),
+            changes: Vec::new(),
+        }
+    }
+
+    fn shown_comments_key(state: &State) -> Option<String> {
+        state.comments.shown.as_ref().map(|w| w.key.clone())
+    }
+
+    #[test]
+    fn comments_response_for_previous_issue_is_discarded_after_moving_selection() {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        // 課題一覧が届くと、選択中の先頭の課題のコメントも要求する。
+        let effects = state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        let (old, _) = comments_request_of(&effects);
+        assert_eq!(old.key, "AAA-0");
+
+        // 応答が届く前に、別の課題へ選択を移す。
+        let effects = state.update(key(KeyCode::Down));
+        let (new, _) = comments_request_of(&effects);
+        assert_eq!(new.key, "AAA-1");
+
+        // 前の課題の応答が後から届いても、表示に反映しない。
+        state.update(Msg::CommentsLoaded {
+            target: old,
+            result: Ok(vec![comment(2), comment(1)]),
+        });
+        assert_eq!(shown_comments_key(&state), None);
+
+        // 選択中の課題の応答は反映する。
+        state.update(Msg::CommentsLoaded {
+            target: new,
+            result: Ok(vec![comment(5)]),
+        });
+        assert_eq!(shown_comments_key(&state), Some("AAA-1".to_string()));
+    }
+
+    /// 課題一覧が届き、先頭の課題のコメントの最新のページ（ID `first..=last` の降順）が届いて、
+    /// コメントのパネルにフォーカスがある状態。
+    fn with_newest_comments(first: u64, last: u64) -> State {
+        let mut state = started();
+        let target = target_of(&open_selected(&mut state));
+        let effects = state.update(Msg::IssuesLoaded {
+            target,
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        let (target, fetch) = comments_request_of(&effects);
+        assert_eq!(fetch, CommentFetch::Newest);
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Ok((first..=last).rev().map(comment).collect()),
+        });
+        // 課題一覧 → 詳細 → コメント。
+        state.update(key(KeyCode::Tab));
+        state.update(key(KeyCode::Tab));
+        assert_eq!(state.focus, Focus::Comments);
+        state
+    }
+
+    fn shown_comment_id(state: &State) -> Option<u64> {
+        state
+            .comments
+            .shown
+            .as_ref()
+            .and_then(CommentWindow::current)
+            .map(|c| c.id)
+    }
+
+    #[test]
+    fn moving_past_oldest_in_window_fetches_older_page_with_max_id() {
+        // 最新のページが満杯（20件）なら、さらに古いコメントがありうる。
+        let mut state = with_newest_comments(11, 30);
+        assert_eq!(shown_comment_id(&state), Some(30));
+        for _ in 0..19 {
+            assert_eq!(state.update(key(KeyCode::Left)), Vec::new());
+        }
+        assert_eq!(shown_comment_id(&state), Some(11));
+
+        // 窓の端を越えると、窓の最古の ID を maxId にして取得する。
+        let (target, fetch) = comments_request_of(&state.update(key(KeyCode::Left)));
+        assert_eq!(fetch, CommentFetch::OlderThan(11));
+        // 取得中の移動は受け付けない。
+        assert_eq!(state.update(key(KeyCode::Left)), Vec::new());
+        assert_eq!(state.update(key(KeyCode::Home)), Vec::new());
+
+        // 要求より少なければ最古に達している。窓の前に続け、ひとつ古いコメントを出す。
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Ok((1..=10).rev().map(comment).collect()),
+        });
+        assert_eq!(shown_comment_id(&state), Some(10));
+        let window = state.comments.shown.as_ref().unwrap();
+        assert_eq!(
+            window.comments.iter().map(|c| c.id).collect::<Vec<_>>(),
+            (1..=30).collect::<Vec<_>>()
+        );
+        assert!(window.has_oldest);
+
+        // 最古が窓にあれば、取得せずに移る。それより古い方へは進まない。
+        assert_eq!(state.update(key(KeyCode::Home)), Vec::new());
+        assert_eq!(shown_comment_id(&state), Some(1));
+        assert_eq!(state.update(key(KeyCode::Left)), Vec::new());
+        assert_eq!(state.update(key(KeyCode::End)), Vec::new());
+        assert_eq!(shown_comment_id(&state), Some(30));
+    }
+
+    #[test]
+    fn jumping_to_oldest_outside_window_fetches_only_the_oldest_page() {
+        let mut state = with_newest_comments(101, 120);
+
+        // 最古が窓にない: 全件をたどらず、昇順の先頭の1ページだけを取得する。
+        let (target, fetch) = comments_request_of(&state.update(key(KeyCode::Home)));
+        assert_eq!(fetch, CommentFetch::Oldest);
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Ok((1..=20).map(comment).collect()),
+        });
+        assert_eq!(shown_comment_id(&state), Some(1));
+        let window = state.comments.shown.as_ref().unwrap();
+        assert!(window.has_oldest && !window.has_newest);
+
+        // 窓の最新を越えると、minId つきで新しい方を取得する。
+        for _ in 0..19 {
+            assert_eq!(state.update(key(KeyCode::Right)), Vec::new());
+        }
+        let (target, fetch) = comments_request_of(&state.update(key(KeyCode::Right)));
+        assert_eq!(fetch, CommentFetch::NewerThan(20));
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Ok((21..=24).map(comment).collect()),
+        });
+        assert_eq!(shown_comment_id(&state), Some(21));
+        let window = state.comments.shown.as_ref().unwrap();
+        assert_eq!(
+            window.comments.iter().map(|c| c.id).collect::<Vec<_>>(),
+            (1..=24).collect::<Vec<_>>()
+        );
+        assert!(window.has_newest);
+    }
+
+    #[test]
+    fn failed_comments_refresh_keeps_window_and_position() {
+        let mut state = with_newest_comments(1, 5);
+        state.update(key(KeyCode::Left));
+        state.update(key(KeyCode::Left));
+        assert_eq!(shown_comment_id(&state), Some(3));
+        let before = state.comments.shown.clone();
+
+        // r で最新のページを取り直す。失敗したら、窓と表示位置を保ち、エラーを出す。
+        let (target, fetch) = comments_request_of(&state.update(key(KeyCode::Char('r'))));
+        assert_eq!(
+            (target.key.as_str(), fetch),
+            ("AAA-0", CommentFetch::Newest)
+        );
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Err("通信エラー: 時間切れ".to_string()),
+        });
+        assert_eq!(state.comments.shown, before);
+        assert_eq!(shown_comment_id(&state), Some(3));
+        assert!(state.error.as_deref().unwrap().contains("時間切れ"));
+
+        // 成功したら、最新のページで窓を置き換え、最新のコメントを出す。
+        let (target, _) = comments_request_of(&state.update(key(KeyCode::Char('r'))));
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Ok((1..=6).rev().map(comment).collect()),
+        });
+        assert_eq!(shown_comment_id(&state), Some(6));
+        assert_eq!(state.error, None);
+    }
+
+    #[test]
+    fn description_diff_marks_removed_and_added_lines() {
+        let diff = description_diff("a\nb\nc\n", "a\nB\nc\nd");
+        let lines: Vec<(ChangeTag, &str)> = diff.iter().map(|l| (l.tag, l.text.as_str())).collect();
+        assert_eq!(
+            lines,
+            vec![
+                (ChangeTag::Equal, "a"),
+                (ChangeTag::Delete, "b"),
+                (ChangeTag::Insert, "B"),
+                (ChangeTag::Equal, "c"),
+                (ChangeTag::Insert, "d"),
+            ]
         );
     }
 
