@@ -43,6 +43,29 @@ pub struct Error {
     pub status: Option<u16>,
     /// Backlog の応答の `errors` 配列。
     pub errors: Option<Value>,
+    /// 書込みコマンドの失敗で、書込みが行われたか。読取りでは `None`。
+    pub write: Option<Write>,
+}
+
+/// 書込みの結果。JSON の `write` に出す。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Write {
+    /// 送信していないか、Backlog が拒否した。
+    NotPerformed,
+    /// 送信した可能性があり、成功も拒否も確認できない。
+    Unknown,
+    /// 成功の応答を受けたが、本文を読めなかった。
+    Performed,
+}
+
+impl Write {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Write::NotPerformed => "not_performed",
+            Write::Unknown => "unknown",
+            Write::Performed => "performed",
+        }
+    }
 }
 
 impl Error {
@@ -52,6 +75,7 @@ impl Error {
             message: message.into(),
             status: None,
             errors: None,
+            write: None,
         }
     }
 

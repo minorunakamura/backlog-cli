@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::process::ExitCode;
 
 use backlog_cli::api::{self, Client};
@@ -5,7 +6,7 @@ use backlog_cli::config;
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::sanitize::{narrow_users, sanitize};
 use backlog_cli::search::{IssueQuery, SELF_ASSIGNEE, SearchInput};
-use backlog_cli::{Error, ErrorKind};
+use backlog_cli::{Error, ErrorKind, Write};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 
@@ -78,6 +79,10 @@ enum IssueCommand {
     Mine(SearchArgs),
     /// 課題の詳細
     View(IssueArgs),
+    /// 課題の作成
+    Create(Box<IssueCreateArgs>),
+    /// 課題の部分更新（指定した項目だけを送る）
+    Update(Box<IssueUpdateArgs>),
     /// コメント
     #[command(subcommand)]
     Comment(CommentCommand),
@@ -138,6 +143,95 @@ struct IssueArgs {
 }
 
 #[derive(Args)]
+struct IssueCreateArgs {
+    /// プロジェクトのキーか ID。省略時は .backlog/settings.json の project
+    #[arg(short, long)]
+    project: Option<String>,
+    /// 件名
+    #[arg(long)]
+    title: String,
+    #[command(flatten)]
+    fields: IssueFieldArgs,
+}
+
+#[derive(Args)]
+struct IssueUpdateArgs {
+    /// 課題のキーか ID
+    issue: String,
+    /// 件名
+    #[arg(long)]
+    title: Option<String>,
+    #[command(flatten)]
+    fields: IssueFieldArgs,
+    /// 状態の名前
+    #[arg(long)]
+    status: Option<String>,
+    /// 状態の ID
+    #[arg(long)]
+    status_id: Option<u64>,
+    /// 完了理由の名前
+    #[arg(long)]
+    resolution: Option<String>,
+    /// 完了理由の ID
+    #[arg(long)]
+    resolution_id: Option<u64>,
+    /// 解除する項目（反復可）
+    #[arg(long, value_enum)]
+    clear: Vec<Clear>,
+}
+
+/// 作成と更新に共通の項目。名前と ID は同じ項目に両方は指定できない。
+#[derive(Args)]
+struct IssueFieldArgs {
+    /// 本文
+    #[arg(long)]
+    body: Option<String>,
+    /// 本文のファイル。- で標準入力
+    #[arg(long)]
+    body_file: Option<String>,
+    /// 種別の名前
+    #[arg(long)]
+    issue_type: Option<String>,
+    /// 種別の ID
+    #[arg(long)]
+    issue_type_id: Option<u64>,
+    /// 優先度の名前
+    #[arg(long)]
+    priority: Option<String>,
+    /// 優先度の ID
+    #[arg(long)]
+    priority_id: Option<u64>,
+    /// 担当者の名前か self
+    #[arg(long)]
+    assignee: Option<String>,
+    /// 担当者の ID
+    #[arg(long)]
+    assignee_id: Option<u64>,
+    /// 開始日（yyyy-MM-dd）
+    #[arg(long)]
+    start_date: Option<String>,
+    /// 期限日（yyyy-MM-dd）
+    #[arg(long)]
+    due_date: Option<String>,
+    /// マイルストーンの名前（反復可。更新では指定した集合に置き換える）
+    #[arg(long)]
+    milestone: Vec<String>,
+    /// マイルストーンの ID（反復可。更新では指定した集合に置き換える）
+    #[arg(long)]
+    milestone_id: Vec<u64>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Clear {
+    Assignee,
+    Resolution,
+    StartDate,
+    DueDate,
+    Milestones,
+    Body,
+}
+
+#[derive(Args)]
 struct CommentListArgs {
     /// 課題のキーか ID
     issue: String,
@@ -180,9 +274,17 @@ enum Request {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    let is_write = matches!(
+        cli.command,
+        Command::Issue(IssueCommand::Create(_) | IssueCommand::Update(_))
+    );
     match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
+        Err(mut err) => {
+            // 書込みコマンドの失敗には必ず write を付ける。client が付けていなければ、要求を出す前の失敗なので未実施。
+            if is_write && err.write.is_none() {
+                err.write = Some(Write::NotPerformed);
+            }
             report(&err, cli.json);
             ExitCode::from(err.kind.exit_code())
         }
@@ -202,6 +304,8 @@ fn run(cli: &Cli) -> Result<(), Error> {
             let input = search_input(args, &[SELF_ASSIGNEE.to_string()], &[]);
             return run_search(cli, input, args);
         }
+        Command::Issue(IssueCommand::Create(args)) => return run_create(cli, args),
+        Command::Issue(IssueCommand::Update(args)) => return run_update(cli, args),
         Command::Project(SpaceList::List) => {
             Request::List("/projects".into(), &["id", "projectKey", "name"])
         }
@@ -356,13 +460,12 @@ fn run_search(cli: &Cli, mut input: SearchInput, args: &SearchArgs) -> Result<()
     };
     if let Some(project) = input.project.as_deref().filter(|_| !all_projects) {
         let segment = api::path_segment(project);
-        query.project_id = Some(
-            client
-                .get(&format!("/projects/{segment}"))?
-                .get("id")
-                .and_then(Value::as_u64)
-                .ok_or_else(|| Error::network("Backlog のプロジェクトの応答に id がありません"))?,
-        );
+        query.project_id = Some(get_id(
+            &client,
+            &format!("/projects/{segment}"),
+            "id",
+            "プロジェクト",
+        )?);
         let (names, status_source) = match &setting_statuses {
             Some(names) => (names.as_slice(), "issue.list.status"),
             None => (input.status_names(), "--status"),
@@ -394,12 +497,9 @@ fn run_search(cli: &Cli, mut input: SearchInput, args: &SearchArgs) -> Result<()
         }
     }
     if input.has_self() {
-        let myself = client
-            .get("/users/myself")?
-            .get("id")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| Error::network("Backlog の認証ユーザーの応答に id がありません"))?;
-        query.assignee_ids.push(myself);
+        query
+            .assignee_ids
+            .push(get_id(&client, "/users/myself", "id", "認証ユーザー")?);
     }
 
     let mut items = client.get(&format!(
@@ -434,6 +534,385 @@ fn run_search(cli: &Cli, mut input: SearchInput, args: &SearchArgs) -> Result<()
         }
     }
     Ok(())
+}
+
+/// 課題の作成。入力を確かめ、作業ディレクトリの既定値を補い、名前を ID に解決して `POST /issues` を1回送る。
+fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
+    let f = &args.fields;
+    non_empty("--title", Some(&args.title))?;
+    check_fields(f)?;
+    let body = read_body(f)?;
+    let mut issue_type = f.issue_type.clone();
+    let mut priority = f.priority.clone();
+    let mut assignee = f.assignee.clone();
+    // 名前の出どころ。設定の値の誤りは設定のキーで示す。
+    let (mut type_source, mut priority_source, mut assignee_source) =
+        ("--issue-type", "--priority", "--assignee");
+    let has_type = issue_type.is_some() || f.issue_type_id.is_some();
+    let has_priority = priority.is_some() || f.priority_id.is_some();
+    let has_assignee = assignee.is_some() || f.assignee_id.is_some();
+    non_empty("--project", args.project.as_ref())?;
+    // 作業ディレクトリの設定は、補う項目があるときだけ読む。明示したフラグ（名前か ID）の項目には使わない。
+    let settings = if args.project.is_none() || !has_type || !has_priority || !has_assignee {
+        config::load_workdir_settings()?
+    } else {
+        config::WorkdirSettings::default()
+    };
+    if let Some(create) = settings.issue.and_then(|i| i.create) {
+        if !has_type {
+            issue_type = create.issue_type;
+            type_source = "issue.create.issueType";
+        }
+        if !has_priority {
+            priority = create.priority;
+            priority_source = "issue.create.priority";
+        }
+        if !has_assignee {
+            assignee = create.assignee;
+            assignee_source = "issue.create.assignee";
+        }
+    }
+    let project = match &args.project {
+        Some(p) => p.clone(),
+        None => default_project(settings.project)?,
+    };
+    if issue_type.is_none() && f.issue_type_id.is_none() {
+        return Err(Error::input(
+            "種別が指定されていません。--issue-type/--issue-type-id か .backlog/settings.json の issue.create.issueType で指定してください",
+        ));
+    }
+    if priority.is_none() && f.priority_id.is_none() {
+        return Err(Error::input(
+            "優先度が指定されていません。--priority/--priority-id か .backlog/settings.json の issue.create.priority で指定してください",
+        ));
+    }
+
+    let client = connect(cli)?;
+    let segment = api::path_segment(&project);
+    let project_id = get_id(
+        &client,
+        &format!("/projects/{segment}"),
+        "id",
+        "プロジェクト",
+    )?;
+    let mut form = vec![
+        ("projectId", project_id.to_string()),
+        ("summary", args.title.clone()),
+    ];
+    if let Some(body) = body {
+        form.push(("description", body));
+    }
+    let names = Names {
+        client: &client,
+        project: Some(segment),
+    };
+    let type_id = match (&issue_type, f.issue_type_id) {
+        (_, Some(id)) => id,
+        (Some(name), None) => names.project_list("issueTypes", name, type_source, "種別")?,
+        (None, None) => unreachable!("種別の有無は送信前に確かめた"),
+    };
+    form.push(("issueTypeId", type_id.to_string()));
+    let priority_id = match (&priority, f.priority_id) {
+        (_, Some(id)) => id,
+        (Some(name), None) => {
+            resolve_id(&client.get("/priorities")?, name, priority_source, "優先度")?
+        }
+        (None, None) => unreachable!("優先度の有無は送信前に確かめた"),
+    };
+    form.push(("priorityId", priority_id.to_string()));
+    if let Some(id) =
+        names.optional_assignee(assignee.as_deref(), f.assignee_id, assignee_source)?
+    {
+        form.push(("assigneeId", id.to_string()));
+    }
+    push_dates_and_milestones(&mut form, f, &names)?;
+    let mut issue = client.post_form("/issues", &form)?;
+    print_written_issue(cli, &mut issue);
+    Ok(())
+}
+
+/// 課題の部分更新。指定した項目だけを `PATCH /issues/:key` の1回で送る。現在の値は取得しない。
+fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
+    let f = &args.fields;
+    let segment = issue_segment(&args.issue)?;
+    non_empty("--title", args.title.as_ref())?;
+    non_empty("--status", args.status.as_ref())?;
+    non_empty("--resolution", args.resolution.as_ref())?;
+    check_fields(f)?;
+    one_of("--status", &args.status, args.status_id)?;
+    one_of("--resolution", &args.resolution, args.resolution_id)?;
+    let clears = |c: Clear| args.clear.contains(&c);
+    let conflicts = [
+        (
+            Clear::Assignee,
+            "assignee",
+            f.assignee.is_some() || f.assignee_id.is_some(),
+        ),
+        (
+            Clear::Resolution,
+            "resolution",
+            args.resolution.is_some() || args.resolution_id.is_some(),
+        ),
+        (Clear::StartDate, "start-date", f.start_date.is_some()),
+        (Clear::DueDate, "due-date", f.due_date.is_some()),
+        (
+            Clear::Milestones,
+            "milestones",
+            !f.milestone.is_empty() || !f.milestone_id.is_empty(),
+        ),
+        (
+            Clear::Body,
+            "body",
+            f.body.is_some() || f.body_file.is_some(),
+        ),
+    ];
+    for (clear, name, specified) in conflicts {
+        if clears(clear) && specified {
+            return Err(Error::input(format!(
+                "--clear {name} と同じ項目の値の指定は同時に使えません"
+            )));
+        }
+    }
+    let specified = args.title.is_some()
+        || f.issue_type.is_some()
+        || f.issue_type_id.is_some()
+        || f.priority.is_some()
+        || f.priority_id.is_some()
+        || args.status.is_some()
+        || args.status_id.is_some()
+        || !args.clear.is_empty()
+        || conflicts.iter().any(|(_, _, specified)| *specified);
+    if !specified {
+        return Err(Error::input(
+            "更新する項目が指定されていません。変更する項目のフラグか --clear を指定してください",
+        ));
+    }
+    let body = read_body(f)?;
+
+    let client = connect(cli)?;
+    // プロジェクトの一覧で名前を解決するときだけ、課題を取得してプロジェクトを得る。
+    let needs_project = f.issue_type.is_some()
+        || args.status.is_some()
+        || f.assignee.as_deref().is_some_and(|a| a != SELF_ASSIGNEE)
+        || !f.milestone.is_empty();
+    let project = if needs_project {
+        let project_id = get_id(&client, &format!("/issues/{segment}"), "projectId", "課題")?;
+        Some(project_id.to_string())
+    } else {
+        None
+    };
+    let names = Names {
+        client: &client,
+        project,
+    };
+    let mut form = Vec::new();
+    if let Some(title) = &args.title {
+        form.push(("summary", title.clone()));
+    }
+    if let Some(body) = body {
+        form.push(("description", body));
+    }
+    if let Some(id) = match (&f.issue_type, f.issue_type_id) {
+        (Some(name), _) => Some(names.project_list("issueTypes", name, "--issue-type", "種別")?),
+        (None, id) => id,
+    } {
+        form.push(("issueTypeId", id.to_string()));
+    }
+    if let Some(id) = match (&f.priority, f.priority_id) {
+        (Some(name), _) => Some(resolve_id(
+            &client.get("/priorities")?,
+            name,
+            "--priority",
+            "優先度",
+        )?),
+        (None, id) => id,
+    } {
+        form.push(("priorityId", id.to_string()));
+    }
+    if let Some(id) = match (&args.status, args.status_id) {
+        (Some(name), _) => Some(names.project_list("statuses", name, "--status", "状態")?),
+        (None, id) => id,
+    } {
+        form.push(("statusId", id.to_string()));
+    }
+    if let Some(id) = match (&args.resolution, args.resolution_id) {
+        (Some(name), _) => Some(resolve_id(
+            &client.get("/resolutions")?,
+            name,
+            "--resolution",
+            "完了理由",
+        )?),
+        (None, id) => id,
+    } {
+        form.push(("resolutionId", id.to_string()));
+    }
+    if let Some(id) = names.optional_assignee(f.assignee.as_deref(), f.assignee_id, "--assignee")? {
+        form.push(("assigneeId", id.to_string()));
+    }
+    push_dates_and_milestones(&mut form, f, &names)?;
+    // 解除は空文字の値で送る。マイルストーンは空の値1つで全解除になる。
+    for (clear, key) in [
+        (Clear::Assignee, "assigneeId"),
+        (Clear::Resolution, "resolutionId"),
+        (Clear::StartDate, "startDate"),
+        (Clear::DueDate, "dueDate"),
+        (Clear::Milestones, "milestoneId[]"),
+        (Clear::Body, "description"),
+    ] {
+        if clears(clear) {
+            form.push((key, String::new()));
+        }
+    }
+    let mut issue = client.patch_form(&format!("/issues/{segment}"), &form)?;
+    print_written_issue(cli, &mut issue);
+    Ok(())
+}
+
+/// `path` の応答の数値 `key`。なければ、`what` の応答の形の誤りとして network エラー。
+fn get_id(client: &Client, path: &str, key: &str, what: &str) -> Result<u64, Error> {
+    client
+        .get(path)?
+        .get(key)
+        .and_then(Value::as_u64)
+        .ok_or_else(|| Error::network(format!("Backlog の{what}の応答に {key} がありません")))
+}
+
+/// 名前の解決。必要な一覧だけを、そのときに取得する。`project` はプロジェクトの一覧のパスの区間。
+struct Names<'a> {
+    client: &'a Client,
+    project: Option<String>,
+}
+
+impl Names<'_> {
+    fn project_list(&self, list: &str, name: &str, source: &str, item: &str) -> Result<u64, Error> {
+        let project = self
+            .project
+            .as_deref()
+            .expect("プロジェクトの一覧で解決する名前があるときは、プロジェクトを得てある");
+        resolve_id(
+            &self.client.get(&format!("/projects/{project}/{list}"))?,
+            name,
+            source,
+            item,
+        )
+    }
+
+    /// 担当者の名前か `self`、または ID。どちらもなければ `None`。
+    fn optional_assignee(
+        &self,
+        name: Option<&str>,
+        id: Option<u64>,
+        source: &str,
+    ) -> Result<Option<u64>, Error> {
+        match name {
+            Some(SELF_ASSIGNEE) => {
+                get_id(self.client, "/users/myself", "id", "認証ユーザー").map(Some)
+            }
+            Some(name) => self.project_list("users", name, source, "担当者").map(Some),
+            None => Ok(id),
+        }
+    }
+}
+
+/// 開始日、期限日、マイルストーン（`milestoneId[]` の反復）を form に足す。
+fn push_dates_and_milestones(
+    form: &mut Vec<(&'static str, String)>,
+    f: &IssueFieldArgs,
+    names: &Names,
+) -> Result<(), Error> {
+    if let Some(date) = &f.start_date {
+        form.push(("startDate", date.clone()));
+    }
+    if let Some(date) = &f.due_date {
+        form.push(("dueDate", date.clone()));
+    }
+    for name in &f.milestone {
+        let id = names.project_list("versions", name, "--milestone", "マイルストーン")?;
+        form.push(("milestoneId[]", id.to_string()));
+    }
+    for id in &f.milestone_id {
+        form.push(("milestoneId[]", id.to_string()));
+    }
+    Ok(())
+}
+
+/// 作成と更新に共通の項目の、送信前の確かめ: 空文字の値と、名前と ID の併用、本文の2つの指定。
+fn check_fields(f: &IssueFieldArgs) -> Result<(), Error> {
+    for (flag, value) in [
+        ("--body-file", &f.body_file),
+        ("--issue-type", &f.issue_type),
+        ("--priority", &f.priority),
+        ("--assignee", &f.assignee),
+        ("--start-date", &f.start_date),
+        ("--due-date", &f.due_date),
+    ] {
+        non_empty(flag, value.as_ref())?;
+    }
+    for name in &f.milestone {
+        non_empty("--milestone", Some(name))?;
+    }
+    if f.body.is_some() && f.body_file.is_some() {
+        return Err(Error::input("--body と --body-file は同時に指定できません"));
+    }
+    one_of("--issue-type", &f.issue_type, f.issue_type_id)?;
+    one_of("--priority", &f.priority, f.priority_id)?;
+    one_of("--assignee", &f.assignee, f.assignee_id)?;
+    if !f.milestone.is_empty() && !f.milestone_id.is_empty() {
+        return Err(Error::input(
+            "--milestone と --milestone-id は同時に指定できません",
+        ));
+    }
+    Ok(())
+}
+
+fn non_empty(flag: &str, value: Option<&String>) -> Result<(), Error> {
+    if value.is_some_and(|v| v.is_empty()) {
+        return Err(Error::input(format!("{flag} の値が空です")));
+    }
+    Ok(())
+}
+
+/// 書込みでは、同じ項目に名前と ID の両方は指定できない。
+fn one_of(flag: &str, name: &Option<String>, id: Option<u64>) -> Result<(), Error> {
+    if name.is_some() && id.is_some() {
+        return Err(Error::input(format!(
+            "{flag} と {flag}-id は同時に指定できません"
+        )));
+    }
+    Ok(())
+}
+
+/// `--body` か `--body-file` の本文。前後の空白と改行は削らない。空なら入力エラー（解除は `--clear body`）。
+fn read_body(f: &IssueFieldArgs) -> Result<Option<String>, Error> {
+    let body = match (&f.body, f.body_file.as_deref()) {
+        (Some(body), _) => body.clone(),
+        (None, Some("-")) => {
+            let mut text = String::new();
+            std::io::stdin()
+                .read_to_string(&mut text)
+                .map_err(|e| Error::input(format!("標準入力から本文を読めません: {e}")))?;
+            text
+        }
+        (None, Some(path)) => std::fs::read_to_string(path)
+            .map_err(|e| Error::input(format!("本文のファイル {path} を読めません: {e}")))?,
+        (None, None) => return Ok(None),
+    };
+    if body.is_empty() {
+        return Err(Error::input(
+            "本文が空です。本文を消すときは --clear body を使ってください",
+        ));
+    }
+    Ok(Some(body))
+}
+
+/// 書込みの応答の課題を出す。
+fn print_written_issue(cli: &Cli, issue: &mut Value) {
+    narrow_users(issue);
+    if cli.json {
+        println!("{issue}");
+    } else {
+        print_issue(issue);
+    }
 }
 
 /// 課題の固定表示: 見出し行、空行、本文（原文）。
@@ -547,6 +1026,9 @@ fn report(err: &Error, as_json: bool) {
         if let Some(errors) = &err.errors {
             body["errors"] = errors.clone();
         }
+        if let Some(write) = err.write {
+            body["write"] = json!(write.as_str());
+        }
         eprintln!("{}", json!({ "error": body }));
     } else {
         let label = match err.kind {
@@ -555,6 +1037,15 @@ fn report(err: &Error, as_json: bool) {
             ErrorKind::Api => "API エラー",
             ErrorKind::Network => "通信エラー",
         };
-        eprintln!("{label}: {}", sanitize(&err.message));
+        // 実施済みと結果不明では、Backlog での確認を促す。同じコマンドの再実行は勧めない（二重の作成を防ぐ）。
+        let write = match err.write {
+            None => "",
+            Some(Write::NotPerformed) => "（書込み: 未実施）",
+            Some(Write::Unknown) => "（書込み: 結果不明。Backlog で課題の状態を確認してください）",
+            Some(Write::Performed) => {
+                "（書込み: 実施済み。応答を読めなかったため、Backlog で課題の状態を確認してください）"
+            }
+        };
+        eprintln!("{label}: {}{write}", sanitize(&err.message));
     }
 }

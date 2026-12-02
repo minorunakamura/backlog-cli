@@ -2,7 +2,7 @@
 
 Nulab Backlog を端末から操作する道具。人が使う TUI `bl` と、コーディングエージェントが使う非対話 CLI `bl-cli` の2つの実行ファイルからなる。
 
-現在の状態: `bl-cli` の一覧コマンド、課題の検索、課題とコメントの閲覧がある。書込みはまだない。`bl` は起動するだけで、まだ何もしない。
+現在の状態: `bl-cli` の一覧コマンド、課題の検索、課題とコメントの閲覧、課題の作成と更新がある。コメントの書込みはまだない。`bl` は起動するだけで、まだ何もしない。
 
 ## 導入
 
@@ -49,7 +49,7 @@ cargo install --path .
 
 - `project`: `-p/--project` を省略したときのプロジェクト。
 - `issue.list.status`: `bl-cli issue list` と `issue mine` で、状態の指定がないときの状態（名前）。値は状態の名前で、`all` は特別扱いしない（`--status all` だけが解除）。`--project all` では使わない。
-- `issue.create`: 課題の作成を足す版で使う。現在は読み込むだけ。
+- `issue.create`: `bl-cli issue create` の既定値。`issueType`（種別の名前）、`priority`（優先度の名前）、`assignee`（担当者の名前か `self`）。同じ項目のフラグ（名前か ID）があれば、その項目の設定は使わない。`issue update` には使わない。
 - 知らないキーは設定エラーになる。
 
 ## bl-cli
@@ -68,6 +68,8 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 | `bl-cli issue list [keyword]` | 課題の検索（1ページ） | 後述の「課題の検索」 |
 | `bl-cli issue mine [keyword]` | 自分が担当の課題の検索 | `issue list` から `--assignee`、`--assignee-id` を除いたもの |
 | `bl-cli issue view <課題>` | 課題の詳細 | 課題のキーか ID |
+| `bl-cli issue create` | 課題の作成 | 後述の「課題の作成と更新」 |
+| `bl-cli issue update <課題>` | 課題の部分更新 | 後述の「課題の作成と更新」 |
 | `bl-cli issue comment list <課題>` | コメントの一覧（変更履歴を含む） | 課題のキーか ID、`--limit <1〜100>`（既定20）、`--min-id <ID>`、`--max-id <ID>`、`--order asc\|desc`（既定 `desc`） |
 | `bl-cli issue comment view <課題> <コメントID>` | コメントの詳細 | 課題のキーか ID、コメントの ID |
 
@@ -91,6 +93,43 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 - 状態の指定がないときは、作業ディレクトリの設定の `issue.list.status` を使う（名前の誤りは `issue.list.status` の値として入力エラー）。`--status all` で解除する。`--status all` と他の状態の指定は同時に使えない。
 - `--project all` では、キーワードか `self`（`--assignee self` か `issue mine`）が必須。状態（`--status all` を含む）、マイルストーン、`self` 以外の担当者（`--assignee-id` を含む）は指定できない。作業ディレクトリの設定（`project`、`issue.list.status`）は使わない。
 - キーワードや各フラグの値が空文字なら入力エラー。
+
+### 課題の作成と更新
+
+`issue create` は `POST /issues`、`issue update <課題>` は `PATCH /issues/<課題>` を1回だけ送る。自動で再送しない。
+
+| フラグ | create | update | 内容 |
+| --- | --- | --- | --- |
+| `-p/--project <キーか ID>` | ○ | — | 省略時は作業ディレクトリの設定の `project` |
+| `--title <件名>` | 必須 | ○ | 件名 |
+| `--body <本文>`、`--body-file <path>` | ○ | ○ | 本文。`--body-file -` は標準入力。前後の空白と改行は削らない。2つは同時に使えない |
+| `--issue-type <名前>`、`--issue-type-id <ID>` | ○ | ○ | 種別 |
+| `--priority <名前>`、`--priority-id <ID>` | ○ | ○ | 優先度 |
+| `--status <名前>`、`--status-id <ID>` | — | ○ | 状態 |
+| `--resolution <名前>`、`--resolution-id <ID>` | — | ○ | 完了理由 |
+| `--assignee <名前>`、`--assignee-id <ID>` | ○ | ○ | 担当者。`--assignee self` は profile の API key のユーザー |
+| `--start-date <yyyy-MM-dd>`、`--due-date <yyyy-MM-dd>` | ○ | ○ | 開始日、期限日 |
+| `--milestone <名前>`、`--milestone-id <ID>` | ○ | ○ | マイルストーン。反復可。更新では指定した集合に置き換える |
+| `--clear <項目>` | — | ○ | 解除。反復可。項目は `assignee`、`resolution`、`start-date`、`due-date`、`milestones`、`body` |
+
+- 作成では種別と優先度が必須。フラグにも作業ディレクトリの設定（`issue.create`）にもなければ入力エラー。
+- 更新は指定した項目だけを送る。現在の値は取得しない。何も指定がなければ入力エラー。
+- 名前は完全一致で ID にする（種別、状態、担当者、マイルストーンはプロジェクトの一覧、優先度と完了理由はスペースの一覧）。候補がないときと複数あるときは入力エラー。ID だけなら一覧を取得しない。更新でプロジェクトの一覧が要るときは、課題を取得してプロジェクトを得る。
+- 次は入力エラー（終了コード 2）で、送信しない: 値が空文字のフラグ、空の本文（引数、ファイル、標準入力のどれでも。本文を消すのは `--clear body` だけ）、同じ項目の名前と ID の併用、`--body` と `--body-file` の併用、同じ項目の値の指定と `--clear` の併用。
+- プロジェクトの「チャートを使用する」が無効なとき（Backlog の仕様。開始日はスタンダードプラン以上）、Backlog は開始日（`--start-date`、`--clear start-date`）を無視し、エラーにならない。
+- 成功の出力は、`--json` なら API の応答の課題 object（ユーザー情報は絞る）、固定表示は `issue view` と同じ形。
+
+### 書込みの結果
+
+`issue create` と `issue update` の失敗には、書込みの結果を必ず付ける。
+
+| `write` | 文 | 意味 |
+| --- | --- | --- |
+| `not_performed` | 書込み: 未実施 | 送信していない（入力、設定、名前の解決の失敗、接続拒否など）か、Backlog が 4xx で拒否した |
+| `unknown` | 書込み: 結果不明 | 送信した可能性があり、成功も拒否も確かめられない（送信後の切断、時間切れ、5xx、3xx など） |
+| `performed` | 書込み: 実施済み | 成功の応答（作成は 201、更新は 200）を受けたが、本文を読めなかった |
+
+`unknown` と `performed` では、同じコマンドを繰り返さず、Backlog で課題の状態を確かめる（作成なら二重に作られるおそれがある）。書込みの結果は終了コードに反映しない。
 
 ### ユーザー情報の絞り込み
 
@@ -140,10 +179,10 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 {"items":[...],"offset":0,"limit":20,"total":123}
 ```
 
-失敗は標準エラーに1文書。`status` と `errors` は Backlog が応答したときだけ付く。
+失敗は標準エラーに1文書。`status` と `errors` は Backlog が応答したときだけ付く。`write` は書込みコマンド（`issue create`、`issue update`）の失敗だけに付く（前述の「書込みの結果」）。
 
 ```json
-{"error":{"kind":"api","message":"...","status":404,"errors":[{"code":6,"message":"...","moreInfo":""}]}}
+{"error":{"kind":"api","message":"...","status":404,"errors":[{"code":6,"message":"...","moreInfo":""}],"write":"not_performed"}}
 ```
 
 | `kind` | 意味 |
@@ -153,7 +192,7 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 | `api` | Backlog が拒否した |
 | `network` | 通信、時間切れ、読めない応答 |
 
-引数の文法エラー（知らないコマンドやフラグなど）は、`--json` があっても通常の文面で標準エラーに出る。`--json` がないときの失敗は、標準エラーに日本語の文で出る。
+引数の文法エラー（知らないコマンドやフラグなど）は、`--json` があっても通常の文面で標準エラーに出る。`--json` がないときの失敗は、標準エラーに日本語の文で出る。書込みコマンドでは、文に書込みの結果（`書込み: 未実施` など）を含める。
 
 ### 終了コード
 
