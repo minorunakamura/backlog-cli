@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）。
-- 対象外（まだ節がない）: TUI の検索、書込み、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）。
+- 対象外（まだ節がない）: TUI の書込み、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -679,3 +679,76 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - seed の課題の更新日時は seed を実行した時刻なので、通常は課題一覧の先頭にある。他の検証で課題が増えたら、行の位置を画面から数える。
 - `seed-comments.sh` はコメントの件数で進み具合を決める。この課題に別のコメントを足さない。
 - 自動テストが担う保証: 別の課題へ移った後の応答を捨てる（`comments_response_for_previous_issue_is_discarded_after_moving_selection`）、再取得の失敗で元の窓と表示位置を保つ（`failed_comments_refresh_keeps_window_and_position`）、最古への移動で全件を取得しない（`jumping_to_oldest_outside_window_fetches_only_the_oldest_page`）、窓の端を越えると `maxId` つきで取得する（`moving_past_oldest_in_window_fetches_older_page_with_max_id`）、差分の行（`description_diff_marks_removed_and_added_lines`）、描画（`tui::view::tests::comment_shows_heading_changes_diff_and_body_one_at_a_time`）。
+
+## Work Item #9: 検索
+
+- 担当: Q1〜Q12 は Agent（Worker が実行し、Root が自分で再実行して照合する）。Q13（日本語 IME）と Q14（利用者の端末）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を、herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。製品は GET だけ。
+- 書込み: 準備の `scripts/seed-search.sh` だけ（Work Item #3 の節と同じ。S1〜S3 を再利用し、期待とずれた項目だけを直す）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態とマイルストーンが2つ以上ある。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。`bl` の検索1回は検索 API を2回使う（件数も取る）ので、検索を実行するケースどうしは5秒以上あける。ダイアログを開くたびに候補（状態、ユーザー、マイルストーン、自分）を取得するが、これは検索 API ではない。
+- ダイアログ: 課題一覧を出した後に `/` で開く。項目は キーワード → 状態 → 担当者（先頭が「自分」）→ マイルストーン → 全プロジェクト の順に `Tab`（`Shift+Tab` は逆順）。候補は `↑↓`/`jk` で動かし `Space` で切り替える。`Enter` で検索、`Esc` で取消。開いたときの値は現在の条件。
+
+### 準備
+
+Work Item #3 の節の準備（`$P`、`seed.txt`、`$S1`〜`$S3`、状態とマイルストーンの名前、`ks`、`want`、`RS`）と、Work Item #6 の節の準備（`$BLT`、pane、FIFO、`$S`、`$TT`）を行う。期待は毎回その場で `"$BL"` から取る（ケース名 `x-*`）:
+
+| 期待のケース | コマンド |
+| --- | --- |
+| x-keyword | `issue list -p "$P" "$W" --status all --json` |
+| x-status-or | `issue list -p "$P" "$W" --status "$ST1N" --status "$ST2N" --json` |
+| x-status2 | `issue list -p "$P" "$W" --status "$ST2N" --json` |
+| x-self | `issue list -p "$P" "$W" --assignee self --json` |
+| x-ms-or | `issue list -p "$P" "$W" --milestone "$MAN" --milestone "$MBN" --json` |
+| x-and | `issue list -p "$P" "$W" --status "$ST2N" --milestone "$MAN" --json` |
+| x-all-keyword | `issue list -p all "$W" --json` |
+| x-all-mine | `issue mine -p all --json` |
+| x-noconds | `issue list -p "$P" --status all --json`（1ページ目の20件） |
+
+各期待を `RS "$EV" <ケース> "$BL" ...` で実行し、`jq '.total, [.items[].issueKey]'` を `expected.txt` に残す。画面の候補の並びは `status list`、`user list`、`milestone list` の並びと同じ（1番目が状態1、マイルストーン A）。
+
+`hc send "$TT" "clear; $BLT"`、3秒後に `hc keys "$TT" enter` でプロジェクトを開き、課題一覧が出るのを待つ（`$T` に作業ディレクトリの設定はない）。
+
+### Q. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| Q1 ダイアログを開く | `hc keys "$TT" /`、2秒後に `q1-dialog` | 中央に「検索」の枠。`キーワード:`（空）、`全プロジェクト: [ ]`、状態・担当者・マイルストーンの3つの一覧。担当者の先頭が `自分`、続いて `user list` の名前。最下行が `文字を入力  Tab/Shift+Tab 項目  Enter 検索  Esc 取消` | 画面のテキストと各一覧の `jq -r '.items[].name'` |
+| Q2 キーワード | `hc send "$TT" "$W"`（貼付けと Enter）、4秒後に `q2-keyword` | ダイアログが閉じ、課題一覧のタイトルが `課題 $P 「$W」  ページ 1/1（<x-keyword の total>件）`。行のキーが x-keyword と同じ並び | 画面の行のキーと expected.txt |
+| Q3 状態の OR | `/`、`tab space down space`（状態1と状態2）、`q3a-select`、`enter`、4秒後に `q3b-result` | q3a: 状態の一覧で2つが `[x]`。q3b: タイトルに `絞り込み中`、x-status-or と同じ | 同上 |
+| Q4 状態を外す | `/`、`tab space enter`（状態1を外す。開いたときの値が前の条件であることも示す）、`q4-status2` | x-status2 と同じ | 同上 |
+| Q5 担当者「自分」 | `/`、`tab down space tab space`（状態2を外し、自分を選ぶ）、`q5a-select`、`enter`、`q5b-result` | x-self と同じ | 同上 |
+| Q6 マイルストーンの OR | `/`、`tab tab space tab space down space`（自分を外し、A と B）、`q6a-select`、`enter`、`q6b-result` | x-ms-or と同じ | 同上 |
+| Q7 項目間の AND | `/`、`tab down space tab tab down space`（状態2を足し、B を外す）、`q7a-select`、`enter`、`q7b-result` | x-and と同じ | 同上 |
+| Q8 横断（キーワードだけ） | `/`、`tab up space`（状態2を外す）、`shift+tab shift+tab`（全プロジェクト）、`space`、`q8a-select`、`enter`、`q8b-result` | q8a: `全プロジェクト: [x]`、状態とマイルストーンのタイトルに `（無効）`、その候補と自分以外の担当者が `[-]`（マイルストーン A は選んだままでも `[-]`）。下の行に `全プロジェクトでは…無効`。q8b: タイトルが `課題 全プロジェクト 「$W」`、x-all-keyword と同じ（マイルストーンの条件を使えば S2 が出ない） | 同上 |
+| Q9 横断（条件なしはエラー） | `/`、`ctrl+u`（キーワードを消す）、`enter`、`q9-error` | ダイアログが開いたまま、下の行に `入力エラー: 全プロジェクトの検索には、キーワードか担当者「自分」が必要です`。課題一覧は Q8 のまま | 画面のテキスト。要求を出さないことは自動テスト `all_projects_search_without_keyword_or_myself_is_not_sent` が保証する |
+| Q10 横断（自分だけ） | Q9 のダイアログのまま `tab tab space`（自分）、`enter`、`q10-result` | タイトルが `課題 全プロジェクト 絞り込み中`、件数と行が x-all-mine と同じ | 同上 |
+| Q11 やり直しで保持を捨てる | `/`、`ctrl+u` でキーワードを消し、全プロジェクトを外し、状態・担当者・マイルストーンの `[x]` をすべて外す（前の条件が初期値に残っているので、画面を見ながら `Space` で外す。`[x]` がないことを `q11-select` で確かめる）。`enter`（条件なし）、`q11a-page1`。`tab`（課題一覧）、`n`、3秒後に `q11b-page2`。5秒あけて `/`、`ctrl+u`、`enter`（同じ条件のやり直し）、`q11c-redo`。5秒あけて `n`、すぐに `q11d-refetching`、3秒後に `q11e-page2` | q11a: x-noconds の1ページ目、`ページ 1/2`。q11b: `ページ 2/2`。q11c: 1ページ目。q11d/e: 2ページ目を取得し直す（`取得中` が見えれば取得し直した証拠。速いと見えない） | 画面。保持を捨てること自体は自動テスト `new_search_discards_kept_pages_and_previous_responses` が保証する。`取得中` が見えなければ record に「画面では区別できず」と書く |
+| Q12 入力の編集と取消、小さい端末 | 下の「Q12 の手順」 | 日本語・結合文字・絵文字が入り、`Backspace` で1文字ずつ消える。入力中の `q` などで終了・移動しない。`Esc` で条件が変わらない。小さい端末でダイアログが崩れない | 画面 |
+| Q13 日本語 IME（ユーザー） | ユーザーが自分の端末（herdr ではなく普段の端末）で `bl` を起動し、課題一覧で `/`、日本語 IME で `検証` などを変換し、確定の Enter を押す。もう一度 Enter を押す | 確定の Enter では検索が走らず（ダイアログが開いたまま、キーワードに確定した文字が入る）、次の Enter で1回だけ検索が走る。Backspace で1文字ずつ消える | ユーザーの目視。Agent が herdr で文字列を送ることは、この確認の代わりにならない |
+| Q14 利用者の端末（ユーザー） | ユーザーが自分の端末で、状態や担当者を複数選んで検索し、全プロジェクトに切り替え、`Esc` で取り消す。小さい端末でダイアログを開く | 結果が条件どおりで、ダイアログが崩れない | ユーザーの目視 |
+
+### Q12 の手順
+
+`hc send` は貼付けの後に Enter を押すので、キーワードに文字を入れると同時に検索が走る（検索は1回）。これを使い、入れた文字をダイアログで確かめる:
+
+1. ダイアログを開き、`hc keys "$TT" ctrl+u` で前のキーワードを消してから、`hc send "$TT" "$TXT"` を送る。`TXT=$(printf '日本\343\201\213\343\202\231\360\237\221\250\342\200\215\360\237\221\251\342\200\215\360\237\221\247')`（`日本` + か + U+3099 + ZWJ の家族の絵文字。Pi 側で UTF-8 のバイトから作る。`$'\u…'` は環境によって展開されずリテラルが入る）。送ると検索が1回走る（検索が1回走る。キーワードに一致する課題がなければ `課題がありません`）。`q12a-sent`: タイトルにキーワードがそのまま出る。
+2. 5秒あけて `/`、`q12b-open`: キーワードに同じ文字列。`backspace`、`q12c-bs1`: 絵文字（ZWJ 列）が1回で消える。`backspace`、`q12d-bs2`: `か゛`（結合文字）が1回で消える。`backspace`、`q12e-bs3`: `本` が消え `日` が残る。
+3. `hc keys "$TT" q j k r n p o`、`q12f-keys`: キーワードが `日qjkrnpo`、bl は終了せず、課題一覧は動かない。
+4. `esc`、`q12g-cancel`: ダイアログが閉じ、課題一覧のタイトルは手順1の条件のまま（取り消しで条件を変えない）。
+5. 小さい端末: `/` を開いたまま、`HA do pane.resize --direction right --pane "$PANE" --px <n>` で `端末が小さすぎます` が出るまで縮め（`q12i-too-small`。`現在 <桁>x<行>` の桁が 60 未満）、`--direction left --px 25` を案内が消えるまで繰り返して 60 桁付近に戻す。`q12h-small`: ダイアログの枠、キーワード、全プロジェクト、3つの一覧、最下行の案内が崩れずに出る。60 桁未満では `端末が小さすぎます` の案内だけ。元に戻して `esc`。
+6. 幅を戻して `esc`（`q12j-restored`、崩れない）。終了: `hc keys "$TT" ctrl+c` の後、Work Item #6 の T8 と同じ確認（`q12k-after-ctrlc`）: `bl exit=0`、`SHELL_OK`、`icanon isig echo`。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`seed.txt`、`x-*` の `.cmd`/`.exit`/`.stdout`/`.stderr`、`expected.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの期待（expected.txt の件数とキー）と観測（画面のタイトル、行のキー、ダイアログの表示）、429 の有無、未確認の範囲（IME、色、要求の数、応答の順）を書く。
+
+### 注意
+
+- 期待の集合は Work Item #3 の節と同じく、目印語 `blverifysearch` の課題が S1〜S3 だけであることに依存する。
+- 全プロジェクトの結果が複数のプロジェクトにまたがることは、開発用スペースのプロジェクトが1つなので観測しない（対象外）。課題ごとのプロジェクトで本文の書式を決めることは、自動テスト `tui::view::tests::body_format_follows_the_project_of_the_selected_issue` が保証する。
+- 自動テストが担う保証: 条件の OR と AND と query（`search_with_multiple_candidates_sends_or_within_and_across_fields`）、横断の条件（`all_projects_search_uses_only_keyword_and_myself`、`all_projects_search_without_keyword_or_myself_is_not_sent`）、やり直しで保持と古い応答を捨てる（`new_search_discards_kept_pages_and_previous_responses`）、1文字ずつの削除と入力中の `q`、`Esc`、Ctrl+C（`keyword_input_deletes_one_grapheme_at_a_time_and_keeps_command_keys_as_text`）、閉じたダイアログの候補を捨てる（`candidates_for_closed_dialog_are_discarded`）、プロジェクトの切替で条件を戻す（`switching_project_resets_search_conditions`）、ダイアログの描画と小さい端末（`tui::view::tests::search_dialog_shows_fields_and_disabled_conditions_for_all_projects`、`search_dialog_fits_the_smallest_terminal`）。

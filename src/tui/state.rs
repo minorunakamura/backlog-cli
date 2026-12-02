@@ -3,9 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 pub use similar::ChangeTag;
+use tui_input::Input;
+use tui_input::backend::crossterm::EventHandler;
+
+use crate::search::IssueQuery;
 
 /// 課題一覧の1ページの件数（`bl-cli issue list` の既定と同じ）。
 pub const PAGE_SIZE: u32 = 20;
@@ -21,11 +25,15 @@ pub struct Project {
     pub id: u64,
     pub key: String,
     pub name: String,
+    /// `textFormattingRule` が `markdown` か。偽なら本文を原文のまま出す。
+    pub markdown: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueRow {
     pub key: String,
+    /// 課題のプロジェクトの ID。全プロジェクトの検索では課題ごとに違いうる。
+    pub project_id: u64,
     pub status: String,
     pub assignee: String,
     /// API の値のまま。
@@ -38,8 +46,172 @@ pub struct IssueRow {
 pub struct Resolved {
     pub project: Project,
     pub status_ids: Vec<u64>,
-    /// プロジェクトの `textFormattingRule` が `markdown` か。偽なら本文を原文のまま出す。
-    pub markdown: bool,
+}
+
+/// 課題一覧の検索条件。項目内は OR、項目間は AND。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchConditions {
+    pub keyword: String,
+    pub status_ids: Vec<u64>,
+    /// 担当者「自分」を選んでいれば、自分のユーザー ID。
+    pub myself: Option<u64>,
+    /// 「自分」以外の担当者。
+    pub assignee_ids: Vec<u64>,
+    pub milestone_ids: Vec<u64>,
+    /// 全プロジェクト（横断）の検索。キーワードと「自分」だけを条件にする。
+    pub all_projects: bool,
+}
+
+impl SearchConditions {
+    /// 送るキーワード。前後の空白を除いて空なら条件にしない。
+    pub fn keyword(&self) -> Option<&str> {
+        Some(self.keyword.trim()).filter(|k| !k.is_empty())
+    }
+
+    /// `project_id` は課題一覧を開いたプロジェクト。横断では使わない。
+    fn query(&self, project_id: u64) -> IssueQuery {
+        let keyword = self.keyword().map(str::to_string);
+        if self.all_projects {
+            return IssueQuery {
+                keyword,
+                assignee_ids: self.myself.into_iter().collect(),
+                ..IssueQuery::default()
+            };
+        }
+        IssueQuery {
+            project_id: Some(project_id),
+            keyword,
+            status_ids: self.status_ids.clone(),
+            assignee_ids: self
+                .myself
+                .into_iter()
+                .chain(self.assignee_ids.iter().copied())
+                .collect(),
+            milestone_ids: self.milestone_ids.clone(),
+        }
+    }
+}
+
+/// 検索のダイアログの候補の1つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub id: u64,
+    pub name: String,
+}
+
+/// 検索のダイアログの候補。ダイアログを開くたびに取得する。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidates {
+    pub statuses: Vec<Candidate>,
+    pub users: Vec<Candidate>,
+    pub milestones: Vec<Candidate>,
+    /// 担当者「自分」のユーザー ID。
+    pub myself_id: u64,
+}
+
+/// 検索のダイアログの項目。`Tab` でこの順に移る。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchField {
+    Keyword,
+    Status,
+    Assignee,
+    Milestone,
+    AllProjects,
+}
+
+const SEARCH_FIELDS: [SearchField; 5] = [
+    SearchField::Keyword,
+    SearchField::Status,
+    SearchField::Assignee,
+    SearchField::Milestone,
+    SearchField::AllProjects,
+];
+
+/// 検索のダイアログ。実行するまで課題一覧の条件は変えない。
+#[derive(Debug)]
+pub struct SearchDialog {
+    pub keyword: Input,
+    /// 編集中の条件。キーワードは `keyword` にある。
+    pub draft: SearchConditions,
+    pub field: SearchField,
+    /// 状態、担当者（先頭は「自分」）、マイルストーンの候補の選択位置。
+    pub cursors: [usize; 3],
+    pub candidates: Option<Candidates>,
+    /// 送信中の候補の要求の世代。
+    pub pending: Option<u64>,
+    pub error: Option<String>,
+}
+
+impl SearchDialog {
+    /// 候補の一覧の項目なら、その位置（`cursors` の添字）と候補の数。
+    fn list(&self) -> Option<(usize, usize)> {
+        let candidates = self.candidates.as_ref()?;
+        match self.field {
+            SearchField::Status => Some((0, candidates.statuses.len())),
+            SearchField::Assignee => Some((1, candidates.users.len() + 1)),
+            SearchField::Milestone => Some((2, candidates.milestones.len())),
+            SearchField::Keyword | SearchField::AllProjects => None,
+        }
+    }
+
+    fn move_field(&mut self, delta: isize) {
+        let index = SEARCH_FIELDS
+            .iter()
+            .position(|f| *f == self.field)
+            .unwrap_or(0);
+        let len = SEARCH_FIELDS.len() as isize;
+        self.field = SEARCH_FIELDS[(index as isize + delta).rem_euclid(len) as usize];
+    }
+
+    fn move_cursor(&mut self, delta: isize) {
+        if let Some((list, len)) = self.list().filter(|(_, len)| *len > 0) {
+            let cursor = &mut self.cursors[list];
+            *cursor = cursor.saturating_add_signed(delta).min(len - 1);
+        }
+    }
+
+    /// 選択位置の候補の選択を切り替える。全プロジェクトの項目なら横断を切り替える。
+    fn toggle(&mut self) {
+        if self.field == SearchField::AllProjects {
+            self.draft.all_projects = !self.draft.all_projects;
+            return;
+        }
+        let Some(candidates) = &self.candidates else {
+            return;
+        };
+        let draft = &mut self.draft;
+        let (ids, id) = match self.field {
+            SearchField::Status => (
+                &mut draft.status_ids,
+                candidates.statuses.get(self.cursors[0]),
+            ),
+            SearchField::Assignee if self.cursors[1] == 0 => {
+                draft.myself = match draft.myself {
+                    Some(_) => None,
+                    None => Some(candidates.myself_id),
+                };
+                return;
+            }
+            SearchField::Assignee => (
+                &mut draft.assignee_ids,
+                candidates.users.get(self.cursors[1] - 1),
+            ),
+            SearchField::Milestone => (
+                &mut draft.milestone_ids,
+                candidates.milestones.get(self.cursors[2]),
+            ),
+            SearchField::Keyword | SearchField::AllProjects => return,
+        };
+        let Some(id) = id.map(|c| c.id) else {
+            return;
+        };
+        match ids.iter().position(|i| *i == id) {
+            Some(index) => {
+                ids.remove(index);
+            }
+            None => ids.push(id),
+        }
+    }
 }
 
 /// `GET /issues/:key` から得た、課題の詳細。日時は API の値のまま。
@@ -268,6 +440,10 @@ pub enum Msg {
     CommentsScrollLimit {
         max: u16,
     },
+    SearchCandidatesLoaded {
+        generation: u64,
+        result: Result<Candidates, String>,
+    },
 }
 
 /// 実行する通信。結果は対応する `Msg` で返す。
@@ -284,10 +460,11 @@ pub enum Effect {
     /// 課題一覧の1ページ。`with_count` なら件数も取得する。
     FetchIssues {
         target: IssueTarget,
-        project_id: u64,
-        status_ids: Vec<u64>,
+        query: IssueQuery,
         with_count: bool,
     },
+    /// 検索のダイアログの候補（状態、ユーザー、マイルストーン、自分）。
+    FetchSearchCandidates { generation: u64, project_id: u64 },
     /// 課題の詳細。
     FetchIssueDetail { target: DetailTarget },
     /// 課題のコメントの1ページ（`COMMENTS_PAGE_SIZE` 件）。
@@ -328,6 +505,8 @@ pub struct IssueList {
     /// 選んだときのプロジェクトの指定（キーか ID）。
     pub project: String,
     pub resolved: Option<Resolved>,
+    /// 現在の検索条件。名前の解決で、作業ディレクトリの状態を初期値にする。
+    pub conditions: SearchConditions,
     /// 表示中のページの世代。
     generation: u64,
     /// 訪問済みのページ。
@@ -346,6 +525,12 @@ impl IssueList {
     pub fn page_count(&self) -> Option<u64> {
         self.total.map(|t| t.div_ceil(u64::from(PAGE_SIZE)).max(1))
     }
+
+    /// 現在の検索条件の query。名前の解決の前は `None`。
+    fn query(&self) -> Option<IssueQuery> {
+        let resolved = self.resolved.as_ref()?;
+        Some(self.conditions.query(resolved.project.id))
+    }
 }
 
 #[derive(Debug)]
@@ -358,6 +543,8 @@ pub struct State {
     pub issue_list: Option<IssueList>,
     pub detail: DetailPanel,
     pub comments: CommentsPanel,
+    /// 開いている検索のダイアログ。開いている間、キーはダイアログが受け取る。
+    pub search: Option<SearchDialog>,
     /// 作業ディレクトリの設定 `issue.list.status`。
     status_names: Vec<String>,
     pub error: Option<String>,
@@ -377,6 +564,7 @@ impl State {
             issue_list: None,
             detail: DetailPanel::default(),
             comments: CommentsPanel::default(),
+            search: None,
             status_names,
             error: None,
             quit: false,
@@ -423,10 +611,13 @@ impl State {
                 }
                 match result {
                     Ok(resolved) => {
+                        list.conditions = SearchConditions {
+                            status_ids: resolved.status_ids.clone(),
+                            ..SearchConditions::default()
+                        };
                         let effect = Effect::FetchIssues {
                             target: pending.target,
-                            project_id: resolved.project.id,
-                            status_ids: resolved.status_ids.clone(),
+                            query: list.conditions.query(resolved.project.id),
                             with_count: true,
                         };
                         list.resolved = Some(resolved);
@@ -521,14 +712,35 @@ impl State {
                 self.comments.scroll = self.comments.scroll.min(max);
                 Vec::new()
             }
+            Msg::SearchCandidatesLoaded { generation, result } => {
+                // ダイアログを閉じた後や、開き直した後に届いた応答は捨てる。
+                let Some(dialog) = self
+                    .search
+                    .as_mut()
+                    .filter(|d| d.pending == Some(generation))
+                else {
+                    return Vec::new();
+                };
+                dialog.pending = None;
+                match result {
+                    Ok(candidates) => dialog.candidates = Some(candidates),
+                    Err(message) => dialog.error = Some(message),
+                }
+                Vec::new()
+            }
         }
     }
 
     fn on_key(&mut self, key: KeyEvent) -> Vec<Effect> {
-        if key.modifiers.contains(KeyModifiers::CONTROL) {
-            if key.code == KeyCode::Char('c') {
-                self.quit = true;
-            }
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        if control && key.code == KeyCode::Char('c') {
+            self.quit = true;
+            return Vec::new();
+        }
+        if self.search.is_some() {
+            return self.on_search_key(key);
+        }
+        if control {
             return Vec::new();
         }
         match key.code {
@@ -576,6 +788,7 @@ impl State {
             KeyCode::PageUp if matches!(self.focus, Focus::Detail | Focus::Comments) => {
                 self.move_cursor(-DETAIL_PAGE_LINES)
             }
+            KeyCode::Char('/') => self.open_search(),
             KeyCode::Char('o') if self.focus != Focus::Projects => {
                 match self.selected_issue_key() {
                     Some(key) => vec![Effect::OpenInBrowser {
@@ -615,6 +828,100 @@ impl State {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// 検索のダイアログのキー。キーワードの項目では、文字のキーはすべて入力になる。
+    fn on_search_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(dialog) = self.search.as_mut() else {
+            return Vec::new();
+        };
+        match key.code {
+            KeyCode::Esc => self.search = None,
+            KeyCode::Enter => return self.run_search(),
+            KeyCode::Tab => dialog.move_field(1),
+            KeyCode::BackTab => dialog.move_field(-1),
+            _ if dialog.field == SearchField::Keyword => {
+                dialog.keyword.handle_event(&Event::Key(key));
+            }
+            KeyCode::Down | KeyCode::Char('j') => dialog.move_cursor(1),
+            KeyCode::Up | KeyCode::Char('k') => dialog.move_cursor(-1),
+            KeyCode::Char(' ') => dialog.toggle(),
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// 課題一覧の現在の条件で検索のダイアログを開き、候補を取得する。
+    fn open_search(&mut self) -> Vec<Effect> {
+        let Some((project_id, draft)) = self.issue_list.as_ref().and_then(|list| {
+            let resolved = list.resolved.as_ref()?;
+            Some((resolved.project.id, list.conditions.clone()))
+        }) else {
+            return Vec::new();
+        };
+        let generation = self.generation();
+        self.search = Some(SearchDialog {
+            keyword: Input::new(draft.keyword.clone()),
+            draft,
+            field: SearchField::Keyword,
+            cursors: [0; 3],
+            candidates: None,
+            pending: Some(generation),
+            error: None,
+        });
+        vec![Effect::FetchSearchCandidates {
+            generation,
+            project_id,
+        }]
+    }
+
+    /// ダイアログの条件で検索をやり直す。保持したページを捨てて、1ページ目と件数を取得する。
+    fn run_search(&mut self) -> Vec<Effect> {
+        let Some(dialog) = self.search.as_mut() else {
+            return Vec::new();
+        };
+        let mut conditions = dialog.draft.clone();
+        conditions.keyword = dialog.keyword.value().to_string();
+        if conditions.all_projects && conditions.keyword().is_none() && conditions.myself.is_none()
+        {
+            dialog.error = Some(
+                "入力エラー: 全プロジェクトの検索には、キーワードか担当者「自分」が必要です"
+                    .to_string(),
+            );
+            return Vec::new();
+        }
+        self.search = None;
+        let generation = self.generation();
+        let Some(list) = self.issue_list.as_mut() else {
+            return Vec::new();
+        };
+        let Some(resolved) = &list.resolved else {
+            return Vec::new();
+        };
+        let target = IssueTarget {
+            generation,
+            page: 0,
+        };
+        let query = conditions.query(resolved.project.id);
+        list.conditions = conditions;
+        list.generation = generation;
+        list.pages.clear();
+        list.page = 0;
+        list.total = None;
+        list.pending = Some(Pending {
+            target,
+            refresh: false,
+        });
+        self.error = None;
+        self.focus = Focus::Issues;
+        let mut effects = vec![Effect::FetchIssues {
+            target,
+            query,
+            with_count: true,
+        }];
+        // 選択中の課題がなくなるので、詳細とコメントを空にする。
+        effects.extend(self.sync_selected_issue());
+        effects
     }
 
     /// フォーカスのあるパネルの選択を動かす。詳細のパネルでは本文をスクロールする。
@@ -843,6 +1150,7 @@ impl State {
         self.issue_list = Some(IssueList {
             project: project.clone(),
             resolved: None,
+            conditions: SearchConditions::default(),
             generation,
             pages: BTreeMap::new(),
             page: 0,
@@ -868,7 +1176,7 @@ impl State {
             return Vec::new();
         };
         self.error = None;
-        let Some(resolved) = &list.resolved else {
+        let Some(query) = list.query() else {
             let project = list.project.clone();
             return vec![self.open_project(project)];
         };
@@ -882,8 +1190,7 @@ impl State {
         });
         vec![Effect::FetchIssues {
             target,
-            project_id: resolved.project.id,
-            status_ids: resolved.status_ids.clone(),
+            query,
             with_count: true,
         }]
     }
@@ -892,7 +1199,7 @@ impl State {
         let Some(list) = self.issue_list.as_mut() else {
             return Vec::new();
         };
-        let Some(resolved) = &list.resolved else {
+        let Some(query) = list.query() else {
             return Vec::new();
         };
         if list.pending.is_some() {
@@ -920,8 +1227,7 @@ impl State {
         });
         vec![Effect::FetchIssues {
             target,
-            project_id: resolved.project.id,
-            status_ids: resolved.status_ids.clone(),
+            query,
             with_count: list.total.is_none(),
         }]
     }
@@ -1014,7 +1320,22 @@ pub fn parse_project(value: &Value) -> Option<Project> {
         id: value.get("id")?.as_u64()?,
         key: value.get("projectKey")?.as_str()?.to_string(),
         name: value.get("name")?.as_str()?.to_string(),
+        markdown: value.get("textFormattingRule").and_then(Value::as_str) == Some("markdown"),
     })
+}
+
+/// 状態、ユーザー、マイルストーンの一覧の応答から、検索のダイアログの候補を得る。
+pub fn parse_candidates(value: &Value) -> Option<Vec<Candidate>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|item| {
+            Some(Candidate {
+                id: item.get("id")?.as_u64()?,
+                name: item.get("name")?.as_str()?.to_string(),
+            })
+        })
+        .collect()
 }
 
 /// `GET /issues/:key` の応答から、課題の詳細を得る。値がない項目（担当者、本文など）は空文字にする。
@@ -1043,6 +1364,7 @@ pub fn parse_issues(value: &Value) -> Option<Vec<IssueRow>> {
             issue.as_object()?;
             Some(IssueRow {
                 key: text(issue, "issueKey"),
+                project_id: issue.get("projectId")?.as_u64()?,
                 status: name(issue, "status"),
                 assignee: name(issue, "assignee"),
                 updated: text(issue, "updated"),
@@ -1082,6 +1404,7 @@ mod tests {
             id,
             key: key.to_string(),
             name: format!("{key} の名前"),
+            markdown: true,
         }
     }
 
@@ -1089,6 +1412,7 @@ mod tests {
         (0..n)
             .map(|i| IssueRow {
                 key: format!("{prefix}-{i}"),
+                project_id: 1,
                 status: "未対応".to_string(),
                 assignee: String::new(),
                 updated: "2026-12-01T00:00:00Z".to_string(),
@@ -1137,7 +1461,6 @@ mod tests {
             result: Ok(Resolved {
                 project: resolved,
                 status_ids: Vec::new(),
-                markdown: true,
             }),
         });
         let [effect] = effects.as_slice() else {
@@ -1325,7 +1648,6 @@ mod tests {
             result: Ok(Resolved {
                 project: project(1, "AAA"),
                 status_ids: Vec::new(),
-                markdown: true,
             }),
         });
         assert_eq!(effects, Vec::new());
@@ -1337,7 +1659,6 @@ mod tests {
             result: Ok(Resolved {
                 project: project(2, "BBB"),
                 status_ids: Vec::new(),
-                markdown: true,
             }),
         });
         assert!(
@@ -1745,5 +2066,379 @@ mod tests {
             )),
         });
         assert_eq!(state.error, None);
+    }
+
+    fn char_key(c: char) -> Msg {
+        key(KeyCode::Char(c))
+    }
+
+    /// 課題一覧（1ページ目、25件中20件）が届いた状態。
+    fn with_issue_list() -> State {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("P0", 20),
+                total: Some(25),
+            }),
+        });
+        state
+    }
+
+    fn candidate(id: u64, name: &str) -> Candidate {
+        Candidate {
+            id,
+            name: name.to_string(),
+        }
+    }
+
+    /// `/` で検索のダイアログを開き、候補（状態 11, 12, 13、ユーザー 21, 22、マイルストーン 31, 32、自分 21）を届ける。
+    fn open_search_with_candidates(state: &mut State) {
+        let effects = state.update(char_key('/'));
+        let [
+            Effect::FetchSearchCandidates {
+                generation,
+                project_id: 1,
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::SearchCandidatesLoaded {
+            generation: *generation,
+            result: Ok(Candidates {
+                statuses: vec![
+                    candidate(11, "未対応"),
+                    candidate(12, "処理中"),
+                    candidate(13, "完了"),
+                ],
+                users: vec![candidate(21, "自分の名前"), candidate(22, "他の人")],
+                milestones: vec![candidate(31, "v1"), candidate(32, "v2")],
+                myself_id: 21,
+            }),
+        });
+    }
+
+    fn query_of(effects: &[Effect]) -> (IssueTarget, IssueQuery, bool) {
+        let mut found = effects.iter().filter_map(|e| match e {
+            Effect::FetchIssues {
+                target,
+                query,
+                with_count,
+            } => Some((*target, query.clone(), *with_count)),
+            _ => None,
+        });
+        let (Some(request), None) = (found.next(), found.next()) else {
+            panic!("{effects:?}");
+        };
+        request
+    }
+
+    fn type_text(state: &mut State, text: &str) {
+        for c in text.chars() {
+            state.update(char_key(c));
+        }
+    }
+
+    fn keyword_value(state: &State) -> String {
+        state.search.as_ref().unwrap().keyword.value().to_string()
+    }
+
+    #[test]
+    fn search_with_multiple_candidates_sends_or_within_and_across_fields() {
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        type_text(&mut state, "検索");
+        // 状態: 1番目と3番目（OR）。
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Down));
+        state.update(char_key(' '));
+        // 担当者: 自分と、他の人（OR）。
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(char_key('j'));
+        state.update(char_key('j'));
+        state.update(char_key(' '));
+        // マイルストーン: 2つ選んで、1つ目を外す。
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(char_key('j'));
+        state.update(char_key(' '));
+        state.update(char_key('k'));
+        state.update(char_key(' '));
+
+        // Enter 1回で、要求は1回。
+        let effects = state.update(key(KeyCode::Enter));
+        let (target, query, with_count) = query_of(&effects);
+        assert!(state.search.is_none());
+        assert_eq!(
+            query,
+            IssueQuery {
+                project_id: Some(1),
+                keyword: Some("検索".to_string()),
+                status_ids: vec![11, 13],
+                assignee_ids: vec![21, 22],
+                milestone_ids: vec![32],
+            }
+        );
+        assert!(with_count);
+        assert_eq!(target.page, 0);
+        // 同じ query 文字列で、項目内は同じキーの反復（OR）、項目間は別のキー（AND）。
+        assert_eq!(
+            query.count_query(),
+            "projectId%5B%5D=1&statusId%5B%5D=11&statusId%5B%5D=13&assigneeId%5B%5D=21&assigneeId%5B%5D=22&milestoneId%5B%5D=32&keyword=%E6%A4%9C%E7%B4%A2"
+        );
+
+        // 再取得とダイアログの初期値は、現在の条件。
+        state.update(Msg::IssuesLoaded {
+            target,
+            result: Ok(IssuePage {
+                issues: rows("S", 2),
+                total: Some(2),
+            }),
+        });
+        let (_, refreshed, _) = query_of(&state.update(char_key('r')));
+        assert_eq!(refreshed, query);
+        state.update(char_key('/'));
+        let dialog = state.search.as_ref().unwrap();
+        assert_eq!(dialog.keyword.value(), "検索");
+        assert_eq!(dialog.draft.status_ids, vec![11, 13]);
+        assert_eq!(dialog.draft.myself, Some(21));
+    }
+
+    #[test]
+    fn all_projects_search_uses_only_keyword_and_myself() {
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        type_text(&mut state, "word");
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Down));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        // 全プロジェクト（Shift+Tab でキーワードの前から回り込む）。
+        state.update(key(KeyCode::BackTab));
+        state.update(key(KeyCode::BackTab));
+        state.update(key(KeyCode::BackTab));
+        state.update(key(KeyCode::BackTab));
+        assert_eq!(
+            state.search.as_ref().unwrap().field,
+            SearchField::AllProjects
+        );
+        state.update(char_key(' '));
+
+        let (_, query, _) = query_of(&state.update(key(KeyCode::Enter)));
+        assert_eq!(
+            query,
+            IssueQuery {
+                project_id: None,
+                keyword: Some("word".to_string()),
+                assignee_ids: vec![21],
+                ..IssueQuery::default()
+            }
+        );
+    }
+
+    #[test]
+    fn all_projects_search_without_keyword_or_myself_is_not_sent() {
+        // 作業ディレクトリの状態があっても、横断では使わない。
+        let (mut state, _) = State::new(None, vec!["未対応".to_string()]);
+        state.update(Msg::ProjectsLoaded {
+            generation: 1,
+            result: Ok(("スペース".to_string(), vec![project(1, "AAA")])),
+        });
+        let effects = state.update(key(KeyCode::Enter));
+        let [Effect::ResolveProject { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let effects = state.update(Msg::ProjectResolved {
+            generation: *generation,
+            result: Ok(Resolved {
+                project: project(1, "AAA"),
+                status_ids: vec![11],
+            }),
+        });
+        let (target, query, _) = query_of(&effects);
+        assert_eq!(query.status_ids, vec![11]);
+        state.update(Msg::IssuesLoaded {
+            target,
+            result: Ok(IssuePage {
+                issues: rows("P0", 1),
+                total: Some(1),
+            }),
+        });
+        open_search_with_candidates(&mut state);
+        // 空白だけのキーワードは、キーワードなしと同じ。
+        type_text(&mut state, "  ");
+        state.update(key(KeyCode::BackTab));
+        state.update(char_key(' '));
+
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        let dialog = state.search.as_ref().unwrap();
+        assert!(
+            dialog
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("キーワードか担当者「自分」")
+        );
+
+        // 「自分」を選べば送る。状態の条件は付けない。
+        state.update(key(KeyCode::BackTab));
+        state.update(key(KeyCode::BackTab));
+        state.update(char_key(' '));
+        let (_, query, _) = query_of(&state.update(key(KeyCode::Enter)));
+        assert_eq!(
+            query,
+            IssueQuery {
+                assignee_ids: vec![21],
+                ..IssueQuery::default()
+            }
+        );
+    }
+
+    #[test]
+    fn new_search_discards_kept_pages_and_previous_responses() {
+        let mut state = with_issue_list();
+        // 2ページ目を訪問しておく。
+        let effects = state.update(char_key('n'));
+        let (old_next, _, _) = query_of(&effects);
+        state.update(Msg::IssuesLoaded {
+            target: old_next,
+            result: Ok(IssuePage {
+                issues: rows("P1", 5),
+                total: None,
+            }),
+        });
+        // 1ページ目へ戻る（訪問済み）。ここで再取得を出しておき、その応答が遅れて届くようにする。
+        assert!(!fetches_issues(&state.update(char_key('p'))));
+        let (old_refresh, _, _) = query_of(&state.update(char_key('r')));
+
+        open_search_with_candidates(&mut state);
+        type_text(&mut state, "x");
+        let (new_first, _, with_count) = query_of(&state.update(key(KeyCode::Enter)));
+        assert!(with_count);
+        let list = state.issue_list.as_ref().unwrap();
+        assert!(list.pages.is_empty());
+        assert_eq!(list.total, None);
+
+        // 前の検索の応答は捨てる。
+        state.update(Msg::IssuesLoaded {
+            target: old_refresh,
+            result: Ok(IssuePage {
+                issues: rows("OLD", 20),
+                total: Some(25),
+            }),
+        });
+        assert_eq!(shown_keys(&state), Vec::<String>::new());
+
+        state.update(Msg::IssuesLoaded {
+            target: new_first,
+            result: Ok(IssuePage {
+                issues: rows("N0", 20),
+                total: Some(30),
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "N0-0");
+        // 前の検索で訪問した2ページ目は、取得し直す。
+        let (next, query, with_count) = query_of(&state.update(char_key('n')));
+        assert_eq!(next.page, 1);
+        assert_eq!(query.keyword.as_deref(), Some("x"));
+        assert!(!with_count);
+    }
+
+    #[test]
+    fn keyword_input_deletes_one_grapheme_at_a_time_and_keeps_command_keys_as_text() {
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        // 結合文字（か + 濁点）と ZWJ の絵文字を、1文字として消す。
+        type_text(&mut state, "日本か\u{3099}👨\u{200d}👩\u{200d}👧");
+        assert_eq!(
+            keyword_value(&state),
+            "日本か\u{3099}👨\u{200d}👩\u{200d}👧"
+        );
+        state.update(key(KeyCode::Backspace));
+        assert_eq!(keyword_value(&state), "日本か\u{3099}");
+        state.update(key(KeyCode::Backspace));
+        assert_eq!(keyword_value(&state), "日本");
+        state.update(key(KeyCode::Backspace));
+        assert_eq!(keyword_value(&state), "日");
+
+        // 一覧の操作のキーも入力になり、終了や移動をしない。
+        type_text(&mut state, "qjk/rnpo");
+        assert!(!state.quit);
+        assert_eq!(keyword_value(&state), "日qjk/rnpo");
+        // 候補の項目でも q で終了しない。
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('q'));
+        assert!(!state.quit);
+
+        // Esc で取り消し、条件は変えない。
+        assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+        assert!(state.search.is_none());
+        let list = state.issue_list.as_ref().unwrap();
+        assert_eq!(list.conditions, SearchConditions::default());
+        assert_eq!(shown_keys(&state)[0], "P0-0");
+
+        // Ctrl+C はダイアログの中でも終了する。
+        state.update(char_key('/'));
+        state.update(Msg::Key(KeyEvent::new(
+            KeyCode::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(state.quit);
+    }
+
+    #[test]
+    fn candidates_for_closed_dialog_are_discarded() {
+        let mut state = with_issue_list();
+        let effects = state.update(char_key('/'));
+        let [Effect::FetchSearchCandidates { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let old = *generation;
+        state.update(key(KeyCode::Esc));
+        state.update(char_key('/'));
+        state.update(Msg::SearchCandidatesLoaded {
+            generation: old,
+            result: Ok(Candidates {
+                statuses: vec![candidate(11, "未対応")],
+                users: Vec::new(),
+                milestones: Vec::new(),
+                myself_id: 21,
+            }),
+        });
+        let dialog = state.search.as_ref().unwrap();
+        assert_eq!(dialog.candidates, None);
+        assert!(dialog.pending.is_some());
+    }
+
+    #[test]
+    fn switching_project_resets_search_conditions() {
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        type_text(&mut state, "x");
+        state.update(key(KeyCode::Enter));
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Down));
+        let (_, query, _) = query_of(&[open_selected(&mut state)]);
+        assert_eq!(
+            query,
+            IssueQuery {
+                project_id: Some(2),
+                ..IssueQuery::default()
+            }
+        );
+        assert_eq!(
+            state.issue_list.as_ref().unwrap().conditions,
+            SearchConditions::default()
+        );
     }
 }
