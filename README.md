@@ -2,7 +2,7 @@
 
 Nulab Backlog を端末から操作する道具。人が使う TUI `bl` と、コーディングエージェントが使う非対話 CLI `bl-cli` の2つの実行ファイルからなる。
 
-現在の状態: `bl-cli` の一覧コマンドと、課題とコメントの閲覧がある。課題の検索と書込みはまだない。`bl` は起動するだけで、まだ何もしない。
+現在の状態: `bl-cli` の一覧コマンド、課題の検索、課題とコメントの閲覧がある。書込みはまだない。`bl` は起動するだけで、まだ何もしない。
 
 ## 導入
 
@@ -48,7 +48,8 @@ cargo install --path .
 ```
 
 - `project`: `-p/--project` を省略したときのプロジェクト。
-- `issue.create`、`issue.list.status` は、課題の操作を足す版で使う。現在は読み込むだけ。
+- `issue.list.status`: `bl-cli issue list` と `issue mine` で、状態の指定がないときの状態（名前）。値は状態の名前で、`all` は特別扱いしない（`--status all` だけが解除）。`--project all` では使わない。
+- `issue.create`: 課題の作成を足す版で使う。現在は読み込むだけ。
 - 知らないキーは設定エラーになる。
 
 ## bl-cli
@@ -64,11 +65,32 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 | `bl-cli status list` | 状態 | `-p/--project <キーか ID>` |
 | `bl-cli user list` | プロジェクトのユーザー | `-p/--project <キーか ID>` |
 | `bl-cli milestone list` | マイルストーン | `-p/--project <キーか ID>` |
+| `bl-cli issue list [keyword]` | 課題の検索（1ページ） | 後述の「課題の検索」 |
+| `bl-cli issue mine [keyword]` | 自分が担当の課題の検索 | `issue list` から `--assignee`、`--assignee-id` を除いたもの |
 | `bl-cli issue view <課題>` | 課題の詳細 | 課題のキーか ID |
 | `bl-cli issue comment list <課題>` | コメントの一覧（変更履歴を含む） | 課題のキーか ID、`--limit <1〜100>`（既定20）、`--min-id <ID>`、`--max-id <ID>`、`--order asc\|desc`（既定 `desc`） |
 | `bl-cli issue comment view <課題> <コメントID>` | コメントの詳細 | 課題のキーか ID、コメントの ID |
 
 `-p` がなければ作業ディレクトリの設定の `project` を使う。どちらもなければ入力エラー。課題が空文字のときも入力エラー。`--min-id` と `--max-id` は境界の ID 自体を含まない。`--limit` の範囲外や `--order` の誤りは引数の文法エラー。
+
+### 課題の検索
+
+`issue list [keyword]` は、条件に合う課題を更新日時の降順で1ページだけ返す。`issue mine [keyword]` は担当者を `self` に固定したもの。
+
+| フラグ | 内容 |
+| --- | --- |
+| `-p/--project <キーか ID>` | 対象のプロジェクト。`all` で全参加プロジェクトの横断検索。省略時は作業ディレクトリの設定の `project` |
+| `--status <名前>`、`--status-id <ID>` | 状態。反復可。`--status all` で状態の条件を外す |
+| `--assignee <名前>`、`--assignee-id <ID>` | 担当者（`issue list` だけ）。反復可。`--assignee self` は profile の API key のユーザー |
+| `--milestone <名前>`、`--milestone-id <ID>` | マイルストーン。反復可 |
+| `--limit <1〜100>` | 件数（既定20）。範囲外は引数の文法エラー |
+| `--offset <n>` | 開始位置（既定0） |
+
+- 同じ項目の指定は OR、項目どうしは AND。名前と ID は混在できる（例 `--status 未対応 --status-id 2`）。
+- 名前は、プロジェクトの一覧（状態、ユーザー、マイルストーン）の `name` との完全一致で ID にする。候補がないときと複数あるときは、どのフラグのどの値かを示して入力エラー（終了コード 2）。名前の解決に要る一覧だけを取得し、ID だけの指定では一覧を取得しない。
+- 状態の指定がないときは、作業ディレクトリの設定の `issue.list.status` を使う（名前の誤りは `issue.list.status` の値として入力エラー）。`--status all` で解除する。`--status all` と他の状態の指定は同時に使えない。
+- `--project all` では、キーワードか `self`（`--assignee self` か `issue mine`）が必須。状態（`--status all` を含む）、マイルストーン、`self` 以外の担当者（`--assignee-id` を含む）は指定できない。作業ディレクトリの設定（`project`、`issue.list.status`）は使わない。
+- キーワードや各フラグの値が空文字なら入力エラー。
 
 ### ユーザー情報の絞り込み
 
@@ -79,6 +101,8 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 制御文字（改行とタブを除く）は `\u{1b}` の形に置き換えて出す。本文は整形しない。
 
 一覧は1行に1件、タブ区切りで出す。`project list` は `ID  キー  名前`、`user list` は `ID  userId  名前`、他は `ID  名前`。
+
+`issue list` と `issue mine` は1行に1課題、`キー  状態  担当者  更新日時  件名` をタブ区切りで出す。状態と担当者は名前、担当者がなければ空。日時は API の値のまま。全体の件数は出さない（`--json` の `total` で得る）。
 
 `issue view` は、`見出し: 値` の行（キー、件名、種別、状態、優先度、完了理由、担当者、マイルストーン、開始日、期限日、作成者、作成日時、更新者、更新日時）、空行、本文の原文の順に出す。値がない項目は空になる。名前を持つ項目（状態、担当者など）は名前を出す。日時は API の値のまま。
 
@@ -108,6 +132,12 @@ TTY でも対話はしない。共通オプション `--profile <name>` と `--j
 
 ```json
 {"items":[...]}
+```
+
+`issue list` と `issue mine` は、課題の配列に、指定の `offset`、`limit` と、同じ条件の全体の件数 `total` を添える。
+
+```json
+{"items":[...],"offset":0,"limit":20,"total":123}
 ```
 
 失敗は標準エラーに1文書。`status` と `errors` は Backlog が応答したときだけ付く。
