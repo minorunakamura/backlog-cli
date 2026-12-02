@@ -1,0 +1,86 @@
+---
+name: verify-project
+description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の実動作を、実 Backlog の開発用スペースと隔離した設定で確かめる手順。Feature Map から今回の対象機能の節を選んで実行し、証拠を残す。bl-cli の一覧や設定エラーなど、機能を足した・変えたときの受入確認に使う。
+---
+
+# backlog-cli の実動作確認
+
+[Feature Map](references/feature-map.md) から、今回の依頼に関係する節だけを選んで実行する。Map にない機能や、実行しなかった節を検証済みと扱わない。全節の実行や製品の変更を、この Skill は許可しない。
+
+このファイルの相対パスは Skill の配置（`.pi/skills/verify-project/`）基準、コマンドは repository の root を cwd とする。
+
+## 保証の対象と対象外
+
+- 対象: Feature Map に節がある機能を、利用者の入口（`bl-cli` の実行ファイル）から実 Backlog に対して操作した結果。
+- 対象外: 通常の自動テストと正式チェック（`cargo fmt` / `clippy` / `test`）の代わり、Root・ユーザーの最終受入、Map にない機能。
+
+## 前提
+
+- `jq` と Rust（`rust-toolchain.toml` の版）がある。
+- 利用者の共通設定（`$XDG_CONFIG_HOME/backlog/config.json`、未設定なら `~/.config/backlog/config.json`）に `default` profile がある。
+- `default` profile の `apiKeyEnv` が指す環境変数が、Pi を起動したシェルにある。名前は決め打ちせず設定から読み、値は出さずに確かめる（隔離設定を作る前なので利用者設定を読む）: `K=$(jq -r .profiles.default.apiKeyEnv "${XDG_CONFIG_HOME:-$HOME/.config}/backlog/config.json") && [ -n "$(printenv "$K")" ] && echo set`。なければ BLOCKED で止まる（代わりの key を探さない）。
+- 実 Backlog は開発用スペースだけを使う。読取り以外の操作は、その節に明記がある場合だけ行う。大量の要求や意図的な障害を起こさない。
+
+## 機密と公開
+
+この repository は public。次を Skill・Map・証拠・報告に書かない: API key、スペース URL、課題へのリンク。接続先は profile 名で指す。プロジェクトキーなどの識別子は証拠（git 管理外）には残してよいが、この Skill と Map には書かない（実行時に取得した値を変数で使う）。
+
+## 手順
+
+### 1. 版の記録と build
+
+```sh
+RUN=$(date +%Y%m%d-%H%M%S)-<節の短い名前>
+EV=$PWD/.pi/verification-evidence/$RUN
+mkdir -p "$EV"
+{ echo "head: $(git rev-parse --short HEAD)"; echo "dirty:"; git status --short; } > "$EV/source.txt"
+cargo build --locked
+BL=$PWD/target/debug/bl-cli
+```
+
+使用可能の確認: `"$BL" --version` が終了コード 0 で版を出すこと。
+
+### 2. 隔離した設定を作る
+
+```sh
+T=$(.pi/skills/verify-project/scripts/make-env.sh)   # 引数で profile 名を変えられる（既定 default）
+export XDG_CONFIG_HOME=$T/xdg
+K=$(jq -r .profiles.default.apiKeyEnv "$XDG_CONFIG_HOME/backlog/config.json")   # API key の環境変数名（値ではない）
+```
+
+- `make-env.sh` は一時ディレクトリを作り、利用者の共通設定から指定 profile だけを読み取って `$T/xdg/backlog/config.json` の `default` に写す。利用者の設定は変更しない。`$T/work` は作業ディレクトリの設定を置く場所。
+- 作業ディレクトリの設定が要る操作は `$T/work/.backlog/settings.json` を置き、`cd "$T/work"` してから実行する。repository の root に `.backlog/` を置かない。
+- 設定エラーを確かめる節では、`$T` の下に別の `XDG_CONFIG_HOME` を作って壊した設定を置く。`$T/xdg` の正しい設定は他の節のために残す。
+
+### 3. 操作と観測
+
+各操作は `scripts/run-case.sh` で実行し、コマンド・終了コード・標準出力・標準エラーを `$EV` に残す。
+
+```sh
+.pi/skills/verify-project/scripts/run-case.sh "$EV" <ケース名> <コマンド> [引数...]
+```
+
+API key を子プロセスだけから外すときは `env -u "$K" "$BL" ...`、空にするときは `env "$K=" "$BL" ...` を使う（`$K` は手順 2 で隔離設定から得た環境変数名）。シェルの環境は変えない。
+
+期待結果と観測方法は Map の節に従う。終了コードは `<ケース名>.exit`、JSON は `jq` で形を確かめる。失敗したら、`"$BL" --version` と `$XDG_CONFIG_HOME` の設定を確かめてから再実行する。
+
+### 4. 証拠と実行記録
+
+- 保存先は `.pi/verification-evidence/<run>/`（git 管理外）。run ごとに新しいディレクトリにする。
+- `run-case.sh` の出力に加えて、`$EV/record.md` に次を書く: 対象の節、版と dirty（`source.txt`）、前提の確認結果、各ケースの期待と観測、成否、未確認の範囲。
+- 保存前に、出力に API key とスペース URL が含まれないことを確かめる。例: `printenv "$K" | grep -rlFf - "$EV"`（値は `printenv` から pipe で渡し、表示もコマンド行にも出さない）と、スペース URL の host での `grep -rl` が何も出さないこと（host は `jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"` から得て、表示しない）。含まれたら、そのファイルの該当部分を伏せる。
+- 古い run の成功を、今回の結果として使わない。
+
+### 5. 後始末
+
+```sh
+unset XDG_CONFIG_HOME
+rm -rf "$T"
+```
+
+- 消すのは自分が作った `$T` だけ。証拠（`$EV`）は消さない。
+- 後始末の後に `ls "$EV"` と `cat "$EV/record.md"` で証拠が読めることを確かめる。
+
+## 再利用
+
+Pi をこの repository で起動し（project trust を確認）、`/skill:verify-project <対象の節>` で呼ぶか、このファイルを明示的に読む。Skill を足したり変えたりした後は、新しいセッションを起動するか `/reload` する。機能を足す Work Item は、その機能の節を Map に足し、その節だけ実行する。
