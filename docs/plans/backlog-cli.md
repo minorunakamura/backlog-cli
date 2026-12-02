@@ -296,14 +296,18 @@ TDD を採用する対象では、既存の `tdd` Skill を使う。
 
 - Pi を起動するシェルに、`default` profile の `apiKeyEnv` が指す環境変数を、ユーザーが設定しておく。Agent は値を表示も保存もしない。
 - 設定されていなければ、その Work Item は BLOCKED で止まる。
-- TUI の Work Item（順 4〜8）では、Pi を herdr の pane の中で起動する。`HERDR_ENV=1` でなければ BLOCKED で止まる。
+- TUI の Work Item（順 4〜8）では、Pi を Herdr の desktop app（herdr-app）の pane の中で起動する。環境変数 `HC_TERMINAL_ID` が空なら BLOCKED で止まる（2026-12-02 変更。旧 herdr の `HERDR_ENV=1` は herdr-app では設定されない）。
 
 **Agent の環境**
 
 - 一時ディレクトリを作り、`XDG_CONFIG_HOME` をそこへ向ける。利用者の共通設定から `default` profile を読み取り、`editor` を足した検証用の設定を置く。利用者の設定は変更しない。
 - 作業ディレクトリの設定が要る確認は、一時ディレクトリに `.backlog/settings.json` を置いて、そこで実行する。
 - 検証用の課題は、件名の先頭に `[bl-verify]` を付けて作る。
-- TUI は、herdr の pane を分割して起動する。キーの送信、画面の読取り、大きさの変更は `herdr pane` のコマンドで行う。
+- TUI は、herdr-app の pane を分割して起動する。pane の作成、大きさの変更、閉じる操作は `herdr-app do pane.split|pane.resize|pane.close`、キーの送信と画面の読取りは `hc send|keys|read` で行う（2026-12-02 変更。旧 herdr の `herdr pane` は herdr server がなく使えない）。具体的な手順は検証 Skill の Feature Map の Work Item #6 の節にある。
+- herdr-app を使うときの注意（2026-12-02 の Work Item #6 で確認）:
+  - `XDG_CONFIG_HOME` を隔離設定へ向けた後は、`herdr-app` が自分の socket を見失う。`herdr-app` は `env -u XDG_CONFIG_HOME` を付けて呼ぶ。`hc` は影響を受けない。
+  - 分割した pane のシェルには Pi の環境変数が引き継がれない。API key は値を表示・保存・コマンド行に出さずに、権限 600 の FIFO で渡す。pane 側が読み始める前に書き込むと止まるので、書込みに時間切れを付ける。
+  - pane の作成の直後に送った入力は落ちることがあるので、1秒ほど待ってから送る。
 - 後始末は、自分が作った pane と一時ディレクトリだけを対象にする。pane は ID で指定して閉じる。
 
 **分担**
@@ -331,7 +335,7 @@ Implementation の Root は、その時点の手段を確かめ直し、上の�
 
 次の場合は、理由と再開の条件を示して BLOCKED で止まる。
 
-- API key、herdr の中での起動、必要な権限が足りない。
+- API key、herdr-app の pane の中での起動、必要な権限が足りない。
 - 追加の install や、利用者の環境の変更が要る。
 - 安全に分離して操作できない。
 
