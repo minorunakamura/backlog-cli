@@ -1246,37 +1246,61 @@ fn detail_meta(detail: &IssueDetail, width: u16, color: bool) -> Vec<Line<'stati
         one_line(&detail.created_user),
         jst(&detail.created),
     )));
+    let text = |value: &str| vec![Span::raw(or_dash(one_line(value)))];
+    let priority = match priority_arrow(detail.priority_id, color) {
+        Some(arrow) => vec![
+            arrow,
+            Span::raw(" "),
+            Span::raw(or_dash(one_line(&detail.priority))),
+        ],
+        None => text(&detail.priority),
+    };
     let attributes = [
-        ("優先度", one_line(&detail.priority)),
-        ("担当者", one_line(&detail.assignee)),
-        ("カテゴリー", one_line(&detail.categories.join(", "))),
-        ("マイルストーン", one_line(&detail.milestones.join(", "))),
-        ("予定時間", one_line(&detail.estimated_hours)),
-        ("実績時間", one_line(&detail.actual_hours)),
-        ("完了理由", one_line(&detail.resolution)),
+        ("優先度", priority),
+        ("担当者", text(&detail.assignee)),
+        ("カテゴリー", text(&detail.categories.join(", "))),
+        ("マイルストーン", text(&detail.milestones.join(", "))),
+        ("予定時間", text(&detail.estimated_hours)),
+        ("実績時間", text(&detail.actual_hours)),
+        ("完了理由", text(&detail.resolution)),
     ];
     // 2列の表。左の列は幅の半分まで空白で埋める。
     let half = usize::from(width / 2);
     for pair in attributes.chunks(2) {
-        let cell = |(label, value): &(&str, String)| {
+        let cell = |(label, value): &(&str, Vec<Span<'static>>)| {
             let label_width = Line::raw(*label).width();
-            format!(
-                "{label}{}{}",
-                " ".repeat(16usize.saturating_sub(label_width)),
-                or_dash(value.clone())
-            )
+            let mut spans = vec![Span::raw(format!(
+                "{label}{}",
+                " ".repeat(16usize.saturating_sub(label_width))
+            ))];
+            spans.extend(value.iter().cloned());
+            Line::from(spans)
         };
-        let left = cell(&pair[0]);
-        let line = match pair.get(1) {
-            Some(right) => {
-                let pad = half.saturating_sub(Line::raw(left.as_str()).width()).max(2);
-                format!("{left}{}{}", " ".repeat(pad), cell(right))
-            }
-            None => left,
-        };
-        lines.push(Line::raw(line));
+        let mut line = cell(&pair[0]);
+        if let Some(right) = pair.get(1) {
+            let pad = half.saturating_sub(line.width()).max(2);
+            line.spans.push(Span::raw(" ".repeat(pad)));
+            line.spans.extend(cell(right).spans);
+        }
+        lines.push(line);
     }
     lines
+}
+
+/// 優先度の矢印。ID は Backlog の公式の固定値（2 高、3 中、4 低）で、名前では判定しない。
+/// 色は Web 画面のダークの表示から測った値。それ以外の ID や優先度なしは `None`。`color` が偽（`NO_COLOR`）なら色なし。
+fn priority_arrow(priority_id: Option<u64>, color: bool) -> Option<Span<'static>> {
+    let (arrow, fg) = match priority_id? {
+        2 => ("↑", Color::Rgb(0xc4, 0x37, 0x64)),
+        3 => ("→", Color::Rgb(0x58, 0x70, 0xd5)),
+        4 => ("↓", Color::Rgb(0x67, 0x92, 0x7d)),
+        _ => return None,
+    };
+    Some(if color {
+        Span::styled(arrow, Style::new().fg(fg))
+    } else {
+        Span::raw(arrow)
+    })
 }
 
 /// 種別や状態のバッジ。`color` が偽（`NO_COLOR`）か、Backlog の色が読めなければ `[名前]` の文字だけにする。
@@ -1510,6 +1534,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn priority_arrow_uses_the_priority_id_and_no_color_without_color() {
+        for (id, arrow, rgb) in [
+            (2, "↑", Color::Rgb(0xc4, 0x37, 0x64)),
+            (3, "→", Color::Rgb(0x58, 0x70, 0xd5)),
+            (4, "↓", Color::Rgb(0x67, 0x92, 0x7d)),
+        ] {
+            let colored = priority_arrow(Some(id), true).unwrap();
+            assert_eq!(colored.content, arrow);
+            assert_eq!(colored.style, Style::new().fg(rgb));
+            let plain = priority_arrow(Some(id), false).unwrap();
+            assert_eq!(plain.content, arrow);
+            assert_eq!(plain.style, Style::new());
+        }
+        for id in [Some(1), Some(51), None] {
+            assert_eq!(priority_arrow(id, true), None, "{id:?}");
+            assert_eq!(priority_arrow(id, false), None, "{id:?}");
+        }
+    }
+
     /// プロジェクトを開き、課題1件の一覧が届き、その課題を Enter で開いて詳細が届いた状態（詳細の画面）。
     fn state_with_detail(markdown: bool, description: &str) -> State {
         let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
@@ -1572,6 +1616,7 @@ mod tests {
                 status: "未対応".to_string(),
                 status_color: "#ed8077".to_string(),
                 priority: "中".to_string(),
+                priority_id: Some(3),
                 assignee: String::new(),
                 categories: Vec::new(),
                 milestones: vec!["v1\u{1b}".to_string(), "v2".to_string()],
@@ -1659,7 +1704,7 @@ mod tests {
             "{screen}"
         );
         // 属性の表（2列）。空は `-`。
-        assert!(lines[5].contains("優先度          中"), "{screen}");
+        assert!(lines[5].contains("優先度          → 中"), "{screen}");
         assert!(lines[5].contains("担当者          -"), "{screen}");
         assert!(lines[6].contains("カテゴリー      -"), "{screen}");
         assert!(
@@ -1688,6 +1733,34 @@ mod tests {
             "{screen}"
         );
         assert_eq!(buffer[(2, 2)].bg, Color::Reset);
+
+        // 優先度の矢印だけ着色し、名前は通常の色。`NO_COLOR` では同じ文字で色なし。
+        // 罫線の1桁とラベルの16桁の後ろ（x = 17）が矢印、x = 19 が名前。
+        let buffer = draw_buffer(&state, 100, 40, true);
+        assert_eq!(buffer[(17, 5)].symbol(), "→");
+        assert_eq!(buffer[(17, 5)].fg, Color::Rgb(0x58, 0x70, 0xd5));
+        assert_eq!(buffer[(19, 5)].symbol(), "中");
+        assert_eq!(buffer[(19, 5)].fg, Color::Reset);
+        let buffer = draw_buffer(&state, 100, 40, false);
+        assert!(
+            buffer_text(&buffer)
+                .lines()
+                .nth(5)
+                .unwrap()
+                .contains("優先度          → 中"),
+            "{}",
+            buffer_text(&buffer)
+        );
+        assert_eq!(buffer[(17, 5)].symbol(), "→");
+        assert_eq!(buffer[(17, 5)].fg, Color::Reset);
+
+        // 表にない優先度の ID は名前だけ。
+        let mut state = state;
+        state.detail.shown.as_mut().unwrap().priority_id = Some(51);
+        let screen = sized_screen(&state, 100, 40);
+        let line = screen.lines().nth(5).unwrap();
+        assert!(line.contains("優先度          中"), "{screen}");
+        assert!(!line.contains('→'), "{screen}");
     }
 
     #[test]

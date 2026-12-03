@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）。
-- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）。
+- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
@@ -1047,7 +1047,7 @@ X は作ったばかりなので課題一覧（更新日時の降順）の先頭
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| X1 詳細のパネルの形 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `x1a-list`（先頭行が `$X`）。`hc keys "$TT" enter`、3秒後に `x1b-detail` | 詳細のパネルの1行目が ` <種別>  $X  開始日 <JST>  期限日 <JST>   <状態> `（x-api.json の名前。開始日が null なら `開始日 -`）、2行目が `$TAG X`、3行目が `作成者 <自分の名前>  登録日 <created+9h>`。続く4行の属性の表: `優先度` が x-api.json の priority、`担当者 -`、`カテゴリー` は category（空なら `-`）、`マイルストーン` は `$MS`（なければ `-`）、`予定時間 -`、`実績時間 -`、`完了理由 -`。区切り線の下に `wi30 本文の一行目`（見出しなし）。詳細のパネルに `更新` の文字がない | 画面のテキスト（`sed -n` で詳細のパネルの行を見る） |
+| X1 詳細のパネルの形 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `x1a-list`（先頭行が `$X`）。`hc keys "$TT" enter`、3秒後に `x1b-detail` | 詳細のパネルの1行目が ` <種別>  $X  開始日 <JST>  期限日 <JST>   <状態> `（x-api.json の名前。開始日が null なら `開始日 -`）、2行目が `$TAG X`、3行目が `作成者 <自分の名前>  登録日 <created+9h>`。続く4行の属性の表: `優先度` が x-api.json の priority（Work Item #36 以降、優先度の ID が 2/3/4 なら `↑ <名前>`、`→ <名前>`、`↓ <名前>` の形。それ以外の ID は名前だけ）、`担当者 -`、`カテゴリー` は category（空なら `-`）、`マイルストーン` は `$MS`（なければ `-`）、`予定時間 -`、`実績時間 -`、`完了理由 -`。区切り線の下に `wi30 本文の一行目`（見出しなし）。詳細のパネルに `更新` の文字がない | 画面のテキスト（`sed -n` で詳細のパネルの行を見る） |
 | X2 日付が API と一致（JST） | x1b の画面 | 開始日と期限日が x-api.json の `startDate`、`dueDate` を JST に変換した日付（`2026-12-10`、`2026-12-20` の見込み）。登録日が `.created` + 9時間。API の値が `T00:00:00Z` の形か record に書く。開始日が null（チャートが無効などで保存されない）なら画面は `開始日 -` で、record に書く | `date` で作った期待と画面の比較 |
 | X3 100 列での1行目 | `stty size` の桁と x1b の1行目。longest-names.txt の名前の表示幅から、1行目の幅（バッジ2つ＋各2の空白、キー、`開始日 YYYY-MM-DD  期限日 YYYY-MM-DD`、区切りの空白）を見積もる | X の種別と状態で、1行目が 1行に収まる（日付が2行目に回らない）。スペースの最長の名前でも 98 桁（100 列のパネルの内側）に収まるかを record に書く。長い名前が実データにないときの回り込みは、自動テスト `tui::view::tests::detail_first_line_moves_dates_to_the_next_line_when_names_are_long` が保証する | 画面と見積り |
 | X4 `NO_COLOR` | `hc keys "$TT" q`、`hc send "$TT" "clear; NO_COLOR=1 $BLT"`、4秒後に `enter`、3秒後に `x4-no-color` | 1行目が `[<種別>] $X  開始日 …  期限日 …  [<状態>]`。他の行は X1 と同じ | 画面のテキスト。色の有無は `hc read` で見えないので、バッジの背景色と `NO_COLOR` で色がないことは自動テスト `detail_panel_shows_badges_dates_attributes_then_body`、`badge_uses_backlog_color_and_only_brackets_without_color` が保証する |
@@ -1195,3 +1195,57 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 開発用スペースのマイルストーンの名前が短いと、100 列で読めることは長い名前で確かめられない。そのときは record に名前の表示幅を書き、長い名前は自動テスト `tui::view::tests::update_form_lays_out_lists_in_three_columns_by_two_rows_with_readable_milestone_at_100_columns`（24 桁の日本語名）が保証する。
 - 作る課題は Z の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
 - 自動テストが担う保証: `Tab`/`Shift+Tab` の順（`tui::state::tests::tab_follows_the_visible_order_in_search_create_and_update`）、更新のフォームの 3列×2段と 100 列でのマイルストーン名（上記）、作成のフォームの2段目がマイルストーン1つ（`tui::view::tests::create_form_puts_only_the_milestone_on_the_second_row`）、検索の全プロジェクトの条件（`all_projects_search_uses_only_keyword_and_myself`、`all_projects_search_without_keyword_or_myself_is_not_sent`）。
+
+## Work Item #36: 詳細の優先度の矢印
+
+- 担当: A1〜A4 は Agent（Worker が実行し、Root が自分で再実行して照合する）。A5（truecolor の矢印の色が Web 画面に近いこと、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: 準備で `bl-cli issue create` で課題を優先度 高（ID 2）・中（ID 3）・低（ID 4）で1件ずつ、最大3件だけ作る（件名の先頭 `[bl-verify] wi36 <日時>`）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題は残る。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`stty size`）。100 桁を超えるときは、pane のシェルで `stty cols 100` としてから `bl` を起動し、100 列で見る。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。詳細のパネルの形は Work Item #30 の節と同じ。
+- 矢印（設計書「詳細のパネル」）: 属性の表の優先度が、ID 2 は `↑ <名前>`、3 は `→ <名前>`、4 は `↓ <名前>`。名前では判定しない。それ以外の ID や優先度なしは名前だけ。`NO_COLOR` では同じ文字で色なし。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+$R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json
+$R "$EV" priority-json "$BL" priority list --json
+ITN=$(jq -r '.items[0].name' "$EV/issue-type-json.stdout")
+TAG="[bl-verify] wi36 $(date +%Y%m%d-%H%M%S)"
+: > "$EV/created.txt"
+for id in 2 3 4; do
+  name=$(jq -r --argjson id "$id" '.items[] | select(.id == $id) | .name' "$EV/priority-json.stdout")
+  if [ -z "$name" ]; then echo "priority id $id: なし（作らない）" >> "$EV/created.txt"; continue; fi
+  $R "$EV" create-p$id "$BL" issue create -p "$P" --title "$TAG P$id" --issue-type "$ITN" --priority-id "$id" --body "wi36 優先度 $id" --json
+  echo "$id $(jq -r .issueKey "$EV/create-p$id.stdout") $name" >> "$EV/created.txt"   # "<ID> <キー> <名前>"
+done
+cat "$EV/created.txt"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+```
+
+作った課題は課題一覧（更新日時の降順）の先頭に並ぶ。同じ秒に作られると順は作った順の逆にならないことがあるので、期待の並びは `$R "$EV" list-expected "$BL" issue list -p "$P" --status all --limit 5 --json` の `.items[].issueKey` から取る。期待の矢印は ID 2 `↑`、3 `→`、4 `↓`。作らなかった ID は record に書き、そのケースは「未確認（スペースに優先度がない）」とする。
+
+### A. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| A1 一覧 | `hc send "$TT" "clear; cd $T/work && stty cols 100 && $BLT"`、4秒後に `a1-list` | 先頭の行が作った課題（作らなかった ID は除く）で、並びが list-expected と同じ。一覧の表示は変えていない | 画面の行のキーと list-expected、created.txt |
+| A2 詳細の優先度の矢印 | 作った課題ごとに、一覧で `> ` をその課題の行へ動かし（`hc keys "$TT" down` を画面から数える）、`hc keys "$TT" enter`、3秒後に `a2-p<ID>`、`hc keys "$TT" esc`、2秒後に次へ | 詳細のパネルのタイトルがその課題キーで、属性の表の行が `優先度          ↑ <名前>`（ID 2）、`優先度          → <名前>`（ID 3）、`優先度          ↓ <名前>`（ID 4）。名前は created.txt の名前。同じ行の `担当者` の列は崩れない | `grep -F "優先度          ↑ <名前>" a2-p2.screen` など |
+| A3 `NO_COLOR` | `hc keys "$TT" q`、`hc send "$TT" "clear; NO_COLOR=1 $BLT"`、4秒後に A2 と同じ操作で `a3-p<ID>` | A2 と同じ文字（矢印と名前） | 画面のテキスト。色の有無は `hc read` で見えないので、矢印の色と `NO_COLOR` で色がないことは自動テスト `tui::view::tests::priority_arrow_uses_the_priority_id_and_no_color_without_color`、`detail_panel_shows_badges_dates_attributes_then_body` が保証する |
+| A4 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`a4-after-q` | `bl exit=0` | 画面 |
+| A5 利用者の端末（ユーザー） | ユーザーが truecolor の端末で `bl` を起動し、優先度 高・中・低の課題の詳細を開く | 矢印の色が Web 画面のダークの表示の矢印の色に近い。名前は通常の色 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`create-p*.*`、`created.txt`、`list-expected.*`、`*-json.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、作った課題キーと優先度の ID と名前、作らなかった ID、各ケースの期待と観測（優先度の行）、429 の有無、未確認の範囲（色、表にない ID の実データ、A5）を書く。
+
+### 注意
+
+- 作る課題は優先度ごとに1件、最大3件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
+- 自動テストが担う保証: 矢印と色と `NO_COLOR`、表にない ID と優先度なし（`tui::view::tests::priority_arrow_uses_the_priority_id_and_no_color_without_color`）、詳細の表の `→ 中` の形と矢印のセルだけの色、表にない ID で名前だけ（`detail_panel_shows_badges_dates_attributes_then_body`）、応答の優先度の ID（`tui::state::tests::parse_issue_detail_takes_colors_dates_and_attributes`）。
