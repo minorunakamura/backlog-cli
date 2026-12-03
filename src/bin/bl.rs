@@ -184,6 +184,11 @@ fn dispatch(
             let _ = tx.send(Msg::EditorClosed { result });
             continue;
         }
+        if let Effect::OpenConfigEditor = effect {
+            let result = edit_config(terminal, editor)?;
+            let _ = tx.send(Msg::ConfigEditorClosed { result });
+            continue;
+        }
         let client = Arc::clone(client);
         let space_url = Arc::clone(space_url);
         let tx = tx.clone();
@@ -202,32 +207,59 @@ fn edit_in_editor(
     editor: Option<&[String]>,
     text: &str,
 ) -> std::io::Result<Result<String, String>> {
+    let file = match write_temp_file(text) {
+        Ok(file) => file,
+        Err(e) => return Ok(Err(format!("本文を一時ファイルに書けませんでした: {e}"))),
+    };
+    let result =
+        run_editor(terminal, editor, file.path(), "。本文は変えていません")?.and_then(|()| {
+            std::fs::read_to_string(file.path()).map_err(|e| {
+                format!("editor で編集した本文を読めませんでした: {e}。本文は変えていません")
+            })
+        });
+    Ok(result)
+}
+
+/// 共通設定のファイルを editor で直接開く（一時ファイルではない）。変更は次回の起動から反映する（読み直さない）。
+fn edit_config(
+    terminal: &mut ratatui::DefaultTerminal,
+    editor: Option<&[String]>,
+) -> std::io::Result<Result<(), String>> {
+    let path = match config::config_path() {
+        Ok(path) => path,
+        Err(err) => return Ok(Err(describe(&err))),
+    };
+    run_editor(terminal, editor, &path, "")
+}
+
+/// editor で `path` を開き、終了を待つ（Ratatui 公式の手順: 端末を戻してから起動し、終了を待って入り直し、画面を消す）。
+/// shell は介さない。正常終了なら `Ok`。失敗の文の末尾に `failed_suffix` を足す。
+/// 外側の `Err` は端末の入り直しの失敗（アプリを続けられない）。
+fn run_editor(
+    terminal: &mut ratatui::DefaultTerminal,
+    editor: Option<&[String]>,
+    path: &std::path::Path,
+    failed_suffix: &str,
+) -> std::io::Result<Result<(), String>> {
     let Some((program, args)) = editor.and_then(<[String]>::split_first) else {
         return Ok(Err(
             "設定エラー: 共通設定に editor がありません（例: \"editor\": [\"nvim\"]）".to_string(),
         ));
     };
-    let file = match write_temp_file(text) {
-        Ok(file) => file,
-        Err(e) => return Ok(Err(format!("本文を一時ファイルに書けませんでした: {e}"))),
-    };
     restore_terminal();
     let status = std::process::Command::new(program)
         .args(args)
-        .arg(file.path())
+        .arg(path)
         .status();
     *terminal = init_terminal();
     terminal.clear()?;
-    let result = match status {
+    Ok(match status {
         Err(e) => Err(format!("editor（{program}）を起動できませんでした: {e}")),
         Ok(status) if !status.success() => Err(format!(
-            "editor（{program}）が失敗しました（{status}）。本文は変えていません"
+            "editor（{program}）が失敗しました（{status}）{failed_suffix}"
         )),
-        Ok(_) => std::fs::read_to_string(file.path()).map_err(|e| {
-            format!("editor で編集した本文を読めませんでした: {e}。本文は変えていません")
-        }),
-    };
-    Ok(result)
+        Ok(_) => Ok(()),
+    })
 }
 
 fn write_temp_file(text: &str) -> std::io::Result<tempfile::NamedTempFile> {
@@ -305,7 +337,41 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
             generation,
             result: update_issue(client, &key, &form),
         },
-        Effect::OpenEditor { .. } => unreachable!("editor は main loop で起動する"),
+        Effect::AddComment {
+            generation,
+            key,
+            content,
+        } => Msg::CommentWritten {
+            generation,
+            result: comment_written(
+                client.post_form(
+                    &format!("/issues/{}/comments", api::path_segment(&key)),
+                    &[("content", content)],
+                ),
+                key,
+            ),
+        },
+        Effect::UpdateComment {
+            generation,
+            key,
+            comment_id,
+            content,
+        } => Msg::CommentWritten {
+            generation,
+            result: comment_written(
+                client.patch_form(
+                    &format!("/issues/{}/comments/{comment_id}", api::path_segment(&key)),
+                    &[("content", content)],
+                ),
+                key,
+            ),
+        },
+        Effect::FetchMyself => Msg::MyselfLoaded {
+            result: myself_id(client).map_err(|e| describe(&e)),
+        },
+        Effect::OpenEditor { .. } | Effect::OpenConfigEditor => {
+            unreachable!("editor は main loop で起動する")
+        }
     }
 }
 
@@ -368,11 +434,7 @@ fn update_issue(
 
 /// 作成・更新の応答から課題キーを読む。`what` は「作成」か「更新」。
 fn written_key(result: Result<Value, Error>, what: &str) -> Result<String, WriteFailure> {
-    let written = result.map_err(|err| WriteFailure {
-        message: describe(&err),
-        // client が書込みの結果を付ける。付いていなければ判別できないので結果不明。
-        write: err.write.unwrap_or(Write::Unknown),
-    })?;
+    let written = result.map_err(write_failure)?;
     // 成功の応答の後に課題キーを読めなければ、実施済みとして扱う。
     written
         .get("issueKey")
@@ -382,6 +444,19 @@ fn written_key(result: Result<Value, Error>, what: &str) -> Result<String, Write
             message: format!("通信エラー: Backlog の{what}の応答に issueKey がありません"),
             write: Write::Performed,
         })
+}
+
+/// コメントの追加・編集の結果。応答はコメント object（`issueKey` を持たない）なので、成功なら送った課題のキーを返す。
+fn comment_written(result: Result<Value, Error>, key: String) -> Result<String, WriteFailure> {
+    result.map(|_| key).map_err(write_failure)
+}
+
+fn write_failure(err: Error) -> WriteFailure {
+    WriteFailure {
+        message: describe(&err),
+        // client が書込みの結果を付ける。付いていなければ判別できないので結果不明。
+        write: err.write.unwrap_or(Write::Unknown),
+    }
 }
 
 /// 認証ユーザー（API key のユーザー）の ID。

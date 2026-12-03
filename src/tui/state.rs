@@ -359,6 +359,16 @@ const UPDATE_FIELDS: [CreateField; 10] = [
     CreateField::Description,
 ];
 
+/// コメントの追加のフォームの項目。本文（`description` に持つ）と、状態・完了理由・担当者の変更。
+const ADD_COMMENT_FIELDS: [CreateField; 4] = [
+    CreateField::Description,
+    CreateField::Status,
+    CreateField::Resolution,
+    CreateField::Assignee,
+];
+
+const EDIT_COMMENT_FIELDS: [CreateField; 1] = [CreateField::Description];
+
 /// フォームの対象。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormTarget {
@@ -366,6 +376,10 @@ pub enum FormTarget {
     Create(Project),
     /// 更新する課題のキー。
     Update(String),
+    /// コメントを追加する課題のキー。
+    AddComment(String),
+    /// 本文を編集する自分のコメント。
+    EditComment { key: String, comment_id: u64 },
 }
 
 /// 作成のフォームの段階。
@@ -461,10 +475,12 @@ impl CreateForm {
         }
     }
 
-    /// 更新のフォームなら、課題のキー。
+    /// 作成以外のフォームなら、対象の課題のキー。
     pub fn issue_key(&self) -> Option<&str> {
         match &self.target {
-            FormTarget::Update(key) => Some(key),
+            FormTarget::Update(key)
+            | FormTarget::AddComment(key)
+            | FormTarget::EditComment { key, .. } => Some(key),
             FormTarget::Create(_) => None,
         }
     }
@@ -473,12 +489,65 @@ impl CreateForm {
         match self.target {
             FormTarget::Create(_) => &CREATE_FIELDS,
             FormTarget::Update(_) => &UPDATE_FIELDS,
+            FormTarget::AddComment(_) => &ADD_COMMENT_FIELDS,
+            FormTarget::EditComment { .. } => &EDIT_COMMENT_FIELDS,
         }
     }
 
-    /// 更新のフォームで、課題の現在の値と候補がまだ届いていない。
+    /// 更新とコメントの追加のフォームで、課題の現在の値と候補がまだ届いていない。
     fn awaiting_values(&self) -> bool {
-        matches!(self.target, FormTarget::Update(_)) && self.candidates.is_none()
+        matches!(
+            self.target,
+            FormTarget::Update(_) | FormTarget::AddComment(_)
+        ) && self.candidates.is_none()
+    }
+
+    /// コメントの追加で、本文のほかに変えた項目（状態、完了理由、担当者）の form。解除は空文字の値。
+    pub fn comment_changes(&self) -> Vec<(&'static str, String)> {
+        let draft = NewIssue {
+            description: self.initial.description.clone(),
+            ..self.draft()
+        };
+        update_form(&self.initial, &draft)
+    }
+
+    /// 確認画面の `y` で送る要求。
+    fn write_effect(&self, generation: u64) -> Effect {
+        let body = self.description.clone();
+        match &self.target {
+            FormTarget::Create(_) => Effect::CreateIssue {
+                generation,
+                issue: self.draft(),
+            },
+            FormTarget::Update(key) => Effect::UpdateIssue {
+                generation,
+                key: key.clone(),
+                form: update_form(&self.initial, &self.draft()),
+            },
+            FormTarget::AddComment(key) => {
+                let changes = self.comment_changes();
+                if changes.is_empty() {
+                    return Effect::AddComment {
+                        generation,
+                        key: key.clone(),
+                        content: body,
+                    };
+                }
+                // 変更つきは課題の更新の1回で送り、本文は `comment` にする（2回の書込みに分けない）。
+                let comment = (!body.is_empty()).then_some(("comment", body));
+                Effect::UpdateIssue {
+                    generation,
+                    key: key.clone(),
+                    form: comment.into_iter().chain(changes).collect(),
+                }
+            }
+            FormTarget::EditComment { key, comment_id } => Effect::UpdateComment {
+                generation,
+                key: key.clone(),
+                comment_id: *comment_id,
+                content: body,
+            },
+        }
     }
 
     fn changed(&self) -> bool {
@@ -575,12 +644,29 @@ impl CreateForm {
 
     /// 必須の項目（件名、種別、優先度、更新では状態）があれば確認画面へ。なければフォームにエラーを出す。
     /// 更新では、現在の値の取得前・失敗時と、変更がないときも進まない。
+    /// コメントの追加は本文か変更のどちらかが、編集は空でない変わった本文が要る。
     fn confirm(&mut self) {
-        let update = matches!(self.target, FormTarget::Update(_));
-        if update && self.candidates.is_none() {
+        if self.awaiting_values() {
             return;
         }
-        let missing = if self.summary.value().is_empty() {
+        let update = matches!(self.target, FormTarget::Update(_));
+        let missing = if let FormTarget::AddComment(_) = self.target {
+            if self.status_id.is_none() {
+                Some("状態を選んでください")
+            } else if self.description.is_empty() && self.comment_changes().is_empty() {
+                Some("本文も変更もありません（送信しません）")
+            } else {
+                None
+            }
+        } else if let FormTarget::EditComment { .. } = self.target {
+            if self.description.is_empty() {
+                Some("本文が空です（送信しません）")
+            } else if !self.changed() {
+                Some("変更がありません（送信しません）")
+            } else {
+                None
+            }
+        } else if self.summary.value().is_empty() {
             Some("件名を入力してください")
         } else if self.issue_type_id.is_none() {
             Some("種別を選んでください")
@@ -663,6 +749,8 @@ pub enum CommentFetch {
 pub struct Comment {
     pub id: u64,
     pub author: String,
+    /// 作成者のユーザー ID（`createdUser.id`）。自分のコメントかの判定に使う。
+    pub author_id: Option<u64>,
     pub created: String,
     pub content: String,
     pub changes: Vec<CommentChange>,
@@ -859,6 +947,19 @@ pub enum Msg {
         generation: u64,
         result: Result<String, WriteFailure>,
     },
+    /// コメントの追加（本文だけ）か編集の結果。成功なら課題のキー。
+    CommentWritten {
+        generation: u64,
+        result: Result<String, WriteFailure>,
+    },
+    /// 認証ユーザー（自分）の ID。自分のコメントかの判定に使う。
+    MyselfLoaded {
+        result: Result<u64, String>,
+    },
+    /// 設定ファイルの editor の結果。
+    ConfigEditorClosed {
+        result: Result<(), String>,
+    },
 }
 
 /// 実行する通信。結果は対応する `Msg` で返す。
@@ -903,11 +1004,29 @@ pub enum Effect {
     /// （`GET /issues/:key`。候補はその課題のプロジェクトから取る）。課題の検索 API は使わない。
     FetchUpdateOptions { generation: u64, key: String },
     /// 課題の更新（`PATCH /issues/:key` を1回、`update_form` の form）。自動で再送しない。
+    /// 変更つきのコメントの追加もこれで送る（本文は `comment`）。
     UpdateIssue {
         generation: u64,
         key: String,
         form: Vec<(&'static str, String)>,
     },
+    /// 本文だけのコメントの追加（`POST /issues/:key/comments` を1回、`content`）。自動で再送しない。
+    AddComment {
+        generation: u64,
+        key: String,
+        content: String,
+    },
+    /// コメントの本文の編集（`PATCH /issues/:key/comments/:id` を1回、`content`）。自動で再送しない。
+    UpdateComment {
+        generation: u64,
+        key: String,
+        comment_id: u64,
+        content: String,
+    },
+    /// 認証ユーザー（`GET /users/myself`）の ID。
+    FetchMyself,
+    /// 共通設定のファイルを editor で直接開く。`OpenEditor` と同じく main loop で行う。
+    OpenConfigEditor,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -985,7 +1104,11 @@ pub struct State {
     status_names: Vec<String>,
     /// 作業ディレクトリの設定 `issue.create`。作成のフォームの初期値だけに使う。
     create_defaults: IssueCreateSettings,
+    /// 認証ユーザー（自分）の ID。起動時に取得する。
+    myself_id: Option<u64>,
     pub error: Option<String>,
+    /// 下の行に出す案内（エラーではない）。次のキーで消す。
+    pub notice: Option<String>,
     pub quit: bool,
     next_generation: u64,
 }
@@ -1010,11 +1133,13 @@ impl State {
             create: None,
             status_names,
             create_defaults,
+            myself_id: None,
             error: None,
+            notice: None,
             quit: false,
             next_generation: 0,
         };
-        let mut effects = vec![state.fetch_projects()];
+        let mut effects = vec![state.fetch_projects(), Effect::FetchMyself];
         if let Some(project) = project {
             effects.push(state.open_project(project));
         }
@@ -1218,6 +1343,10 @@ impl State {
                         mut current,
                     }) => {
                         current.milestone_ids.sort_unstable();
+                        // コメントの追加では、本文の初期値は空（課題の本文ではない）。
+                        if matches!(form.target, FormTarget::AddComment(_)) {
+                            current.description.clear();
+                        }
                         form.summary = Input::new(current.summary.clone());
                         form.start_date = Input::new(current.start_date.clone());
                         form.due_date = Input::new(current.due_date.clone());
@@ -1250,8 +1379,27 @@ impl State {
                 }
                 Vec::new()
             }
-            Msg::IssueCreated { generation, result } | Msg::IssueUpdated { generation, result } => {
+            Msg::IssueCreated { generation, result }
+            | Msg::IssueUpdated { generation, result }
+            | Msg::CommentWritten { generation, result } => {
                 self.on_issue_written(generation, result)
+            }
+            Msg::MyselfLoaded { result } => {
+                match result {
+                    Ok(id) => self.myself_id = Some(id),
+                    Err(message) => self.error = Some(message),
+                }
+                Vec::new()
+            }
+            Msg::ConfigEditorClosed { result } => {
+                match result {
+                    Ok(()) => {
+                        self.notice =
+                            Some("設定ファイルの変更は次回の起動から反映します".to_string())
+                    }
+                    Err(message) => self.error = Some(message),
+                }
+                Vec::new()
             }
         }
     }
@@ -1271,6 +1419,7 @@ impl State {
         if control {
             return Vec::new();
         }
+        self.notice = None;
         match key.code {
             KeyCode::Char('q') => {
                 self.quit = true;
@@ -1319,6 +1468,12 @@ impl State {
             KeyCode::Char('/') => self.open_search(),
             KeyCode::Char('c') => self.open_create(),
             KeyCode::Char('u') if self.focus != Focus::Projects => self.open_update(),
+            KeyCode::Char('a') if self.focus != Focus::Projects => self.open_add_comment(),
+            KeyCode::Char('e') if self.focus == Focus::Comments => self.open_edit_comment(),
+            KeyCode::Char('s') => {
+                self.error = None;
+                vec![Effect::OpenConfigEditor]
+            }
             KeyCode::Char('o') if self.focus != Focus::Projects => {
                 match self.selected_issue_key() {
                     Some(key) => vec![Effect::OpenInBrowser {
@@ -1423,22 +1578,12 @@ impl State {
                     KeyCode::Char('y')
                         if key.modifiers.difference(KeyModifiers::SHIFT).is_empty() =>
                     {
-                        let issue = form.draft();
-                        let update = form
-                            .issue_key()
-                            .map(|key| (key.to_string(), update_form(&form.initial, &issue)));
                         let generation = self.generation();
-                        if let Some(form) = self.create.as_mut() {
-                            form.stage = CreateStage::Sending(generation);
-                        }
-                        return vec![match update {
-                            Some((key, form)) => Effect::UpdateIssue {
-                                generation,
-                                key,
-                                form,
-                            },
-                            None => Effect::CreateIssue { generation, issue },
-                        }];
+                        let Some(form) = self.create.as_mut() else {
+                            return Vec::new();
+                        };
+                        form.stage = CreateStage::Sending(generation);
+                        return vec![form.write_effect(generation)];
                     }
                     KeyCode::Char('n') | KeyCode::Esc => form.stage = CreateStage::Editing,
                     _ => {}
@@ -1526,6 +1671,69 @@ impl State {
             NewIssue::default(),
         ));
         vec![Effect::FetchUpdateOptions { generation, key }]
+    }
+
+    /// 選択中の課題にコメントを追加するフォームを開き、課題の現在の値（状態、完了理由、担当者）と候補を取得する。
+    fn open_add_comment(&mut self) -> Vec<Effect> {
+        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+            return Vec::new();
+        };
+        let generation = self.generation();
+        let mut form = CreateForm::new(
+            FormTarget::AddComment(key.clone()),
+            generation,
+            NewIssue::default(),
+        );
+        form.field = CreateField::Description;
+        self.create = Some(form);
+        vec![Effect::FetchUpdateOptions { generation, key }]
+    }
+
+    /// 表示中のコメントの本文を編集するフォームを開く。本文がない（変更履歴だけの）項目と、
+    /// 自分のものと確かめられないコメントは開かず、下の行にエラーを出す。
+    fn open_edit_comment(&mut self) -> Vec<Effect> {
+        let Some((key, comment)) = self
+            .comments
+            .shown
+            .as_ref()
+            .and_then(|w| Some((w.key.clone(), w.current()?.clone())))
+        else {
+            return Vec::new();
+        };
+        if comment.content.is_empty() {
+            self.error =
+                Some("入力エラー: 本文のない変更履歴だけの項目は編集できません".to_string());
+            return Vec::new();
+        }
+        let Some(myself_id) = self.myself_id else {
+            self.error = Some(
+                "自分のユーザーを取得できていないため編集できません（取得し直しています。少し待って e を押してください）"
+                    .to_string(),
+            );
+            return vec![Effect::FetchMyself];
+        };
+        if comment.author_id != Some(myself_id) {
+            self.error = Some("入力エラー: 自分のコメントだけを編集できます".to_string());
+            return Vec::new();
+        }
+        self.error = None;
+        let mut form = CreateForm::new(
+            FormTarget::EditComment {
+                key,
+                comment_id: comment.id,
+            },
+            0,
+            NewIssue {
+                description: comment.content.clone(),
+                ..NewIssue::default()
+            },
+        );
+        // 候補は取得しない（本文だけを編集する）。
+        form.pending = None;
+        form.field = CreateField::Description;
+        form.description = comment.content;
+        self.create = Some(form);
+        Vec::new()
     }
 
     fn on_issue_written(
@@ -1979,6 +2187,10 @@ pub fn parse_comments(value: &Value) -> Option<Vec<Comment>> {
             Some(Comment {
                 id: comment.get("id")?.as_u64()?,
                 author: name(comment, "createdUser"),
+                author_id: comment
+                    .get("createdUser")
+                    .and_then(|u| u.get("id"))
+                    .and_then(Value::as_u64),
                 created: text(comment, "created"),
                 content: text(comment, "content"),
                 changes,
@@ -2647,6 +2859,7 @@ mod tests {
         Comment {
             id,
             author: "作成者".to_string(),
+            author_id: Some(21),
             created: "2026-12-01T00:00:00Z".to_string(),
             content: format!("コメント {id}"),
             changes: Vec::new(),
@@ -4050,5 +4263,237 @@ mod tests {
         assert_eq!(values.start_date, "2026-12-10");
         assert_eq!(values.due_date, "");
         assert_eq!(values.milestone_ids, vec![31, 32]);
+    }
+
+    /// 課題一覧の先頭（P0-0）で `a` を押し、コメントの追加のフォームに課題の現在の値（状態 11、完了理由 0、担当者 自分）と候補を届ける。
+    fn open_add_comment_form() -> State {
+        let mut state = with_issue_list();
+        let effects = state.update(char_key('a'));
+        let [Effect::FetchUpdateOptions { generation, key }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(key, "P0-0");
+        let generation = *generation;
+        load_update_values(&mut state, generation);
+        state
+    }
+
+    /// 確認画面へ進めて `y` を押し、送った要求を返す。重ねた `y` と Enter では何も送らない。
+    fn send_comment(state: &mut State) -> Effect {
+        assert!(state.update(key(KeyCode::Enter)).is_empty());
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Confirming
+        );
+        let effects = state.update(char_key('y'));
+        let [effect] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        for k in [char_key('y'), key(KeyCode::Enter), char_key('y')] {
+            assert!(state.update(k).is_empty());
+        }
+        effect.clone()
+    }
+
+    #[test]
+    fn comment_add_with_body_only_posts_once_after_the_confirm_screen() {
+        let mut state = open_add_comment_form();
+        // 本文の初期値は課題の本文ではなく空。本文の項目で開く。
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(
+            (form.field, form.description.as_str()),
+            (CreateField::Description, "")
+        );
+        assert_eq!(
+            state.update(char_key('e')),
+            vec![Effect::OpenEditor {
+                text: String::new()
+            }]
+        );
+        state.update(Msg::EditorClosed {
+            result: Ok("日本語のコメント\n".to_string()),
+        });
+        let effect = send_comment(&mut state);
+        let Effect::AddComment {
+            generation,
+            key,
+            content,
+        } = effect
+        else {
+            panic!("{effect:?}");
+        };
+        assert_eq!(
+            (key.as_str(), content.as_str()),
+            ("P0-0", "日本語のコメント\n")
+        );
+        // 成功で課題一覧、詳細、コメントを取り直す。
+        let effects = state.update(Msg::CommentWritten {
+            generation,
+            result: Ok("P0-0".to_string()),
+        });
+        assert!(fetches_issues(&effects), "{effects:?}");
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::FetchComments { target, .. } if target.key == "P0-0"))
+        );
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Done(CreateResult::Created("P0-0".to_string()))
+        );
+    }
+
+    #[test]
+    fn comment_add_with_changes_patches_the_issue_once_with_comment_and_changed_fields() {
+        let mut state = open_add_comment_form();
+        state.update(Msg::EditorClosed {
+            result: Ok("変更つき".to_string()),
+        });
+        // 状態を 12 に、完了理由（0）を外す、担当者は変えない。
+        go_to_field(&mut state, CreateField::Status);
+        state.update(char_key('j'));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        let effect = send_comment(&mut state);
+        let Effect::UpdateIssue { key, form, .. } = effect else {
+            panic!("{effect:?}");
+        };
+        assert_eq!(key, "P0-0");
+        assert_eq!(
+            form,
+            vec![
+                ("comment", "変更つき".to_string()),
+                ("statusId", "12".to_string()),
+                ("resolutionId", String::new()),
+            ]
+        );
+
+        // 本文なしで担当者だけ外すと、comment なしの PATCH の1回。
+        let mut state = open_add_comment_form();
+        go_to_field(&mut state, CreateField::Assignee);
+        state.update(char_key(' '));
+        let Effect::UpdateIssue { form, .. } = send_comment(&mut state) else {
+            panic!();
+        };
+        assert_eq!(form, vec![("assigneeId", String::new())]);
+    }
+
+    #[test]
+    fn comment_add_without_body_or_changes_is_not_sent_and_status_cannot_be_cleared() {
+        let mut state = open_add_comment_form();
+        assert!(state.update(key(KeyCode::Enter)).is_empty());
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert!(
+            form.error
+                .as_deref()
+                .unwrap()
+                .contains("本文も変更もありません")
+        );
+        // 状態は外せない。
+        go_to_field(&mut state, CreateField::Status);
+        state.update(char_key(' '));
+        state.update(Msg::EditorClosed {
+            result: Ok("本文".to_string()),
+        });
+        assert!(state.update(key(KeyCode::Enter)).is_empty());
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert!(form.error.as_deref().unwrap().contains("状態"));
+        // 値が届く前は確認画面へ進まない。
+        let mut state = with_issue_list();
+        state.update(char_key('a'));
+        state.update(Msg::EditorClosed {
+            result: Ok("本文".to_string()),
+        });
+        assert!(state.update(key(KeyCode::Enter)).is_empty());
+        assert_eq!(state.create.as_ref().unwrap().stage, CreateStage::Editing);
+    }
+
+    /// `with_newest_comments(1, 3)` で、ID 2 を他人のコメント、ID 1 を変更履歴だけの項目にし、自分（21）の ID が届いた状態。
+    /// 表示中は ID 3（自分のコメント `コメント 3`）。
+    fn with_own_and_others_comments() -> State {
+        let mut state = with_newest_comments(1, 3);
+        let window = state.comments.shown.as_mut().unwrap();
+        window.comments[1].author_id = Some(22);
+        window.comments[0].content = String::new();
+        state.update(Msg::MyselfLoaded { result: Ok(21) });
+        state
+    }
+
+    #[test]
+    fn comment_edit_refuses_others_comments_and_change_log_only_items() {
+        let mut state = with_own_and_others_comments();
+        state.update(key(KeyCode::Left));
+        assert_eq!(shown_comment_id(&state), Some(2));
+        assert!(state.update(char_key('e')).is_empty());
+        assert!(state.create.is_none());
+        assert!(
+            state
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("自分のコメントだけ")
+        );
+        state.update(key(KeyCode::Left));
+        assert_eq!(shown_comment_id(&state), Some(1));
+        assert!(state.update(char_key('e')).is_empty());
+        assert!(state.create.is_none());
+        assert!(state.error.as_deref().unwrap().contains("変更履歴だけ"));
+        // 自分の ID が分からないうちは開かず、取得し直す。
+        let mut state = with_newest_comments(1, 3);
+        assert_eq!(state.update(char_key('e')), vec![Effect::FetchMyself]);
+        assert!(state.create.is_none());
+    }
+
+    #[test]
+    fn comment_edit_patches_own_comment_once_and_refuses_empty_or_unchanged_body() {
+        let mut state = with_own_and_others_comments();
+        assert!(state.update(char_key('e')).is_empty());
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.description, "コメント 3");
+        // 変更なしと空の本文は送らない。
+        assert!(state.update(key(KeyCode::Enter)).is_empty());
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert!(form.error.as_deref().unwrap().contains("変更がありません"));
+        assert_eq!(
+            state.update(char_key('e')),
+            vec![Effect::OpenEditor {
+                text: "コメント 3".to_string()
+            }]
+        );
+        state.update(Msg::EditorClosed {
+            result: Ok(String::new()),
+        });
+        assert!(state.update(key(KeyCode::Enter)).is_empty());
+        assert!(
+            state
+                .create
+                .as_ref()
+                .unwrap()
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("本文が空")
+        );
+        state.update(Msg::EditorClosed {
+            result: Ok("編集した本文".to_string()),
+        });
+        let effect = send_comment(&mut state);
+        let Effect::UpdateComment {
+            key,
+            comment_id,
+            content,
+            ..
+        } = effect
+        else {
+            panic!("{effect:?}");
+        };
+        assert_eq!(
+            (key.as_str(), comment_id, content.as_str()),
+            ("AAA-0", 3, "編集した本文")
+        );
     }
 }

@@ -2,8 +2,9 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）。
-- 対象外（まだ節がない）: TUI の書込み、配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）。
+- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。
+- 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -879,3 +880,72 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 開始日は Work Item #4 の節の注意と同じ。チャートが無効なら a-0 の `startDate` が null で、U1 の `開始日: 2026-12-10` と U5 の開始日の解除は観測できない。record に「開始日は未確認」と書き、成功扱いにしない。
 - 作る課題は A の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
 - 自動テストが担う保証: 変えた項目だけを送る・成功で一覧と詳細とコメントを取り直す・送信中に重ねて送らない（`tui::state::tests::update_sends_only_changed_fields_once_and_refreshes_issue`）、6項目の解除が空の値・未実施で入力を保つ・必須の件名は外せない（`update_clears_six_fields_with_empty_values_and_keeps_input_when_not_performed`）、変更なしで確認画面へ進まない・マイルストーンの順の違いは変更でない（`update_form_without_changes_is_not_confirmed_or_sent`）、取得前に進まない・古い応答を捨てる（`update_form_is_not_confirmed_before_values_arrive_and_drops_old_values`）、日付と完了理由 0 の読み方（`parse_issue_values_takes_dates_and_keeps_resolution_zero`）、確認画面の変更と解除・小さい端末（`tui::view::tests::update_confirm_screen_shows_only_changes_and_clears_and_fits_the_smallest_terminal`）。確認画面を経ずに送らないことと結果不明・実施済みの扱いは、作成と同じ処理（Work Item #10 の節の自動テスト）。
+
+## Work Item #12: コメントの追加と編集、設定ファイルの編集
+
+- 担当: K1〜K11 は Agent（Worker が実行し、Root が自分で再実行して照合する）。K12（日本語 IME と自分の nvim 設定でのコメントの追加と編集、設定ファイルの編集）はユーザー。Agent の確認で K12 を代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と、結果の照合は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: 準備で `bl-cli issue create` で課題 I を1件だけ作る（件名の先頭 `[bl-verify] wi12 <日時>`）。`bl` の書込みは K1、K2、K3 のコメントの追加（I に対して）と、K4 の、K1 で自分が追加したコメントの本文の編集の4回だけ。他の課題とコメントは変更しない。削除はできないので課題とコメントは残る。設定ファイルの編集は隔離した `$T/xdg/backlog/config.json` だけで行う（利用者の共通設定は読むだけ）。
+- 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上、完了理由が2つ以上ある。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`、`gQ` の Ex mode）、端末の大きさは Work Item #6 と #10 の節と同じ。書込みの成功の後に課題一覧の取り直し（検索 API 2回）と詳細・コメントの取り直しが出るので、送信どうしは5秒以上あける。429 はそのケースだけ60秒待ってやり直す。コメントの追加のフォームを開くたびに課題（`GET /issues/:key`）と候補を取得するが、検索 API ではない。
+- 他人のコメントの編集の拒否は実 Backlog では確かめない（Plan の対象外。開発用スペースに他人のコメントを作らない）。自動テストが保証する（「注意」）。
+- 操作: 課題一覧、詳細、コメントのパネルで `a` がコメントの追加（選択中の課題）。項目は 本文 → 状態 → 完了理由 → 担当者 の順に `Tab`、本文は `e` で editor。コメントのパネルで `e` が表示中のコメントの本文の編集。フォームとダイアログを開いていないときの `s` が設定ファイルを editor で開く。候補の選択位置は開くたびに先頭に戻る。
+
+### 準備
+
+Work Item #10 の節の準備のうち、`$BL`、`$BLT`、`$P`、editor の追加、`mkdir`（`$T/data` など）、pane、FIFO、XDG の4つを向けるシェルの設定を行う（`work-bad`、`xdg-noeditor`、`issue.create` の設定は要らない）。続けて:
+
+```sh
+for c in issue-type status; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+for c in priority resolution; do $R "$EV" $c-json "$BL" $c list --json; done
+v() { jq -r ".items[$2].$3" "$EV/$1-json.stdout"; }
+ST1=$(v status 0 id); ST1N=$(v status 0 name); ST2=$(v status 1 id); ST2N=$(v status 1 name)
+RS1=$(v resolution 1 id); RS1N=$(v resolution 1 name)
+TAG="[bl-verify] wi12 $(date +%Y%m%d-%H%M%S)"
+$R "$EV" create-i "$BL" issue create -p "$P" --title "$TAG" --issue-type "$(v issue-type 0 name)" --priority "$(v priority 0 name)" --assignee self --json
+I=$(jq -r .issueKey "$EV/create-i.stdout")
+jq -e --argjson s "$ST1" '.status.id==$s and .resolution==null and .assignee.id==.createdUser.id' "$EV/create-i.stdout"   # 偽なら record に書き、K2・K3 の候補の位置を読み替える
+view() { $R "$EV" "$1" "$BL" issue view "$I" --json; }
+cl() { $R "$EV" "$1" "$BL" issue comment list "$I" --order asc --limit 100 --json >/dev/null; jq '.items|length' "$EV/$1.stdout"; }
+last() { jq -c '.items[-1]|{content, fields: ([.changeLog[].field]|sort)}' "$EV/$1.stdout"; }
+n0=$(cl l0)   # 0
+JQ=$(command -v jq)   # K7 で nvim から呼ぶ jq の絶対パス（pane の PATH に頼らない）
+$R "$EV" k7-before "$BLT" --profile verify2   # 設定の編集の前: 終了 1、設定エラー（profile がない）
+```
+
+`$T` に作業ディレクトリの設定を置き、`project` だけを `$P` にする（`mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"`）。I は作ったばかりなので課題一覧（更新日時の降順）の先頭にある。`a` の前に、選択中（`> `）の行が `$I` であることを画面で確かめる。
+
+### K. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| K1 本文だけの追加（nvim で日本語） | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `k1a-list`（先頭が `$I`）。`hc keys "$TT" a`、3秒後に `k1b-form`。`hc keys "$TT" e`、2秒後に `k1c-nvim` と `pgrep -fl 'nvim /'`。`hc keys "$TT" i`、`hc send "$TT" "wi12 本文だけのコメント 日本語"`、`hc send "$TT" "二行目 か゛と絵文字 👍"`、`hc keys "$TT" esc`、`hc keys "$TT" shift+g d d`（最後の空行を消す）、`hc keys "$TT" shift+z shift+z`、1秒後に `k1d-after-nvim`。`hc keys "$TT" enter`、`k1e-confirm`。`hc keys "$TT" y`、すぐに `hc keys "$TT" y enter y`、`k1f-sending`、3秒後に `k1g-result`。`esc`。`n1=$(cl l1)`、`C1=$(jq '.items[-1].id' "$EV/l1.stdout")` | k1b: 「コメントの追加 $I」の枠、`本文: なし`、状態・完了理由・担当者の3つの一覧で、状態 `$ST1N` と担当者 `自分` が `[x]`、完了理由は `[x]` なし。最下行が `e editor で編集`。k1c: nvim が `bl-body-*.md` を開く（引数は一時ファイルだけ）。k1d: 追加のキーなしで画面が正しく出て `本文: 2行 wi12 本文だけのコメント 日本語`。k1e: 「コメントの追加の確認 $I」、`本文: 2行 …` の1行だけ（変更の行なし）、`y で送信`。k1g: `コメントを追加しました: $I`。件数が `n0+1`（重ねた `y` で二重に追加されない）で、最新1件の本文が nvim で書いた2行（末尾の改行つき）、変更履歴なし | 画面、`[ $n1 = $((n0+1)) ]`、`cmp <(jq -j '.items[-1].content' "$EV/l1.stdout") <(printf 'wi12 本文だけのコメント 日本語\n二行目 か\343\202\233と絵文字 👍\n')`（`か゛` は か + U+309B（単独の濁点）。hc send で入力した文字のまま保存される）、`last l1` の `fields` が `[]` |
+| K2 変更つきの追加（`PATCH issue` の1回） | 5秒あけて `a`、3秒後に `e`、`i`、`hc send "$TT" "wi12 変更つき"`、`esc`、`shift+g d d`、`shift+z shift+z`。`tab`（状態）`j space`（`$ST2N`）、`tab`（完了理由）`j space`（`$RS1N`）、`tab`（担当者）`space`（`自分` を外す）、`k2a-form`。`enter`、`k2b-confirm`。`y`、3秒後に `k2c-result`、`esc`。`view i2`、`n2=$(cl l2)` | k2b: `本文: 1行 wi12 変更つき`、`状態: $ST1N -> $ST2N`、`完了理由: なし -> $RS1N`、`担当者: <自分の名前> -> （解除）` の4行。k2c: `コメントを追加しました: $I`。i2: 状態 `$ST2`、完了理由 `$RS1`、担当者 null。件数が `n1+1`（POST が別に出ていない）で、最新1件に本文と `assigner`、`resolution`、`status` の3つの変更履歴が同じ1件にある | 画面。`jq -e --argjson s $ST2 --argjson r $RS1 '.status.id==$s and .resolution.id==$r and .assignee==null' i2.stdout`、`[ $n2 = $((n1+1)) ]`、`last l2` が `{"content":"wi12 変更つき\n","fields":["assigner","resolution","status"]}` |
+| K3 変更履歴だけの追加と、その項目の編集の拒否 | 5秒あけて `a`、3秒後に `tab space`（状態を候補の先頭 `$ST1N` に）、`enter`、`k3a-confirm`、`y`、3秒後に `k3b-result`、`esc`。`n3=$(cl l3)`。`hc keys "$TT" tab tab`（コメントのパネルへ）、2秒後に `k3c-comments`。`hc keys "$TT" e`、`k3d-refused` | k3a: `本文: なし` と `状態: $ST2N -> $ST1N` の2行。件数が `n2+1`、最新1件は本文が空（null か `""`）で `status` の変更履歴1つ。k3c: コメントのパネルに最新の1件（`status: … -> …` の行だけ、`（最新）`）。k3d: フォームを開かず、最下行に `入力エラー: 本文のない変更履歴だけの項目は編集できません` | 画面。`[ $n3 = $((n2+1)) ]`、`jq -e '.items[-1]\|((.content//"")=="") and ([.changeLog[].field]==["status"])' l3.stdout` |
+| K4 自分のコメントの本文の編集 | コメントのパネルで `left left`（`ID $C1` を出す）、`k4a-c1`。`e`、`k4b-form`。`enter`、`k4c-no-change`。`e`、2秒後に `shift+g o`、`hc send "$TT" "三行目 編集で追加"`、`esc`、`d d`、`shift+z shift+z`、1秒後に `k4d-form-edited`。`enter`、`k4e-confirm`。`y`、すぐに `y enter y`、3秒後に `k4f-result`、`esc`。`$R "$EV" c1-after "$BL" issue comment view "$I" "$C1" --json`、`n4=$(cl l4)` | k4b: 「コメントの編集 $I ID $C1」、`本文: 2行 wi12 本文だけのコメント 日本語`、一覧なし。k4c: 確認画面へ進まず `入力エラー: 変更がありません（送信しません）`。k4e: `本文: 2行 … -> 3行 …`。k4f: `コメントを編集しました: $I`。c1-after の本文が K1 の2行に `三行目 編集で追加\n` を足した3行。件数は `n3` のまま（編集で増えない） | 画面。`cmp <(jq -j .content c1-after.stdout) <(printf 'wi12 本文だけのコメント 日本語\n二行目 か\343\202\233と絵文字 👍\n三行目 編集で追加\n')`、`[ $n4 = $n3 ]` |
+| K5 空の本文の拒否 | コメントのパネルで `left left`（`ID $C1`）、`e`、`e`、2秒後に `g g d shift+g`、`shift+z shift+z`、`k5a-empty-form`。`enter`、`k5b-refused`。`esc`、`k5c-discard`、`y`。`$R "$EV" c1-after-k5 "$BL" issue comment view "$I" "$C1" --json` | k5a: `本文: なし`。k5b: 確認画面へ進まず `入力エラー: 本文が空です（送信しません）`。k5c: 破棄の確認。c1-after-k5 の `content` と `updated` が c1-after と同じ | 画面、`diff <(jq -S '{content,updated}' c1-after.stdout) <(jq -S '{content,updated}' c1-after-k5.stdout)` |
+| K6 本文も変更もない追加の拒否 | `view i5`。`a`、3秒後に `enter`、`k6a-refused`。`esc`、`k6b-closed`。`view i6`、`n6=$(cl l6)` | k6a: 確認画面へ進まず `入力エラー: 本文も変更もありません（送信しません）`。k6b: 破棄の確認なしで閉じる。件数は `n4` のまま、i6 の `updated` が i5 と同じ | 画面、`[ $n6 = $n4 ]`、`[ "$(jq -r .updated "$EV/i5.stdout")" = "$(jq -r .updated "$EV/i6.stdout")" ]` |
+| K7 設定ファイルの編集（次回の起動から反映） | `k7-before`（準備）が終了 1。bl の主画面（フォームなし）で `hc keys "$TT" s`、2秒後に `k7a-nvim` と `pgrep -fl 'nvim /'`。`hc keys "$TT" g shift+q`（Ex mode）、`hc send "$TT" "%!$JQ '.profiles.verify2 = .profiles.default'"`、`hc send "$TT" "wq"`、1秒後に `k7b-after-nvim`。`jq -e '.profiles.verify2 == .profiles.default' "$T/xdg/backlog/config.json"`。`hc keys "$TT" r`、2秒後に `k7c-still-running`。`q`、`hc send "$TT" "clear; $BLT --profile verify2"`、4秒後に `k7d-next-start`、`q` | k7-before: 標準エラーに `設定エラー:` と `verify2`。k7a: nvim が `$T/xdg/backlog/config.json` を直接開く（pgrep の引数がそのパスだけ。一時ファイルではない）。k7b: 追加のキーなしで画面が正しく出て、最下行に `設定ファイルの変更は次回の起動から反映します`。k7c: 起動中の bl はそのまま動く（取得し直してもエラーなし）。k7d: 編集前は起動できなかった `--profile verify2` で起動し、スペース名とプロジェクト一覧が出る | `.exit`、`.stderr`、画面、pgrep、`jq -e` |
+| K8 設定ファイルの editor の異常終了 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `s`、2秒後に `hc keys "$TT" o`、`hc send "$TT" "壊す行"`、`esc`、`g shift+q`、`hc send "$TT" cq`、1秒後に `k8-after-cq`。`jq -e . "$T/xdg/backlog/config.json"` | 最下行に `editor（nvim）が失敗しました（exit status: 1）`。設定ファイルは JSON のまま（`壊す行` を含まない） | 画面、`jq -e`、`grep -c 壊す行` が 0 |
+| K9 小さい端末 | `q` で終了し、`hc send "$TT" "clear; cd $T/work && stty rows 12 cols 60 && $BLT"`、4秒後に `a`、3秒後に `k9a-small-form`。`tab j space enter`、`k9b-small-confirm`。`n esc`、`k9c-small-discard`、`y`。`tab tab`（コメントへ）、`left`（K2 のコメント）、`e`、`k9d-small-edit-form`、`esc` | 12行。1行目 ` bl `、枠のタイトル、`本文:` の行、3つの一覧（名前は切れてよい）、最下行の案内。k9b: `状態: … -> …` と `y で送信`、最下行 `y 送信`。k9c: 破棄の確認。k9d: 「コメントの編集 $I ID …」と `本文: 1行 wi12 変更つき`。送信しない | 画面（行数が12）。最後に `n9=$(cl l9)` が `n6` のまま |
+| K10 終了後の端末 | `stty rows <元> cols <元>` で戻し、`hc send "$TT" "clear; $BLT"`、4秒後に `q`、`hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`k10-after-q` | `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面 |
+| K11 他人のコメント | 実 Backlog では行わない | 他人のコメントでは編集のフォームを開かず、最下行にエラーを出し、送信しない | 自動テスト `tui::state::tests::comment_edit_refuses_others_comments_and_change_log_only_items`。record に「実 Backlog では未確認、自動テストで保証」と書く |
+| K12 日本語 IME と自分の nvim 設定（ユーザー） | ユーザーが自分の端末で、自分の共通設定に `"editor": ["nvim"]` を足して `bl` を起動する。`[bl-verify]` の課題で `a` からコメントを日本語で書いて追加し（変更つきも）、コメントのパネルの `e` で自分のコメントの本文を編集する。`s` で設定ファイルを開き、保存して戻る | nvim から戻った後、追加のキーなしで画面が正しく出る。追加と編集の本文が入力どおり。設定ファイルの変更は次回の起動から反映する | ユーザーの目視。結果は Root がユーザーに確かめて、基本設計の「確認済みの事実」に書く |
+
+最後に `view i-end` の `updated` が i6 と同じ（K7〜K9 で課題に書き込んでいない）。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`$T` の設定ファイルの `verify2` も消える）。
+
+### 証拠
+
+`*.screen`、`create-i.*`、`i*.*`、`l*.*`、`c1-after*.*`、`k7-before.*`、`*-json.*`、`pgrep` の出力、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー I とコメント ID `$C1`、各ケースの期待と観測（確認画面の行、件数の推移 `n0`〜`n9`、本文の照合、変更履歴の項目、`updated`）、端末の大きさの変え方、429 の有無、未確認の範囲（K11、K12、結果不明・実施済みの画面）を書く。
+
+### 注意
+
+- 作る課題は I の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
+- K7 の `k7a-nvim` の画面には、nvim で開いた設定ファイル（`spaceUrl`）が写る。保存の直後に `H=<spaceUrl の host>`（表示しない）として `H="$H" perl -pi -e 's/\Q$ENV{H}\E/<host>/g' "$EV/k7a-nvim.screen"` で伏せ、SKILL.md 手順 4 の確認を通す。
+- 変更つきの追加が1回の要求であることは、コメント一覧で本文と変更履歴が同じ1件にあり、件数が1だけ増えることで確かめる（Work Item #5 の節と同じ）。
+- 担当者の変更は `自分` を外すことだけで行う（他人を担当者にしない）。
+- 自動テストが担う保証: 本文だけの追加は確認画面の `y` で POST が1回・成功で取り直す（`tui::state::tests::comment_add_with_body_only_posts_once_after_the_confirm_screen`）、変更つきは `comment` と変えた項目だけの PATCH が1回・解除は空文字（`comment_add_with_changes_patches_the_issue_once_with_comment_and_changed_fields`）、本文も変更もないと送らない・状態は外せない・値の取得前は進まない（`comment_add_without_body_or_changes_is_not_sent_and_status_cannot_be_cleared`）、他人のコメントと変更履歴だけの項目は開かない・自分の ID が分かる前は開かない（`comment_edit_refuses_others_comments_and_change_log_only_items`）、自分のコメントは確認画面の後に PATCH が1回・空と変更なしは送らない・送信中に重ねて送らない（`comment_edit_patches_own_comment_once_and_refuses_empty_or_unchanged_body`）、確認画面の変更と解除・小さい端末（`tui::view::tests::comment_add_form_and_confirm_screen_show_body_and_changes_and_fit_the_smallest_terminal`）。結果不明と実施済みの扱いは課題の作成と同じ処理（Work Item #10 の節の自動テスト）。
