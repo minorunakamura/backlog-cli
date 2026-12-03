@@ -752,3 +752,69 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 期待の集合は Work Item #3 の節と同じく、目印語 `blverifysearch` の課題が S1〜S3 だけであることに依存する。
 - 全プロジェクトの結果が複数のプロジェクトにまたがることは、開発用スペースのプロジェクトが1つなので観測しない（対象外）。課題ごとのプロジェクトで本文の書式を決めることは、自動テスト `tui::view::tests::body_format_follows_the_project_of_the_selected_issue` が保証する。
 - 自動テストが担う保証: 条件の OR と AND と query（`search_with_multiple_candidates_sends_or_within_and_across_fields`）、横断の条件（`all_projects_search_uses_only_keyword_and_myself`、`all_projects_search_without_keyword_or_myself_is_not_sent`）、やり直しで保持と古い応答を捨てる（`new_search_discards_kept_pages_and_previous_responses`）、1文字ずつの削除と入力中の `q`、`Esc`、Ctrl+C（`keyword_input_deletes_one_grapheme_at_a_time_and_keeps_command_keys_as_text`）、閉じたダイアログの候補を捨てる（`candidates_for_closed_dialog_are_discarded`）、プロジェクトの切替で条件を戻す（`switching_project_resets_search_conditions`）、ダイアログの描画と小さい端末（`tui::view::tests::search_dialog_shows_fields_and_disabled_conditions_for_all_projects`、`search_dialog_fits_the_smallest_terminal`）。
+
+## Work Item #10: 課題の作成
+
+- 担当: E1〜E12 と E15 は Agent（Worker が実行し、Root が自分で再実行して照合する）。E13（自分の nvim 設定と日本語 IME での作成）と E14（利用者の端末）はユーザー。Agent の確認で E13 を代替しない。
+- 入口: `bl`（`target/debug/bl`）を、herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。
+- 書込み: E8 の1回だけ、課題を1件作る（件名の先頭 `[bl-verify] wi10 <日時>`）。E9 は Backlog が 400 で拒否するので作られない。他の課題は変更しない。削除はできないので課題は残る。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）と、`nvim` がある。先頭のプロジェクトに種別が1つ以上、マイルストーンが2つ以上、優先度が2つ以上ある。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。作成の後に課題一覧の取り直し（検索 API 2回）が出るので、E8、E9 の送信どうしは5秒以上あける。フォームを開くたびに候補（種別、優先度、ユーザー、マイルストーン、自分）を取得するが、これは検索 API ではない。
+- editor の隔離: 検証用の設定は `"editor": ["nvim"]`（Work Item の指定どおり。`--clean` は付けない）。nvim は設定を `$XDG_CONFIG_HOME/nvim`、plugin（`site/pack`）を `$XDG_DATA_HOME/nvim/site`、shada と swap を `$XDG_STATE_HOME/nvim` から読み書きするので、pane のシェルで `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_STATE_HOME`、`XDG_CACHE_HOME` をすべて `$T` の下へ向ける。`XDG_CONFIG_HOME` だけでは、利用者の `~/.local/share/nvim/site/pack` の plugin と shada が読まれる（2026-12-03 に `nvim --headless` の `stdpath()` と `packpath` で確認）。開発機の `/etc/xdg/nvim`、`/opt/homebrew/etc/xdg/nvim`、`/opt/homebrew/share/nvim/site` などは存在しない（あれば record に書く）。
+- フォーム: 課題一覧を出した後に `c`。項目は 件名 → 種別 → 優先度 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 の順に `Tab`。候補は `↑↓`/`jk` と `Space`、本文は `e` で editor、`Enter` で確認画面、確認画面の `y` で送信、`n`/`Esc` で戻る。`Esc` の取消は、変更があれば破棄の確認（`y` 破棄、`n` 戻る）。
+- `hc` の制約: `hc send` は貼付けの後に Enter を押す（フォームでは確認画面へ進む。送信はしない）。`hc keys` に `:` のキー名はない。nvim の保存して終了は `hc keys "$TT" shift+z shift+z`（`ZZ`）、異常終了は `hc keys "$TT" g shift+q`（`gQ` で Ex mode）の後に `hc send "$TT" cq`。normal mode の nvim に `hc send` で `:wq` を貼り付けると、コマンドではなく本文の挿入になる（`u` で戻す）。
+- 端末の大きさ: `HA do pane.resize` は、その pane が画面に出ていない（利用者が別の space を見ている）と `that pane isn't on screen` で失敗する。そのときは bl を起動する前に pane のシェルで `stty rows 12 cols 60` として大きさを変え、終了後に `stty rows <元の行> cols <元の桁>` で戻す（record にどちらで行ったか書く）。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）を行う。ただし、隔離設定に editor を足すのは pane を作る前、FIFO の後のシェルの設定は次のように XDG の4つを向ける:
+
+```sh
+jq '. + {editor: ["nvim"]}' "$T/xdg/backlog/config.json" > "$T/c.json" && mv "$T/c.json" "$T/xdg/backlog/config.json"
+mkdir -p "$T/data" "$T/state" "$T/cache" "$T/work/.backlog" "$T/work-bad/.backlog" "$T/xdg-noeditor/backlog"
+jq 'del(.editor)' "$T/xdg/backlog/config.json" > "$T/xdg-noeditor/backlog/config.json"
+for c in issue-type milestone; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+$R "$EV" priority-json "$BL" priority list --json
+TYN=$(jq -r '.items[0].name' "$EV/issue-type-json.stdout"); PRN=$(jq -r '.items[1].name' "$EV/priority-json.stdout")
+jq -n --arg p "$P" --arg ty "$TYN" --arg pr "$PRN" '{project:$p, issue:{create:{issueType:$ty, priority:$pr, assignee:"self"}}}' > "$T/work/.backlog/settings.json"
+jq -n --arg p "$P" --arg pr "$PRN" '{project:$p, issue:{create:{issueType:"nosuch-blverify", priority:$pr, assignee:"self"}}}' > "$T/work-bad/.backlog/settings.json"
+"$BL" issue list -p "$P" --status all --limit 1 --json | jq .total | tee "$EV/total-before.txt"
+TAG="[bl-verify] wi10 $(date +%Y%m%d-%H%M%S)"
+# FIFO で key を渡した後の pane のシェルの設定（Work Item #6 の hc send の行の代わり）:
+hc send "$TT" "export XDG_CONFIG_HOME=$T/xdg XDG_DATA_HOME=$T/data XDG_STATE_HOME=$T/state XDG_CACHE_HOME=$T/cache; cd $T; PS1='%% '; stty size; [ -n \"\$$K\" ] && echo KEY_SET"
+```
+
+### E. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| E1 フォームと `issue.create` の初期値 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `hc keys "$TT" c`、3秒後に `e1-form-defaults` | 本文の領域の中央に「課題の作成 $P」の枠。`件名*:`、`開始日:`、`期限日:`、`本文: なし`、種別・優先度・担当者・マイルストーンの4つの一覧。種別 `$TYN`、優先度 `$PRN`、担当者の先頭 `自分` が `[x]`。最下行が `文字を入力 … Enter 確認へ  Esc 取消` | 画面のテキスト |
+| E2 変更なしの取消 | `hc keys "$TT" esc`、`e2-cancel-unchanged` | 破棄の確認を出さずに閉じる（設定の初期値は変更に数えない）。最下行が課題一覧の案内 | 画面のテキスト |
+| E3 件名と Enter | `hc keys "$TT" c`、3秒後に `hc send "$TT" "$TAG 日本語の件名"`、`e3a-summary-enter`、`e3b-confirm-from-enter` | 貼付けの Enter で確認画面「課題の作成の確認」へ進み、送信しない（最下行 `y 送信  n/Esc 入力へ戻る`） | 画面のテキスト。送信しないことは最後の件数で確かめる |
+| E4 候補と日付 | `hc keys "$TT" n`、`tab tab tab tab space down space tab`（マイルストーン2つ、開始日へ）、`2 0 2 6 - 1 2 - 1 0` を1文字ずつ `hc keys`、`tab`、同じく `2026-12-20`、`tab`（本文へ）、`e4-form-filled` | マイルストーン2つが `[x]`、`開始日: 2026-12-10`、`期限日: 2026-12-20`。最下行が `e editor で編集` | 画面のテキスト |
+| E5 nvim との往復 | `hc keys "$TT" e`、2秒後に `e5a-nvim-open` と `pgrep -fl 'nvim /'`。`hc keys "$TT" i`、`hc send "$TT" "wi10 本文の一行目 日本語"`、`hc send "$TT" "二行目: か゛と絵文字 👍"`、`hc keys "$TT" esc`、`e5b-nvim-typed`。`hc keys "$TT" shift+g d d`（最後の空行を消す）、`hc keys "$TT" shift+z shift+z`、1秒後に `e5c-after-nvim`（間に他のキーを送らない） | e5a: nvim が `bl-body-*.md` を開き、pgrep の引数は `nvim <一時ファイル>` だけ（shell を介さない）。e5c: 追加のキーなしで、罫線、課題一覧、フォームの全体と最下行が出る。`本文: 2行 wi10 本文の一行目 日本語`。件名、日付、選択は E4 のまま | 画面のテキスト、pgrep（一時ファイルのパスは証拠に書いてよい） |
+| E6 editor の異常終了 | `hc keys "$TT" e`、`e6a-nvim-reopen`（E5 の本文が入っている）。`hc keys "$TT" o`、`hc send "$TT" "破棄されるはずの行"`、`hc keys "$TT" esc`、`hc keys "$TT" g shift+q`（Ex mode）、`hc send "$TT" cq`、1秒後に `e6b-after-cq` | 本文は E5 の2行のまま（`破棄されるはずの行` を含まない）、件名・日付・選択も同じ。フォームの下の行に `editor（nvim）が失敗しました（exit status: 1）。本文は変えていません` | 画面のテキスト |
+| E7 変更ありの取消 | `hc keys "$TT" esc`、`e7a-discard-ask`。`hc keys "$TT" n`、`e7b-discard-no` | e7a: `入力を破棄しますか？ y 破棄して閉じる  n 戻る`、最下行 `y 破棄して閉じる  n/Esc 入力へ戻る`。e7b: 入力が残る | 画面のテキスト |
+| E8 確認画面から1回だけ作成 | `hc keys "$TT" enter`、`e8a-confirm`。`hc keys "$TT" y`、続けてすぐ `hc keys "$TT" y enter y`、`e8b-sending`、3秒後に `e8c-result`。`hc keys "$TT" enter`、`e8d-enter-keeps-result`。`hc keys "$TT" esc`、`e8e-esc-closes`。`$R "$EV" view-created "$BL" issue view <作成したキー> --json`。2分以上あけて `$R "$EV" tag-count "$BL" issue list -p "$P" "wi10 $(echo "$TAG" \| awk '{print $3}')" --status all --json` | e8a: プロジェクト、件名、`種別: $TYN  優先度: $PRN  担当者: 自分`、マイルストーン2つ、日付、本文2行、`y で送信`。e8c: `作成しました: <キー>`、課題一覧のタイトルの件数が1つ増え、先頭がその課題（取り直した）。view-created: 件名 `$TAG 日本語の件名`、種別、優先度、担当者が自分（`.assignee.id==.createdUser.id`）、期限日 `2026-12-20`、マイルストーン2つ、本文が nvim で書いた2行（末尾の改行つき）。tag-count の `.total` が 1（重ねた `y` で二重に作られない）。e8d: 送信直後の `Enter` では結果の画面が閉じない（最下行 `Esc 閉じる  Ctrl+C 終了`）。e8e: `Esc` で閉じて課題一覧に戻る | 画面、`jq -e`（Work Item #4 の M1 と同じ形）。開始日は Work Item #4 の節と同じく、チャートが無効なら null（未確認として record に書く） |
+| E9 未実施の表示 | 5秒以上あけて `hc keys "$TT" c`、件名 `x`、期限日に `2026-13-40`、`enter`、`y`、3秒後に `e9-not-performed` | Backlog が 400 で拒否。入力を残してフォームへ戻り、下の行に `API エラー: …（HTTP 400）…（書込み: 未実施）`（2行に折り返して切れない）。課題は作られない | 画面のテキスト。最後に総数が `total-before.txt` + 1 |
+| E10 `issue.create` の名前の誤りと editor 未設定 | `esc y q` で終了し、`hc send "$TT" "clear; cd $T/work-bad && XDG_CONFIG_HOME=$T/xdg-noeditor $BLT"`、4秒後に `c`、3秒後に `e10a-bad-default`。`tab` を7回（本文へ）、`e`、`e10b-no-editor` | e10a: 種別はどれも `[ ]`、優先度と担当者は初期値。下の行に `入力エラー: issue.create.issueType の "nosuch-blverify" に完全一致する種別がありません`。e10b: `設定エラー: 共通設定に editor がありません`。画面は切り替わらない | 画面のテキスト |
+| E11 小さい端末 | `esc esc q` で終了し、`hc send "$TT" "clear; cd $T/work && stty rows 12 cols 60 && $BLT"`、4秒後に `c`、`e11a-small-form`。`hc send "$TT" "小さい端末"`、`e11b-small-confirm`。`n esc`、`e11c-small-discard`。`y q` の後、`stty rows 12 cols 59` で同じく起動して `c`、`e11d-too-small` | e11a〜c: 12行。1行目 ` bl `、枠、項目、確認画面の全項目と `y で送信`、破棄の確認、最下行の案内が崩れない。e11d: `端末が小さすぎます` の案内だけ（`現在 59x12`） | 画面のテキスト（pane.resize が使えるならそれで縮めてよい） |
+| E12 終了後の端末 | `hc keys "$TT" q`、`hc send "$TT" "clear; stty rows <元> cols <元>; echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`e12-after-q` | `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面の最後の数行 |
+| E13 自分の nvim 設定と日本語 IME（ユーザー） | ユーザーが自分の端末で、自分の共通設定に `"editor": ["nvim"]` を足して `bl` を起動し、`c` でフォームを開く。件名を日本語 IME で入れ（確定の Enter で確認画面へ進まないこと）、本文を自分の nvim 設定で日本語で書いて保存終了し、確認画面から作成する | 確定の Enter で確認画面へ進まず、確定した文字が件名に入る。nvim から戻った後、追加のキーなしで画面が正しく出る。作成した課題の件名と本文が入力どおり | ユーザーの目視。結果は Root がユーザーに確かめて、基本設計の「確認済みの事実」に書く |
+| E14 利用者の端末（ユーザー） | ユーザーが自分の端末で、変更ありの取消、`:cq` での異常終了、小さい端末を試す | 入力が残り、画面が崩れない | ユーザーの目視 |
+| E15 改行を含む貼付け | E7 の後、E8 の前（nvim から戻った後。bracketed paste の再有効化の確認を兼ねる）、`tab`（件名へ）、`backspace` を2回（件名の末尾 `件名` を消す）、`e15a-before-paste`。`hc send "$TT" "$(printf '貼付け\ny\r\nn\ry')"`、1秒後に `e15b-after-paste`。`hc keys "$TT" n`、`e15c-back-to-form`。件名の末尾の `貼付け y n y` を `backspace` で消して `件名` を入れ直す（`hc send "$TT" "件名"` で確認画面へ進む。E8 はそこから始める） | e15b: 件名が `…日本語の貼付け y n y`（改行が空白になった1行）。改行は Enter として届かず、確認画面へは `hc send` の最後の Enter（貼付けの外）で1回だけ進む。`y` で送信していない（`送信中…` も `作成しました` も出ない）。e15c: 入力へ戻り、件名が残る | 画面のテキスト。`hc send` は bracketed paste が有効な相手には `ESC[200~ … ESC[201~` で包んで送り、その後に Enter（`\r`）を送る（2026-12-03 に `stty raw` と `od -c` で確認）。送信しないことは最後の件数（E8 の1件だけ）でも確かめる。端末の切替の順（bl の開始、editor の前後、終了での `ESC[?2004h`/`ESC[?2004l`）は `script -q <file> $BLT` で記録して `grep -aoE` で見てよい。検索のキーワードへの貼付けは Work Item #9 の Q2 と、改行を含む文字列の `hc send` で確かめる |
+
+終了: `hc keys "$TT" q`。最後に `"$BL" issue list -p "$P" --status all --limit 1 --json | jq .total > "$EV/total-after.txt"` が `total-before.txt` + 1。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`$T` の nvim の shada、swap も消える）。
+
+### 証拠
+
+`*.screen`、`issue-type-json.*`、`priority-json.*`、`milestone-json.*`、`view-created.*`、`tag-count.*`、`total-before.txt`、`total-after.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、作った課題キー、各ケースの期待と観測（初期値、nvim の引数、本文の置換と保持、送信の回数、結果の文、件数）、端末の大きさの変え方、429 の有無、未確認の範囲（E13、結果不明・実施済みの画面、開始日、色）を書く。
+
+### 注意
+
+- 作る課題は E8 の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
+- 自動テストが担う保証: 確認画面を経ずに送信しない（`tui::state::tests::create_is_not_sent_without_the_confirm_screen`）、送信中に重ねて送信しない・成功で一覧を取り直す（`create_is_not_sent_again_while_sending`）、結果不明と実施済みで送り直しを出さない（`create_result_unknown_or_performed_does_not_offer_resend_and_refreshes_list`、`tui::view::tests::create_result_shows_key_or_write_result_without_resend`）、未実施で入力を保つ（`create_not_performed_returns_to_form_with_input_kept`）、破棄の確認（`cancel_asks_to_discard_only_when_input_changed`）、editor の失敗で本文を保つ（`editor_failure_keeps_body_and_other_input`）、改行を含む貼付けで送信も確認画面への移動もしない（`paste_with_newlines_goes_into_summary_as_one_line_and_is_not_sent`）、検索のキーワードへの貼付け（`paste_goes_into_search_keyword`）、文字入力の欄の外の貼付けを無視（`paste_is_ignored_outside_text_fields`）、`issue.create` の初期値（`create_options_resolve_workdir_defaults_by_exact_name`）、小さい端末（`tui::view::tests::create_form_and_confirm_screen_fit_the_smallest_terminal`）。結果不明と実施済みは実 Backlog では起こさない。

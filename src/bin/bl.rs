@@ -6,17 +6,19 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use backlog_cli::api::{self, Client};
+use backlog_cli::config::IssueCreateSettings;
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
 use backlog_cli::tui::state::{
-    COMMENTS_PAGE_SIZE, Candidates, Comment, CommentFetch, Effect, IssueDetail, IssuePage, Msg,
-    PAGE_SIZE, Resolved, State, parse_candidates, parse_comments, parse_issue_detail, parse_issues,
-    parse_project, parse_projects,
+    COMMENTS_PAGE_SIZE, Candidates, Comment, CommentFetch, CreateOptions, Effect, IssueDetail,
+    IssuePage, Msg, NewIssue, PAGE_SIZE, Resolved, State, WriteFailure, create_options,
+    parse_candidates, parse_comments, parse_issue_detail, parse_issues, parse_project,
+    parse_projects,
 };
 use backlog_cli::tui::view;
-use backlog_cli::{Error, ErrorKind, config};
+use backlog_cli::{Error, ErrorKind, Write, config};
 use clap::Parser;
-use crossterm::event::{self, Event, KeyEventKind};
+use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind};
 use serde_json::Value;
 
 /// Backlog の TUI。
@@ -34,7 +36,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 fn main() -> ExitCode {
     let cli = Cli::parse();
     // 設定の誤りは、端末を切り替える前に標準エラーへ出す。
-    let (client, space_url, project, status_names) = match setup(&cli) {
+    let setup = match setup(&cli) {
         Ok(setup) => setup,
         Err(err) => {
             eprintln!("{}", describe(&err));
@@ -43,16 +45,15 @@ fn main() -> ExitCode {
     };
     let color = std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
 
-    let mut terminal = ratatui::init();
-    let result = run(
-        &mut terminal,
-        Arc::new(client),
-        Arc::new(space_url),
-        project,
-        status_names,
-        color,
-    );
-    ratatui::restore();
+    // panic のときも貼付けのモードを戻す（端末の他の後始末は ratatui::init の hook が行う）。
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        disable_bracketed_paste();
+        hook(info);
+    }));
+    let mut terminal = init_terminal();
+    let result = run(&mut terminal, setup, color);
+    restore_terminal();
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -62,8 +63,39 @@ fn main() -> ExitCode {
     }
 }
 
-/// 接続の client、ブラウザで開く URL の基底（profile の `spaceUrl`）、作業ディレクトリの設定。
-fn setup(cli: &Cli) -> Result<(Client, String, Option<String>, Vec<String>), Error> {
+/// 端末を TUI に切り替え、bracketed paste を有効にする（貼付けの改行を Enter として受け取らないため）。
+fn init_terminal() -> ratatui::DefaultTerminal {
+    let terminal = ratatui::init();
+    let _ = crossterm::execute!(std::io::stdout(), EnableBracketedPaste);
+    terminal
+}
+
+/// `init_terminal` の逆。
+fn restore_terminal() {
+    disable_bracketed_paste();
+    ratatui::restore();
+}
+
+fn disable_bracketed_paste() {
+    let _ = crossterm::execute!(std::io::stdout(), DisableBracketedPaste);
+}
+
+/// 起動時に読む設定。
+struct Setup {
+    client: Client,
+    /// ブラウザで開く URL の基底（profile の `spaceUrl`）。
+    space_url: String,
+    /// 共通設定の `editor`。
+    editor: Option<Vec<String>>,
+    /// 作業ディレクトリの設定 `project`。
+    project: Option<String>,
+    /// 作業ディレクトリの設定 `issue.list.status`。
+    status_names: Vec<String>,
+    /// 作業ディレクトリの設定 `issue.create`。
+    create_defaults: IssueCreateSettings,
+}
+
+fn setup(cli: &Cli) -> Result<Setup, Error> {
     if cli.profile.is_empty() {
         return Err(Error::input("--profile の値が空です"));
     }
@@ -75,26 +107,43 @@ fn setup(cli: &Cli) -> Result<(Client, String, Option<String>, Vec<String>), Err
         api::DEFAULT_TIMEOUT,
     );
     let project = settings.project.filter(|p| !p.is_empty());
-    let status_names = settings
-        .issue
-        .and_then(|i| i.list)
-        .and_then(|l| l.status)
-        .unwrap_or_default();
-    Ok((client, profile.space_url, project, status_names))
+    let (list, create) = match settings.issue {
+        Some(issue) => (issue.list, issue.create),
+        None => (None, None),
+    };
+    Ok(Setup {
+        client,
+        space_url: profile.space_url,
+        editor: profile.editor,
+        project,
+        status_names: list.and_then(|l| l.status).unwrap_or_default(),
+        create_defaults: create.unwrap_or_default(),
+    })
 }
 
-fn run(
-    terminal: &mut ratatui::DefaultTerminal,
-    client: Arc<Client>,
-    space_url: Arc<String>,
-    project: Option<String>,
-    status_names: Vec<String>,
-    color: bool,
-) -> std::io::Result<()> {
+fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> std::io::Result<()> {
+    let Setup {
+        client,
+        space_url,
+        editor,
+        project,
+        status_names,
+        create_defaults,
+    } = setup;
+    let (client, space_url) = (Arc::new(client), Arc::new(space_url));
     let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
-    let (mut state, effects) = State::new(project, status_names);
-    let spawn_all = |effects| spawn_all(&client, &space_url, &tx, effects);
-    spawn_all(effects);
+    let (mut state, effects) = State::new(project, status_names, create_defaults);
+    let dispatch = |terminal: &mut ratatui::DefaultTerminal, effects: Vec<Effect>| {
+        dispatch(
+            terminal,
+            editor.as_deref(),
+            &client,
+            &space_url,
+            &tx,
+            effects,
+        )
+    };
+    dispatch(terminal, effects)?;
     while !state.quit {
         let mut limits = view::ScrollLimits::default();
         terminal.draw(|frame| limits = view::draw(frame, &state, color))?;
@@ -104,27 +153,37 @@ fn run(
         });
         if event::poll(POLL_INTERVAL)? {
             // 大きさの変更は、次の描画で反映する。
-            if let Event::Key(key) = event::read()?
-                && key.kind == KeyEventKind::Press
-            {
-                spawn_all(state.update(Msg::Key(key)));
+            match event::read()? {
+                Event::Key(key) if key.kind == KeyEventKind::Press => {
+                    dispatch(terminal, state.update(Msg::Key(key)))?;
+                }
+                Event::Paste(text) => dispatch(terminal, state.update(Msg::Paste(text)))?,
+                _ => {}
             }
         }
         while let Ok(msg) = rx.try_recv() {
-            spawn_all(state.update(msg));
+            dispatch(terminal, state.update(msg))?;
         }
     }
     Ok(())
 }
 
-/// 要求ごとに thread を作り、結果を channel に送る。終了後に届いた結果は捨てられる。
-fn spawn_all(
+/// 操作を実行し、結果を channel に送る。editor は端末を渡すので、main loop の中で起動して終了を待つ
+/// （その間は端末の入力を読まない）。他は要求ごとに thread を作る。終了後に届いた結果は捨てられる。
+fn dispatch(
+    terminal: &mut ratatui::DefaultTerminal,
+    editor: Option<&[String]>,
     client: &Arc<Client>,
     space_url: &Arc<String>,
     tx: &Sender<Msg>,
     effects: Vec<Effect>,
-) {
+) -> std::io::Result<()> {
     for effect in effects {
+        if let Effect::OpenEditor { text } = effect {
+            let result = edit_in_editor(terminal, editor, &text)?;
+            let _ = tx.send(Msg::EditorClosed { result });
+            continue;
+        }
         let client = Arc::clone(client);
         let space_url = Arc::clone(space_url);
         let tx = tx.clone();
@@ -132,6 +191,54 @@ fn spawn_all(
             let _ = tx.send(perform(&client, &space_url, effect));
         });
     }
+    Ok(())
+}
+
+/// 本文を一時ファイルに書いて editor で開く（Ratatui 公式の手順: 端末を戻してから起動し、終了を待って入り直し、画面を消す）。
+/// shell は介さない。editor が正常終了し、内容を読めたときだけ `Ok` で本文を返す。
+/// 外側の `Err` は端末の入り直しの失敗（アプリを続けられない）。
+fn edit_in_editor(
+    terminal: &mut ratatui::DefaultTerminal,
+    editor: Option<&[String]>,
+    text: &str,
+) -> std::io::Result<Result<String, String>> {
+    let Some((program, args)) = editor.and_then(<[String]>::split_first) else {
+        return Ok(Err(
+            "設定エラー: 共通設定に editor がありません（例: \"editor\": [\"nvim\"]）".to_string(),
+        ));
+    };
+    let file = match write_temp_file(text) {
+        Ok(file) => file,
+        Err(e) => return Ok(Err(format!("本文を一時ファイルに書けませんでした: {e}"))),
+    };
+    restore_terminal();
+    let status = std::process::Command::new(program)
+        .args(args)
+        .arg(file.path())
+        .status();
+    *terminal = init_terminal();
+    terminal.clear()?;
+    let result = match status {
+        Err(e) => Err(format!("editor（{program}）を起動できませんでした: {e}")),
+        Ok(status) if !status.success() => Err(format!(
+            "editor（{program}）が失敗しました（{status}）。本文は変えていません"
+        )),
+        Ok(_) => std::fs::read_to_string(file.path()).map_err(|e| {
+            format!("editor で編集した本文を読めませんでした: {e}。本文は変えていません")
+        }),
+    };
+    Ok(result)
+}
+
+fn write_temp_file(text: &str) -> std::io::Result<tempfile::NamedTempFile> {
+    use std::io::Write as _;
+    let mut file = tempfile::Builder::new()
+        .prefix("bl-body-")
+        .suffix(".md")
+        .tempfile()?;
+    file.write_all(text.as_bytes())?;
+    file.flush()?;
+    Ok(file)
 }
 
 fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
@@ -174,7 +281,92 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
         Effect::OpenInBrowser { key } => Msg::BrowserOpened {
             result: open_in_browser(space_url, &key),
         },
+        Effect::FetchCreateOptions {
+            generation,
+            project_id,
+            defaults,
+        } => Msg::CreateOptionsLoaded {
+            generation,
+            result: fetch_create_options(client, project_id, &defaults).map_err(|e| describe(&e)),
+        },
+        Effect::CreateIssue { generation, issue } => Msg::IssueCreated {
+            generation,
+            result: create_issue(client, &issue),
+        },
+        Effect::OpenEditor { .. } => unreachable!("editor は main loop で起動する"),
     }
+}
+
+/// 作成のフォームの候補と、作業ディレクトリの設定 `issue.create` の初期値。課題の検索 API は使わない。
+fn fetch_create_options(
+    client: &Client,
+    project_id: u64,
+    defaults: &IssueCreateSettings,
+) -> Result<CreateOptions, Error> {
+    let myself_id = myself_id(client)?;
+    create_options(
+        defaults,
+        &client.get(&format!("/projects/{project_id}/issueTypes"))?,
+        &client.get("/priorities")?,
+        &client.get(&format!("/projects/{project_id}/users"))?,
+        &client.get(&format!("/projects/{project_id}/versions"))?,
+        myself_id,
+    )
+}
+
+/// 認証ユーザー（API key のユーザー）の ID。
+fn myself_id(client: &Client) -> Result<u64, Error> {
+    client
+        .get("/users/myself")?
+        .get("id")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| Error::network("Backlog の認証ユーザーの応答に id がありません"))
+}
+
+/// `POST /issues` を1回送る。自動で再送しない。空の本文と日付は送らない。
+fn create_issue(client: &Client, issue: &NewIssue) -> Result<String, WriteFailure> {
+    let failure = |err: Error| WriteFailure {
+        message: describe(&err),
+        // 送る前の失敗はない（client が書込みの結果を付ける）。付いていなければ判別できないので結果不明。
+        write: err.write.unwrap_or(Write::Unknown),
+    };
+    let (Some(issue_type_id), Some(priority_id)) = (issue.issue_type_id, issue.priority_id) else {
+        return Err(WriteFailure {
+            message: "入力エラー: 種別と優先度は必須です".to_string(),
+            write: Write::NotPerformed,
+        });
+    };
+    let mut form = vec![
+        ("projectId", issue.project_id.to_string()),
+        ("summary", issue.summary.clone()),
+        ("issueTypeId", issue_type_id.to_string()),
+        ("priorityId", priority_id.to_string()),
+    ];
+    if !issue.description.is_empty() {
+        form.push(("description", issue.description.clone()));
+    }
+    if let Some(id) = issue.assignee_id {
+        form.push(("assigneeId", id.to_string()));
+    }
+    if !issue.start_date.is_empty() {
+        form.push(("startDate", issue.start_date.clone()));
+    }
+    if !issue.due_date.is_empty() {
+        form.push(("dueDate", issue.due_date.clone()));
+    }
+    for id in &issue.milestone_ids {
+        form.push(("milestoneId[]", id.to_string()));
+    }
+    let created = client.post_form("/issues", &form).map_err(failure)?;
+    // 201 の後に課題キーを読めなければ、実施済みとして扱う。
+    created
+        .get("issueKey")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| WriteFailure {
+            message: "通信エラー: Backlog の作成の応答に issueKey がありません".to_string(),
+            write: Write::Performed,
+        })
 }
 
 /// 検索のダイアログの候補。課題の検索 API は使わない。
@@ -183,11 +375,7 @@ fn fetch_search_candidates(client: &Client, project_id: u64) -> Result<Candidate
         parse_candidates(&client.get(&format!("/projects/{project_id}/{path}"))?)
             .ok_or_else(|| Error::network(format!("Backlog の{what}一覧の応答の形が違います")))
     };
-    let myself_id = client
-        .get("/users/myself")?
-        .get("id")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| Error::network("Backlog の認証ユーザーの応答に id がありません"))?;
+    let myself_id = myself_id(client)?;
     Ok(Candidates {
         statuses: list("statuses", "状態")?,
         users: list("users", "ユーザー")?,
