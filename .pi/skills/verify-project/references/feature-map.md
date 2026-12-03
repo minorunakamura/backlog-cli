@@ -587,7 +587,7 @@ Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続け�
 .pi/skills/verify-project/scripts/seed-detail.sh "$BL" "$P" | tee "$EV/seed-detail.txt"   # "<課題キー> <created|unchanged>"
 D1=$(cut -d' ' -f1 "$EV/seed-detail.txt")
 "$BL" issue view "$D1" --json > "$EV/d1-view.json"
-jq -r '.created, .updated' "$EV/d1-view.json"   # API の UTC。期待の JST は +9時間
+jq -r '.created' "$EV/d1-view.json"   # API の UTC。期待の JST は +9時間
 # ブラウザで開く操作の観測: 引数をファイルに書くだけの `open` の shim（PATH の先頭に置く）
 SHIM=$(mktemp -d -t bl-open); printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > %s/argv.txt\n' "$SHIM" > "$SHIM/open"; chmod +x "$SHIM/open"
 ```
@@ -596,10 +596,10 @@ SHIM=$(mktemp -d -t bl-open); printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > %s/
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| D1 詳細が出る | `hc send "$TT" "clear; PATH=$SHIM:\$PATH $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップでプロジェクトを開く）、4秒後に `d1a-list`。課題一覧で `$D1` の行まで `down` を送り（行の位置は d1a の画面から数える）、`enter`、3秒後に `d1b-detail` | 詳細の画面の上に「詳細 $D1」のパネル。件名、`種別 … 状態 … 優先度 … 担当者 …`、`作成者 …  作成 …  更新 …（JST）`、区切り線、本文 | 画面のテキスト |
+| D1 詳細が出る | `hc send "$TT" "clear; PATH=$SHIM:\$PATH $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップでプロジェクトを開く）、4秒後に `d1a-list`。課題一覧で `$D1` の行まで `down` を送り（行の位置は d1a の画面から数える）、`enter`、3秒後に `d1b-detail` | 詳細の画面の上に「詳細 $D1」のパネル。種別のバッジ・課題キー・開始日・期限日・状態のバッジの行、件名、`作成者 …  登録日 …`、属性の表、区切り線、本文（形の詳細は Work Item #30 の節） | 画面のテキスト |
 | D2 Markdown の整形 | d1b の画面 | 見出しが `## 概要`、`### リスト` の形。リストが `- 項目その1` と入れ子、番号つき。表が罫線（`┌`、`│`、`┼`）で囲まれ、`\| --- \|` の行が出ない。コードブロックが ```` ```rust ```` と `fn main() {` の行。日本語の幅がずれず、右の罫線が揃う | 画面のテキスト（表とコードブロックが画面に入らなければ D6 のスクロール後の画面で見る） |
 | D3 制御文字 | d1b の画面 | 件名が `[bl-verify] blverifydetail D1 \u{9b}31m`、本文の行が `ここに CSI があります: \u{9b}2J 終わり`（D6 の画面）。課題一覧の件名の列も `\u{9b}31m`。画面の色が変わったり消えたりしない | 画面のテキスト。d1-view.json に U+009B があること（`jq '[.summary, .description \| explode[] \| select(. == 155)] \| length'` が 2） |
-| D4 JST | d1b の画面 | `作成 <created+9h>  更新 <updated+9h>（JST）`（`YYYY-MM-DD HH:MM`）。期待は d1-view.json の `.created`、`.updated` を9時間進めた値 | 期待を `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'` で作り、画面と比べる |
+| D4 JST | d1b の画面 | `登録日 <created+9h>`（`YYYY-MM-DD HH:MM`）。期待は d1-view.json の `.created` を9時間進めた値。更新日時は出ない | 期待を `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'` で作り、画面と比べる |
 | D5 別の課題へ移る | `hc keys "$TT" esc down enter`、3秒後に `d5a-next`。`hc keys "$TT" esc up enter`、3秒後に `d5b-back` | d5a: 詳細のタイトルと件名が、一覧で選んだ次の課題に変わる（d1b と違う）。d5b: `$D1` の詳細に戻る | 詳細のタイトルのキー。前の課題の内容が残らないこと。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::detail_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する（画面では応答の順を作れない） |
 | D6 本文のスクロール | 詳細の画面を開いたまま（フォーカスは詳細）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`↑↓スクロール`、`oブラウザ`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `## 概要` に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
 | D7 詳細の再取得 | 詳細にフォーカスがある状態で `hc keys "$TT" r`、すぐに `d7a-refreshing`、3秒後に `d7b-refreshed` | d7a: 詳細のタイトルに `取得中`（速いと見えない）。表示中の詳細は残る。d7b: 同じ課題の詳細。最下行にエラーがない | 画面のタイトル、最下行。再取得の失敗で元の詳細を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_detail_refresh_keeps_shown_detail` が保証する |
@@ -1011,3 +1011,58 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 要求の回数（選択の移動で取得しない、`Enter` で1回ずつ、同じ課題で取り直さない、書込みの後の取り直しの分岐）は画面では数えにくいので、自動テストが保証する: `moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once`、`reopening_the_same_issue_does_not_fetch_again`、`esc_returns_to_list_with_selection_and_page_kept`、`write_success_on_list_screen_refreshes_only_the_list_and_drops_cached_detail`、`write_success_on_detail_screen_refreshes_list_detail_and_comments_of_opened_issue`、`startup_opens_project_popup_without_project_and_list_with_project`、描画は `tui::view::tests::list_screen_fits_a_full_page_with_header_and_jst_in_the_smallest_terminal`、`project_popup_lists_projects_over_the_list_screen`、`terminal_narrower_than_100_columns_shows_only_the_guide_until_widened`。
 - 作る課題は L と L8 の2件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
+
+## Work Item #30: 課題の詳細のパネル
+
+- 担当: X1〜X5 は Agent（Worker が実行し、Root が自分で再実行して照合する）。X6（truecolor の色、実 Backlog との見た目の近さ、Web 画面で開始日と期限日を入れた課題、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: 準備で `bl-cli issue create` で課題 X を1件だけ作る（件名の先頭 `[bl-verify] wi30 <日時>`、開始日、期限日、マイルストーンは候補があれば先頭の1つ）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題は残る。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`stty size`）。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- 詳細のパネルの形（設計書「画面構成（2026-12-03 見直し）」の「詳細のパネル」）: 1行目 `<種別>  <キー>  開始日 <YYYY-MM-DD>  期限日 <YYYY-MM-DD>  <状態>`（色ありではバッジは名前の前後に空白を付けて Backlog の色を背景にする。`NO_COLOR` では `[種別]`、`[状態]`。日付がなければ `-`。収まらない幅では日付を2行目へ回す）、件名、`作成者 <名前>  登録日 <YYYY-MM-DD HH:MM>`、属性の表（2列: `優先度`・`担当者` / `カテゴリー`・`マイルストーン` / `予定時間`・`実績時間` / `完了理由`。空は `-`）、区切り線、本文。更新日時は出ない。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+for c in issue-type status milestone; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+$R "$EV" priority-json "$BL" priority list --json
+v() { jq -r ".items[$2].$3" "$EV/$1-json.stdout"; }
+MS=$(v milestone 0 name); case "$MS" in null) MS=;; esac   # 候補がなければマイルストーンなし
+TAG="[bl-verify] wi30 $(date +%Y%m%d-%H%M%S)"
+$R "$EV" create-x "$BL" issue create -p "$P" --title "$TAG X" --issue-type "$(v issue-type 0 name)" --priority "$(v priority 0 name)" \
+  --start-date 2026-12-10 --due-date 2026-12-20 ${MS:+--milestone "$MS"} --body "wi30 本文の一行目" --json
+X=$(jq -r .issueKey "$EV/create-x.stdout")
+$R "$EV" view-x "$BL" issue view "$X" --json
+jq '{issueType: .issueType|{name,color}, status: .status|{name,color}, priority: .priority.name, assignee, category: [.category[]?.name], milestone: [.milestone[]?.name], resolution, estimatedHours, actualHours, startDate, dueDate, created}' "$EV/view-x.stdout" > "$EV/x-api.json"
+# 1行目の幅の見積り: スペースで一番長い種別と状態の名前（表示幅は全角 2、半角 1 で数える）
+jq -r '[.items[].name] | max_by(length)' "$EV/issue-type-json.stdout" "$EV/status-json.stdout" > "$EV/longest-names.txt"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+```
+
+X は作ったばかりなので課題一覧（更新日時の降順）の先頭にある。期待の日付は `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <startDate> '+%Y-%m-%d'`、登録日は同じく `'+%Y-%m-%d %H:%M'`。
+
+### X. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| X1 詳細のパネルの形 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `x1a-list`（先頭行が `$X`）。`hc keys "$TT" enter`、3秒後に `x1b-detail` | 詳細のパネルの1行目が ` <種別>  $X  開始日 <JST>  期限日 <JST>   <状態> `（x-api.json の名前。開始日が null なら `開始日 -`）、2行目が `$TAG X`、3行目が `作成者 <自分の名前>  登録日 <created+9h>`。続く4行の属性の表: `優先度` が x-api.json の priority、`担当者 -`、`カテゴリー` は category（空なら `-`）、`マイルストーン` は `$MS`（なければ `-`）、`予定時間 -`、`実績時間 -`、`完了理由 -`。区切り線の下に `wi30 本文の一行目`（見出しなし）。詳細のパネルに `更新` の文字がない | 画面のテキスト（`sed -n` で詳細のパネルの行を見る） |
+| X2 日付が API と一致（JST） | x1b の画面 | 開始日と期限日が x-api.json の `startDate`、`dueDate` を JST に変換した日付（`2026-12-10`、`2026-12-20` の見込み）。登録日が `.created` + 9時間。API の値が `T00:00:00Z` の形か record に書く。開始日が null（チャートが無効などで保存されない）なら画面は `開始日 -` で、record に書く | `date` で作った期待と画面の比較 |
+| X3 100 列での1行目 | `stty size` の桁と x1b の1行目。longest-names.txt の名前の表示幅から、1行目の幅（バッジ2つ＋各2の空白、キー、`開始日 YYYY-MM-DD  期限日 YYYY-MM-DD`、区切りの空白）を見積もる | X の種別と状態で、1行目が 1行に収まる（日付が2行目に回らない）。スペースの最長の名前でも 98 桁（100 列のパネルの内側）に収まるかを record に書く。長い名前が実データにないときの回り込みは、自動テスト `tui::view::tests::detail_first_line_moves_dates_to_the_next_line_when_names_are_long` が保証する | 画面と見積り |
+| X4 `NO_COLOR` | `hc keys "$TT" q`、`hc send "$TT" "clear; NO_COLOR=1 $BLT"`、4秒後に `enter`、3秒後に `x4-no-color` | 1行目が `[<種別>] $X  開始日 …  期限日 …  [<状態>]`。他の行は X1 と同じ | 画面のテキスト。色の有無は `hc read` で見えないので、バッジの背景色と `NO_COLOR` で色がないことは自動テスト `detail_panel_shows_badges_dates_attributes_then_body`、`badge_uses_backlog_color_and_only_brackets_without_color` が保証する |
+| X5 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`x5-after-q` | `bl exit=0` | 画面 |
+| X6 利用者の端末（ユーザー） | ユーザーが truecolor の端末で `bl` を起動し、課題の詳細を開く。Web 画面で開始日と期限日を入れた課題も開く | バッジの色が Backlog の色に近い。バッジの文字は白（truecolor の `#ffffff`）で読める。見た目が実 Backlog の課題の画面に近い。Web 画面で入れた日付が Web 画面と同じ日付で出る | ユーザーの目視。Agent の確認で代替しない。開発用スペースでは Web 画面に開始日の欄がないので、期限日だけで確かめる |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`create-x.*`、`view-x.*`、`x-api.json`、`*-json.*`、`longest-names.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー X、x-api.json の日付と色、各ケースの期待と観測（1行目、属性の表、JST の期待値と画面の値）、100 列の1行目の見積り、429 の有無、未確認の範囲（色、カテゴリーと予定・実績時間と完了理由の値のある表示、Web 画面で入れた日付、X6）を書く。
+
+### 注意
+
+- 作る課題は X の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
+- 自動テストが担う保証: 日付の整形（`jst_adds_nine_hours_to_api_time`、`jst_date_is_the_date_in_jst`）、バッジの色と `NO_COLOR`（`badge_uses_backlog_color_and_only_brackets_without_color`）、パネルの形と更新日時を出さないこと（`detail_panel_shows_badges_dates_attributes_then_body`）、長い名前での日付の回り込み（`detail_first_line_moves_dates_to_the_next_line_when_names_are_long`）、応答の読み取り（`tui::state::tests::parse_issue_detail_takes_colors_dates_and_attributes`）、無害化（`markdown_project_body_is_formatted`）。

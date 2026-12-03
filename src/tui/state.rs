@@ -689,18 +689,30 @@ impl CreateForm {
     }
 }
 
-/// `GET /issues/:key` から得た、課題の詳細。日時は API の値のまま。
+/// `GET /issues/:key` から得た、課題の詳細。日時と色は API の値のまま。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueDetail {
     pub key: String,
     pub summary: String,
     pub issue_type: String,
+    /// 種別の色（`#rrggbb`）。
+    pub issue_type_color: String,
     pub status: String,
+    /// 状態の色（`#rrggbb`）。
+    pub status_color: String,
     pub priority: String,
     pub assignee: String,
+    pub categories: Vec<String>,
+    pub milestones: Vec<String>,
+    pub resolution: String,
+    /// 予定時間。API の数値を文字にしたもの。
+    pub estimated_hours: String,
+    /// 実績時間。API の数値を文字にしたもの。
+    pub actual_hours: String,
+    pub start_date: String,
+    pub due_date: String,
     pub created_user: String,
     pub created: String,
-    pub updated: String,
     pub description: String,
 }
 
@@ -2353,19 +2365,36 @@ pub fn create_options(
     })
 }
 
-/// `GET /issues/:key` の応答から、課題の詳細を得る。値がない項目（担当者、本文など）は空文字にする。
+/// `GET /issues/:key` の応答から、課題の詳細を得る。値がない項目（担当者、本文など）は空文字か空の配列にする。
 pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
     issue.as_object()?;
+    let color = |key: &str| issue.get(key).map(|v| text(v, "color")).unwrap_or_default();
+    let names = |key: &str| match issue.get(key) {
+        Some(Value::Array(items)) => items.iter().map(|item| text(item, "name")).collect(),
+        _ => Vec::new(),
+    };
+    let number = |key: &str| match issue.get(key) {
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    };
     Some(IssueDetail {
         key: text(issue, "issueKey"),
         summary: text(issue, "summary"),
         issue_type: name(issue, "issueType"),
+        issue_type_color: color("issueType"),
         status: name(issue, "status"),
+        status_color: color("status"),
         priority: name(issue, "priority"),
         assignee: name(issue, "assignee"),
+        categories: names("category"),
+        milestones: names("milestone"),
+        resolution: name(issue, "resolution"),
+        estimated_hours: number("estimatedHours"),
+        actual_hours: number("actualHours"),
+        start_date: text(issue, "startDate"),
+        due_date: text(issue, "dueDate"),
         created_user: name(issue, "createdUser"),
         created: text(issue, "created"),
-        updated: text(issue, "updated"),
         description: text(issue, "description"),
     })
 }
@@ -2777,12 +2806,20 @@ mod tests {
             key: key.to_string(),
             summary: format!("{key} の件名"),
             issue_type: "タスク".to_string(),
+            issue_type_color: "#7ea800".to_string(),
             status: "未対応".to_string(),
+            status_color: "#ed8077".to_string(),
             priority: "中".to_string(),
             assignee: String::new(),
+            categories: Vec::new(),
+            milestones: Vec::new(),
+            resolution: String::new(),
+            estimated_hours: String::new(),
+            actual_hours: String::new(),
+            start_date: String::new(),
+            due_date: String::new(),
             created_user: "作成者".to_string(),
             created: "2026-12-01T00:00:00Z".to_string(),
-            updated: "2026-12-01T00:00:00Z".to_string(),
             description: format!("{key} の本文"),
         }
     }
@@ -4528,6 +4565,42 @@ mod tests {
         assert_eq!(state.create.as_ref().unwrap().summary.value(), "");
         state.update(key(KeyCode::Esc));
         assert!(state.create.is_none());
+    }
+
+    #[test]
+    fn parse_issue_detail_takes_colors_dates_and_attributes() {
+        let issue = serde_json::json!({
+            "issueKey": "AAA-1", "summary": "件名", "description": null,
+            "issueType": {"id": 41, "name": "バグ", "color": "#990000"},
+            "status": {"id": 11, "name": "未対応", "color": "#ed8077"},
+            "priority": {"id": 51, "name": "中"}, "assignee": null,
+            "category": [{"id": 1, "name": "画面"}, {"id": 2, "name": "API"}],
+            "milestone": [{"id": 31, "name": "v1"}],
+            "resolution": null, "estimatedHours": 1.5, "actualHours": null,
+            "startDate": "2026-12-10T00:00:00Z", "dueDate": null,
+            "createdUser": {"name": "作成者"}, "created": "2026-12-01T00:00:00Z",
+            "updated": "2026-12-02T00:00:00Z"
+        });
+        let detail = parse_issue_detail(&issue).unwrap();
+        assert_eq!(detail.issue_type, "バグ");
+        assert_eq!(detail.issue_type_color, "#990000");
+        assert_eq!(detail.status_color, "#ed8077");
+        assert_eq!(detail.categories, vec!["画面", "API"]);
+        assert_eq!(detail.milestones, vec!["v1"]);
+        assert_eq!(detail.resolution, "");
+        assert_eq!(detail.estimated_hours, "1.5");
+        assert_eq!(detail.actual_hours, "");
+        assert_eq!(detail.start_date, "2026-12-10T00:00:00Z");
+        assert_eq!(detail.due_date, "");
+        assert_eq!(detail.assignee, "");
+        assert_eq!(detail.description, "");
+        let issue = serde_json::json!({
+            "resolution": {"id": 0, "name": "対応済み"}, "actualHours": 2
+        });
+        let detail = parse_issue_detail(&issue).unwrap();
+        assert_eq!(detail.resolution, "対応済み");
+        assert_eq!(detail.actual_hours, "2");
+        assert_eq!(detail.issue_type_color, "");
     }
 
     #[test]

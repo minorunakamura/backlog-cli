@@ -1032,12 +1032,12 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     );
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let meta = Paragraph::new(detail_meta(detail)).wrap(Wrap { trim: false });
+    let meta = Paragraph::new(detail_meta(detail, inner.width, color)).wrap(Wrap { trim: false });
     let meta_height = u16::try_from(meta.line_count(inner.width)).unwrap_or(u16::MAX);
     let [meta_area, body_block_area] =
         Layout::vertical([Constraint::Length(meta_height), Constraint::Min(0)]).areas(inner);
     frame.render_widget(meta, meta_area);
-    // 見出しと本文の間の区切り線。
+    // 属性の表と本文の間の区切り線。
     let body_block = Block::new().borders(Borders::TOP);
     let body_area = body_block.inner(body_block_area);
     frame.render_widget(body_block, body_block_area);
@@ -1177,30 +1177,96 @@ fn comment_text<'a>(
     text
 }
 
-/// 詳細の見出しの行: 件名、種別などの項目、作成と更新の日時（JST）。
-fn detail_meta(detail: &IssueDetail) -> Vec<Line<'static>> {
+/// 詳細の見出しの行: 種別と状態のバッジ・課題キー・開始日と期限日、件名、作成者と登録日、属性の表。
+/// 1行目が `width` に収まらなければ、日付を次の行へ回す。
+fn detail_meta(detail: &IssueDetail, width: u16, color: bool) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let assignee = if detail.assignee.is_empty() {
-        "なし".to_string()
+    let dates = Line::raw(format!(
+        "開始日 {}  期限日 {}",
+        or_dash(jst_date(&detail.start_date)),
+        or_dash(jst_date(&detail.due_date)),
+    ));
+    let mut first = Line::from(vec![
+        badge(&detail.issue_type, &detail.issue_type_color, color),
+        Span::raw(format!(" {}  ", one_line(&detail.key))),
+    ]);
+    let status = badge(&detail.status, &detail.status_color, color);
+    let mut lines = if first.width() + dates.width() + 2 + status.width() <= usize::from(width) {
+        first.spans.extend(dates.spans);
+        first.spans.push(Span::raw("  "));
+        first.spans.push(status);
+        vec![first]
     } else {
-        one_line(&detail.assignee)
+        first.spans.push(status);
+        vec![first, dates]
     };
-    vec![
-        Line::styled(one_line(&detail.summary), bold),
-        Line::raw(format!(
-            "種別 {}  状態 {}  優先度 {}  担当者 {}",
-            one_line(&detail.issue_type),
-            one_line(&detail.status),
-            one_line(&detail.priority),
-            assignee,
-        )),
-        Line::raw(format!(
-            "作成者 {}  作成 {}  更新 {}（JST）",
-            one_line(&detail.created_user),
-            jst(&detail.created),
-            jst(&detail.updated),
-        )),
-    ]
+    lines.push(Line::styled(one_line(&detail.summary), bold));
+    lines.push(Line::raw(format!(
+        "作成者 {}  登録日 {}",
+        one_line(&detail.created_user),
+        jst(&detail.created),
+    )));
+    let attributes = [
+        ("優先度", one_line(&detail.priority)),
+        ("担当者", one_line(&detail.assignee)),
+        ("カテゴリー", one_line(&detail.categories.join(", "))),
+        ("マイルストーン", one_line(&detail.milestones.join(", "))),
+        ("予定時間", one_line(&detail.estimated_hours)),
+        ("実績時間", one_line(&detail.actual_hours)),
+        ("完了理由", one_line(&detail.resolution)),
+    ];
+    // 2列の表。左の列は幅の半分まで空白で埋める。
+    let half = usize::from(width / 2);
+    for pair in attributes.chunks(2) {
+        let cell = |(label, value): &(&str, String)| {
+            let label_width = Line::raw(*label).width();
+            format!(
+                "{label}{}{}",
+                " ".repeat(16usize.saturating_sub(label_width)),
+                or_dash(value.clone())
+            )
+        };
+        let left = cell(&pair[0]);
+        let line = match pair.get(1) {
+            Some(right) => {
+                let pad = half.saturating_sub(Line::raw(left.as_str()).width()).max(2);
+                format!("{left}{}{}", " ".repeat(pad), cell(right))
+            }
+            None => left,
+        };
+        lines.push(Line::raw(line));
+    }
+    lines
+}
+
+/// 種別や状態のバッジ。`color` が偽（`NO_COLOR`）か、Backlog の色が読めなければ `[名前]` の文字だけにする。
+fn badge(name: &str, backlog_color: &str, color: bool) -> Span<'static> {
+    match rgb(backlog_color) {
+        Some(bg) if color => Span::styled(
+            format!(" {} ", one_line(name)),
+            Style::new().fg(Color::Rgb(255, 255, 255)).bg(bg),
+        ),
+        _ => Span::raw(format!("[{}]", one_line(name))),
+    }
+}
+
+/// Backlog の色（`#rrggbb`）を truecolor の色にする。読めなければ `None`。
+fn rgb(value: &str) -> Option<Color> {
+    let hex = value.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let part = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    Some(Color::Rgb(part(0)?, part(2)?, part(4)?))
+}
+
+/// 空の値は `-` にする。
+fn or_dash(value: String) -> String {
+    if value.is_empty() {
+        "-".to_string()
+    } else {
+        value
+    }
 }
 
 /// 本文の表示。`markdown` なら整形し、そうでなければ原文のまま出す。`description` は無害化済み。
@@ -1259,6 +1325,16 @@ fn jst(value: &str) -> String {
             )
         }
         Err(_) => one_line(value),
+    }
+}
+
+/// API の日時を JST に変換した日付（`2026-12-01`）にする。読めなければ値のまま出す。
+fn jst_date(value: &str) -> String {
+    let t = jst(value);
+    if OffsetDateTime::parse(value, &Rfc3339).is_ok() {
+        t.chars().take(10).collect()
+    } else {
+        t
     }
 }
 
@@ -1343,6 +1419,33 @@ mod tests {
         assert_eq!(jst("壊れた値"), "壊れた値");
     }
 
+    #[test]
+    fn jst_date_is_the_date_in_jst() {
+        assert_eq!(jst_date("2026-12-20T00:00:00Z"), "2026-12-20");
+        assert_eq!(jst_date("2026-12-01T15:30:00Z"), "2026-12-02");
+        assert_eq!(jst_date("2026-12-31"), "2026-12-31");
+        assert_eq!(jst_date(""), "");
+    }
+
+    #[test]
+    fn badge_uses_backlog_color_and_only_brackets_without_color() {
+        assert_eq!(rgb("#7ea800"), Some(Color::Rgb(0x7e, 0xa8, 0x00)));
+        assert_eq!(rgb("#ED8077"), Some(Color::Rgb(0xed, 0x80, 0x77)));
+        for broken in ["", "7ea800", "#7ea80", "#7ea8000", "#gggggg", "#７ea80"] {
+            assert_eq!(rgb(broken), None, "{broken}");
+        }
+        let colored = badge("バグ", "#990000", true);
+        assert_eq!(colored.content, " バグ ");
+        assert_eq!(colored.style.bg, Some(Color::Rgb(0x99, 0, 0)));
+        assert_eq!(colored.style.fg, Some(Color::Rgb(255, 255, 255)));
+        // 読めない色は色なし、`NO_COLOR` は文字だけ。
+        for (backlog_color, color) in [("red", true), ("#990000", false)] {
+            let plain = badge("バグ\u{1b}", backlog_color, color);
+            assert_eq!(plain.content, "[バグ\\u{1b}]");
+            assert_eq!(plain.style, Style::new());
+        }
+    }
+
     /// プロジェクトを開き、課題1件の一覧が届き、その課題を Enter で開いて詳細が届いた状態（詳細の画面）。
     fn state_with_detail(markdown: bool, description: &str) -> State {
         let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
@@ -1401,12 +1504,20 @@ mod tests {
                 key: "AAA-1".to_string(),
                 summary: "件名\u{1b}[31m".to_string(),
                 issue_type: "タスク".to_string(),
+                issue_type_color: "#7ea800".to_string(),
                 status: "未対応".to_string(),
+                status_color: "#ed8077".to_string(),
                 priority: "中".to_string(),
                 assignee: String::new(),
+                categories: Vec::new(),
+                milestones: vec!["v1\u{1b}".to_string(), "v2".to_string()],
+                resolution: String::new(),
+                estimated_hours: "1.5".to_string(),
+                actual_hours: String::new(),
+                start_date: "2026-11-30T15:30:00Z".to_string(),
+                due_date: String::new(),
                 created_user: "作成\u{1b}者".to_string(),
-                created: "2026-12-01T00:00:00Z".to_string(),
-                updated: "2026-12-01T15:30:00Z".to_string(),
+                created: "2026-12-01T15:30:00Z".to_string(),
                 description: description.to_string(),
             }),
         });
@@ -1419,13 +1530,20 @@ mod tests {
     }
 
     fn sized_screen(state: &State, width: u16, height: u16) -> String {
+        buffer_text(&draw_buffer(state, width, height, true))
+    }
+
+    fn draw_buffer(state: &State, width: u16, height: u16, color: bool) -> ratatui::buffer::Buffer {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
             .draw(|frame| {
-                draw(frame, state, true);
+                draw(frame, state, color);
             })
             .unwrap();
-        let buffer = terminal.backend().buffer();
+        terminal.backend().buffer().clone()
+    }
+
+    fn buffer_text(buffer: &ratatui::buffer::Buffer) -> String {
         // 全角の文字の後ろの、埋めのセルは飛ばす。
         let mut out = String::new();
         for y in 0..buffer.area.height {
@@ -1455,11 +1573,78 @@ mod tests {
         // 文字参照から戻った制御文字も、見える表記になる。
         assert!(screen.contains("参照\\u{1b}[1m"), "{screen}");
         assert!(screen.contains("件名\\u{1b}[31m"), "{screen}");
-        assert!(screen.contains("作成者 作成\\u{1b}者"), "{screen}");
         assert!(
-            screen.contains("作成 2026-12-01 09:00  更新 2026-12-02 00:30（JST）"),
+            screen.contains("作成者 作成\\u{1b}者  登録日 2026-12-02 00:30"),
             "{screen}"
         );
+    }
+
+    #[test]
+    fn detail_panel_shows_badges_dates_attributes_then_body() {
+        let state = state_with_detail(true, "本文の行");
+        let screen = sized_screen(&state, 100, 40);
+        let lines: Vec<&str> = screen.lines().collect();
+        // 1行目: 種別、キー、開始日（UTC から JST で日付が変わる）、期限日（null）、状態。
+        assert!(
+            lines[2].starts_with("│ タスク  AAA-1  開始日 2026-12-01  期限日 -   未対応  "),
+            "{screen}"
+        );
+        assert!(lines[3].starts_with("│件名\\u{1b}[31m "), "{screen}");
+        assert!(
+            lines[4].starts_with("│作成者 作成\\u{1b}者  登録日 2026-12-02 00:30 "),
+            "{screen}"
+        );
+        // 属性の表（2列）。空は `-`。
+        assert!(lines[5].contains("優先度          中"), "{screen}");
+        assert!(lines[5].contains("担当者          -"), "{screen}");
+        assert!(lines[6].contains("カテゴリー      -"), "{screen}");
+        assert!(
+            lines[6].contains("マイルストーン  v1\\u{1b}, v2"),
+            "{screen}"
+        );
+        assert!(lines[7].contains("予定時間        1.5"), "{screen}");
+        assert!(lines[7].contains("実績時間        -"), "{screen}");
+        assert!(lines[8].contains("完了理由        -"), "{screen}");
+        // 区切り線の下に本文。見出しは付けない。
+        assert!(lines[9].starts_with("│────"), "{screen}");
+        assert!(lines[10].starts_with("│本文の行 "), "{screen}");
+        // 更新日時は出さない（フッターの `u更新` を除いた詳細のパネルで見る）。
+        let panel = lines[1..lines.len() - 1].join("\n");
+        assert!(!panel.contains("更新"), "{screen}");
+
+        // バッジの背景は Backlog の色。`NO_COLOR` では `[名前]` の文字だけ。
+        let buffer = draw_buffer(&state, 100, 40, true);
+        assert_eq!(buffer[(2, 2)].bg, Color::Rgb(0x7e, 0xa8, 0x00));
+        // 2行目の件名は太字。
+        assert!(buffer[(1, 3)].modifier.contains(Modifier::BOLD));
+        let buffer = draw_buffer(&state, 100, 40, false);
+        let screen = buffer_text(&buffer);
+        assert!(
+            screen.contains("│[タスク] AAA-1  開始日 2026-12-01  期限日 -  [未対応]"),
+            "{screen}"
+        );
+        assert_eq!(buffer[(2, 2)].bg, Color::Reset);
+    }
+
+    #[test]
+    fn detail_first_line_moves_dates_to_the_next_line_when_names_are_long() {
+        let mut state = state_with_detail(true, "本文");
+        let detail = state.detail.shown.as_mut().unwrap();
+        detail.issue_type = "とても長い種別の名前がここに入ります".to_string();
+        detail.status = "とても長い状態の名前もここに入りますよ".to_string();
+        let screen = sized_screen(&state, MIN_WIDTH, 40);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert!(
+            lines[2].starts_with(
+                "│ とても長い種別の名前がここに入ります  AAA-1   とても長い状態の名前もここに入りますよ "
+            ),
+            "{screen}"
+        );
+        assert!(
+            lines[3].starts_with("│開始日 2026-12-01  期限日 - "),
+            "{screen}"
+        );
+        assert!(lines[4].starts_with("│件名"), "{screen}");
     }
 
     #[test]
