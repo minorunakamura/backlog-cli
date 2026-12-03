@@ -1085,14 +1085,13 @@ fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, c
         frame.render_widget(Paragraph::new(text).block(block), area);
         return 0;
     };
-    let key = one_line(&window.key);
     let Some(comment) = window.current() else {
-        let block = panel(format!(" コメント {key}{loading} "), focused, style);
+        let block = panel(format!(" コメント{loading} "), focused, style);
         frame.render_widget(Paragraph::new("コメントはありません").block(block), area);
         return 0;
     };
     let block = panel(
-        format!(" コメント {key}{}{loading} ", comment_position(window)),
+        format!(" コメント{}{loading} ", comment_position(window)),
         focused,
         style,
     );
@@ -1130,14 +1129,17 @@ fn comment_text<'a>(
 ) -> Text<'a> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut lines = vec![Line::styled(
-        format!(
-            "{}  {}（JST）  ID {}",
-            one_line(&comment.author),
-            jst(&comment.created),
-            comment.id
-        ),
+        format!("{}  {}", one_line(&comment.author), jst(&comment.created)),
         bold,
     )];
+    let or_unset = |value: &str| {
+        let value = one_line(value);
+        if value.is_empty() {
+            "未設定".to_string()
+        } else {
+            value
+        }
+    };
     for change in &comment.changes {
         match change {
             CommentChange::Field {
@@ -1145,13 +1147,13 @@ fn comment_text<'a>(
                 original,
                 new,
             } => lines.push(Line::raw(format!(
-                "{}: {} -> {}",
-                one_line(field),
-                one_line(original),
-                one_line(new)
+                "{}  {} → {}",
+                change_field_name(field),
+                or_unset(original),
+                or_unset(new)
             ))),
             CommentChange::Description(diff) => {
-                lines.push(Line::raw("description:"));
+                lines.push(Line::raw(change_field_name("description")));
                 for line in diff {
                     let (mark, fg) = match line.tag {
                         ChangeTag::Delete => ("-", Some(Color::Red)),
@@ -1175,6 +1177,28 @@ fn comment_text<'a>(
             .extend(body_text(content, markdown, width, color).lines);
     }
     text
+}
+
+/// 変更履歴の項目名（API の `changeLog[].field`）の表示名。表にない項目は API の名前のまま。
+fn change_field_name(field: &str) -> String {
+    let name = match field {
+        "summary" => "件名",
+        "description" => "詳細",
+        "status" => "状態",
+        "limitDate" => "期限日",
+        "startDate" => "開始日",
+        "assigner" => "担当者",
+        "issueType" => "種別",
+        "priority" => "優先度",
+        "milestone" => "マイルストーン",
+        "component" => "カテゴリー",
+        "version" => "発生バージョン",
+        "resolution" => "完了理由",
+        "estimatedHours" => "予定時間",
+        "actualHours" => "実績時間",
+        _ => return one_line(field),
+    };
+    name.to_string()
 }
 
 /// 詳細の見出しの行: 種別と状態のバッジ・課題キー・開始日と期限日、件名、作成者と登録日、属性の表。
@@ -1411,6 +1435,30 @@ mod tests {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
+
+    #[test]
+    fn change_field_name_maps_known_fields_to_japanese_and_keeps_others() {
+        let cases = [
+            ("summary", "件名"),
+            ("description", "詳細"),
+            ("status", "状態"),
+            ("limitDate", "期限日"),
+            ("startDate", "開始日"),
+            ("assigner", "担当者"),
+            ("issueType", "種別"),
+            ("priority", "優先度"),
+            ("milestone", "マイルストーン"),
+            ("component", "カテゴリー"),
+            ("version", "発生バージョン"),
+            ("resolution", "完了理由"),
+            ("estimatedHours", "予定時間"),
+            ("actualHours", "実績時間"),
+            ("customField", "customField"),
+        ];
+        for (field, name) in cases {
+            assert_eq!(change_field_name(field), name, "{field}");
+        }
+    }
 
     #[test]
     fn jst_adds_nine_hours_to_api_time() {
@@ -1697,13 +1745,17 @@ mod tests {
                 comment(
                     3,
                     "## 両方の本文\n\n終わり\u{1b}[2J",
-                    vec![field("status", "未対応", "処理中")],
+                    vec![
+                        field("status", "未対応", "処理中"),
+                        field("customField\u{1b}", "a", "b"),
+                    ],
                 ),
                 comment(
                     2,
                     "",
                     vec![
                         field("limitDate", "", "2026-12-31"),
+                        field("startDate", "2026-12-01", ""),
                         CommentChange::Description(description_diff(
                             "一行目\n二行目\n",
                             "一行目\n二行目を変更\n三行目\n",
@@ -1713,39 +1765,48 @@ mod tests {
                 comment(1, "本文だけのコメント", Vec::new()),
             ],
         );
-        // 最新の1件（本文と変更履歴の両方）だけを出す。
+        // 最新の1件（本文と変更履歴の両方）だけを出す。見出しは作成者と JST の日時だけ、タイトルに課題キーはない。
         let screen = screen(&state);
-        assert!(screen.contains("コメント AAA-1（最新）"), "{screen}");
+        assert!(screen.contains("┌ コメント（最新） ─"), "{screen}");
+        assert!(!screen.contains("コメント AAA-1"), "{screen}");
         assert!(
-            screen.contains("書いた人\\u{1b}  2026-12-02 00:30（JST）  ID 3"),
+            screen.contains("│書いた人\\u{1b}  2026-12-02 00:30 "),
             "{screen}"
         );
-        assert!(screen.contains("status: 未対応 -> 処理中"), "{screen}");
+        assert!(!screen.contains("ID 3"), "{screen}");
+        assert!(screen.contains("│状態  未対応 → 処理中 "), "{screen}");
+        // 表にない項目は API の名前のまま（無害化して）出す。
+        assert!(screen.contains("│customField\\u{1b}  a → b "), "{screen}");
         assert!(screen.contains("## 両方の本文"), "{screen}");
         assert!(screen.contains("終わり\\u{1b}[2J"), "{screen}");
         assert!(!screen.contains("本文だけのコメント"), "{screen}");
 
-        // ひとつ古い項目（変更履歴だけ）: 本文の変更は行単位の差分で出す。
+        // ひとつ古い項目（変更履歴だけ）: 空の値は `未設定`、本文の変更は `詳細` の下に行単位の差分で出す。
         let mut state = state;
         // 詳細 → コメント。
         state.update(Msg::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
         assert_eq!(state.focus, Focus::Comments);
         state.update(Msg::Key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
         let screen = super::tests::screen(&state);
-        assert!(screen.contains("ID 2"), "{screen}");
-        assert!(screen.contains("limitDate:  -> 2026-12-31"), "{screen}");
-        assert!(screen.contains("description:"), "{screen}");
-        assert!(screen.contains("│ 一行目 "), "{screen}");
-        assert!(screen.contains("│-二行目 "), "{screen}");
-        assert!(screen.contains("│+二行目を変更 "), "{screen}");
-        assert!(screen.contains("│+三行目 "), "{screen}");
+        assert!(screen.contains("┌ コメント ─"), "{screen}");
+        assert!(screen.contains("│期限日  未設定 → 2026-12-31 "), "{screen}");
+        assert!(screen.contains("│開始日  2026-12-01 → 未設定 "), "{screen}");
+        let lines: Vec<&str> = screen.lines().collect();
+        let at = lines
+            .iter()
+            .position(|line| line.contains("│詳細 "))
+            .expect(&screen);
+        assert!(lines[at + 1].contains("│ 一行目 "), "{screen}");
+        assert!(lines[at + 2].contains("│-二行目 "), "{screen}");
+        assert!(lines[at + 3].contains("│+二行目を変更 "), "{screen}");
+        assert!(lines[at + 4].contains("│+三行目 "), "{screen}");
 
         // 最古へ直接移る（本文だけのコメント）。
         state.update(Msg::Key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)));
         let screen = super::tests::screen(&state);
-        assert!(screen.contains("コメント AAA-1（最古）"), "{screen}");
+        assert!(screen.contains("┌ コメント（最古） ─"), "{screen}");
         assert!(screen.contains("本文だけのコメント"), "{screen}");
-        assert!(!screen.contains("description:"), "{screen}");
+        assert!(!screen.contains("│詳細 "), "{screen}");
     }
 
     #[test]

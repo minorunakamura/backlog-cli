@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）。
-- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）。
+- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
@@ -645,21 +645,21 @@ jq -c '.items[] | {id, content, f: [.changeLog[].field]}' "$EV/c-all.stdout" > "
 jq -e '.items | length == 24' "$EV/c-all.stdout"
 ```
 
-`c-all.txt` の各行は古い順。1行目が `wi8 本文だけ #01 最古のコメント`、21行目が `status` だけ、22行目が `limitDate` だけ、23行目が本文 `wi8 本文と状態の変更` と `status`、24行目が `description` だけ（本文は空か null）。ID は `jq -r '.items[<n>].id'` で得る（`$ID1`=最古、`$ID24`=最新）。
+`c-all.txt` の各行は古い順。1行目が `wi8 本文だけ #01 最古のコメント`、21行目が `status` だけ、22行目が `limitDate` だけ、23行目が本文 `wi8 本文と状態の変更` と `status`、24行目が `description` だけ（本文は空か null）。画面にコメントの ID は出ないので、各コメントは本文と変更履歴の内容（と見出しの日時）で見分ける。以下「#n」は c-all.txt の n 行目のコメント（#1=最古、#24=最新）。見出しの期待の日時は `jq -r '.items[<n-1>].created'` を JST にした値（`date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'`）。
 
 ### C. 操作と期待結果
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| C1 最新のコメント | `hc send "$TT" "clear; $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップでプロジェクトを開く）、4秒後に `c1a-list`。`$C` の行まで `down`（d1a と同じく画面から数える。更新が最新なら先頭）、`enter`、3秒後に `c1b-newest` | 詳細の画面の下に「コメント $C（最新）」のパネル。1行目が `<作成者>  <作成日時 JST>（JST）  ID $ID24`、続いて `description:` と差分の行 | 画面のテキスト。課題一覧の `> ` の行が `$C` |
+| C1 最新のコメント | `hc send "$TT" "clear; $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップでプロジェクトを開く）、4秒後に `c1a-list`。`$C` の行まで `down`（d1a と同じく画面から数える。更新が最新なら先頭）、`enter`、3秒後に `c1b-newest` | 詳細の画面の下に「コメント（最新）」のパネル（タイトルに課題キーはない）。1行目が `<作成者>  <#24 の作成日時 JST>`（`（JST）` とコメントの ID はない）、続いて `詳細` の行と、その下に差分の行 | 画面のテキスト。課題一覧の `> ` の行が `$C` |
 | C2 本文の差分 | `hc keys "$TT" tab`（コメントへ）、`c2a-diff`。`hc keys "$TT" pagedown pagedown`、`c2b-diff-scrolled` | 差分の行は先頭が ` `（変わらない行）、`-`（版1の行）、`+`（版2の行）。c2a に ` 行 0001: 長い本文…` から並び、`-行 0010: 長い本文の差分の確認に使う行です。…` と `+行 0010: 版2で書き換えた行です。` が続く。c2b は20行進む。最下行がコメントのキーの案内（`←→前後`）でエラーがない | 画面のテキスト |
-| C3 差分の速さ | C2 の各キーの直後（1秒以内）に画面を読む: `hc keys "$TT" pagedown; sleep 0.3; "$S" "$EV" c3a-fast "$TT"`。`hc keys "$TT" pagedown pagedown`（差分の途中へ）、1秒後に `hc keys "$TT" left right` を送って 0.3 秒後に `c3b-back` | c3a が c2b からさらに10行進んだ画面。c3b が再び `ID $ID24` の差分の先頭（`description:` の行。取得し直さずに窓から出し、スクロールは先頭に戻る）。いずれも `取得中` が出ず、キーの後 0.3 秒で反映している | 画面のテキスト。描画1回と差分の計算の時間は「注意」の計測で確かめ、record に書く |
-| C4 本文と変更履歴の両方 | `hc keys "$TT" left`、1秒後に `c4-both` | `ID $ID23`。`status: <状態1以外> -> <状態1>` の行と、空行の後に本文 `wi8 本文と状態の変更` | 画面のテキストと c-all.txt の23行目 |
-| C5 変更履歴だけ | `hc keys "$TT" left`、1秒後に `c5a-due`。`hc keys "$TT" left`、1秒後に `c5b-status` | c5a: `ID $ID22`、`limitDate:  -> 2026-12-31`（変更前が空なら `: ` の後に空白2つ）の行だけで本文なし。c5b: `ID $ID21`、`status: <状態1> -> <状態2>` の行だけ | 画面のテキスト |
-| C6 本文だけ | `hc keys "$TT" left`、1秒後に `c6-body` | `ID $ID20`、変更履歴の行がなく、本文 `wi8 本文だけ #20` | 画面のテキスト |
+| C3 差分の速さ | C2 の各キーの直後（1秒以内）に画面を読む: `hc keys "$TT" pagedown; sleep 0.3; "$S" "$EV" c3a-fast "$TT"`。`hc keys "$TT" pagedown pagedown`（差分の途中へ）、1秒後に `hc keys "$TT" left right` を送って 0.3 秒後に `c3b-back` | c3a が c2b からさらに10行進んだ画面。c3b が再び #24 の差分の先頭（`詳細` の行。取得し直さずに窓から出し、スクロールは先頭に戻る）。いずれも `取得中` が出ず、キーの後 0.3 秒で反映している | 画面のテキスト。描画1回と差分の計算の時間は「注意」の計測で確かめ、record に書く |
+| C4 本文と変更履歴の両方 | `hc keys "$TT" left`、1秒後に `c4-both` | #23。`状態  <状態1以外> → <状態1>` の行と、空行の後に本文 `wi8 本文と状態の変更` | 画面のテキストと c-all.txt の23行目 |
+| C5 変更履歴だけ | `hc keys "$TT" left`、1秒後に `c5a-due`。`hc keys "$TT" left`、1秒後に `c5b-status` | c5a: #22、`期限日  未設定 → 2026-12-31`（変更前が空なので `未設定`）の行だけで本文なし。c5b: #21、`状態  <状態1> → <状態2>` の行だけ | 画面のテキスト |
+| C6 本文だけ | `hc keys "$TT" left`、1秒後に `c6-body` | #20、変更履歴の行がなく、本文 `wi8 本文だけ #20` | 画面のテキスト |
 | C7 窓の端を越える | `hc keys "$TT"` に `left` を15回（`#05` へ。最新の20件の窓の最古）、2秒後に `c7a-window-oldest`。`hc keys "$TT" left`、すぐに `c7b-fetching`、3秒後に `c7c-older` | c7a: `wi8 本文だけ #05`、タイトルに `（最古）` がない。c7b: タイトルに `取得中`（速いと見えない）。c7c: `wi8 本文だけ #04`（`maxId=$ID5` の続きの4件を窓の前に足した）。続けて `hc keys "$TT" left left left`、1秒後に `c7d-oldest-by-steps`: `wi8 本文だけ #01 最古のコメント` とタイトル `（最古）`。さらに `left` を送っても変わらない（`c7e-stay`） | 画面のテキスト。要求の引数（`maxId` つきの降順）は自動テスト `tui::state::tests::moving_past_oldest_in_window_fetches_older_page_with_max_id` が保証する |
-| C8 最新・最古へ直接 | `hc keys "$TT" r`、3秒後に `c8a-refreshed`。`hc keys "$TT" home`、すぐに `c8b-fetching-oldest`、3秒後に `c8c-oldest`。`hc keys "$TT" end`、3秒後に `c8d-newest`。`hc keys "$TT" g`、3秒後に `c8e-oldest-again`。`hc keys "$TT" shift+g`（`G`。`hc keys "$TT" G` は小文字の `g` として届くので使わない）、3秒後に `c8f-newest-shift-g` | c8a: `r` で最新の20件に置き換わり、`ID $ID24`（最新）、エラーなし。c8c: 1件ずつたどらずに `ID $ID1`、`wi8 本文だけ #01 最古のコメント`、タイトル `（最古）`。c8d: `ID $ID24`、`（最新）`。c8e: `ID $ID1`。c8f: `ID $ID24` | 画面のテキスト。全件を取得しないこと（`order=asc` の1ページだけ）は自動テスト `tui::state::tests::jumping_to_oldest_outside_window_fetches_only_the_oldest_page` が保証する。画面では、c8c が1回の取得（3秒以内）で出ることを見る |
-| C9 別の課題へ移る | `hc keys "$TT" esc`（課題一覧へ。最下行が課題一覧の案内 `←→ページ` になる）、`hc keys "$TT" down enter`、3秒後に `c9a-other`。`hc keys "$TT" esc up enter`、3秒後に `c9b-back` | c9a: コメントのパネルのタイトルが開いた課題のキーに変わり、`$C` のコメントが残らない（コメントがない課題は `コメントはありません`）。c9b: `$C` の最新 `ID $ID24`（`（最新）`）に戻る（`$C` のコメントは C8 の後の表示ではなく、開き直しで取り直した最新） | 詳細とコメントのパネルのタイトルのキー。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::comments_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する |
+| C8 最新・最古へ直接 | `hc keys "$TT" r`、3秒後に `c8a-refreshed`。`hc keys "$TT" home`、すぐに `c8b-fetching-oldest`、3秒後に `c8c-oldest`。`hc keys "$TT" end`、3秒後に `c8d-newest`。`hc keys "$TT" g`、3秒後に `c8e-oldest-again`。`hc keys "$TT" shift+g`（`G`。`hc keys "$TT" G` は小文字の `g` として届くので使わない）、3秒後に `c8f-newest-shift-g` | c8a: `r` で最新の20件に置き換わり、#24（`詳細` と差分。最新）、エラーなし。c8c: 1件ずつたどらずに #1、`wi8 本文だけ #01 最古のコメント`、タイトル `（最古）`。c8d: #24、`（最新）`。c8e: #1。c8f: #24 | 画面のテキスト。全件を取得しないこと（`order=asc` の1ページだけ）は自動テスト `tui::state::tests::jumping_to_oldest_outside_window_fetches_only_the_oldest_page` が保証する。画面では、c8c が1回の取得（3秒以内）で出ることを見る |
+| C9 別の課題へ移る | `hc keys "$TT" esc`（課題一覧へ。最下行が課題一覧の案内 `←→ページ` になる）、`hc keys "$TT" down enter`、3秒後に `c9a-other`。`hc keys "$TT" esc up enter`、3秒後に `c9b-back` | c9a: 詳細のパネルのタイトルが開いた課題のキーに変わり、コメントのパネルに `$C` のコメント（#24 の差分）が残らない（コメントがない課題は `コメントはありません`）。c9b: `$C` の最新 #24（`（最新）`）に戻る（`$C` のコメントは C8 の後の表示ではなく、開き直しで取り直した最新） | 詳細のパネルのタイトルのキーとコメントの内容。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::comments_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する |
 | C10 再取得の失敗 | 実 Backlog では起こさない（意図的な障害は禁止） | 再取得の失敗で、元の窓と表示位置を保ち、最下行にエラーを出す | 自動テスト `tui::state::tests::failed_comments_refresh_keeps_window_and_position`。record には「実 Backlog では未確認、自動テストで保証」と書く |
 | C11 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題を選んでコメントを読み、古い方・新しい方、最古・最新へ移る。本文の変更の差分の色（削除が赤、追加が緑。`NO_COLOR=1` では色なし）を見る | 1件ずつ読めて、差分の色が出る | ユーザーの目視 |
 
@@ -671,7 +671,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 ### 証拠
 
-`*.screen`、`seed-comments.txt`、`long-body-size.txt`、`c-all.*`、`c-all.txt`、`diff-timing.txt`（`measure-diff.sh` の出力）、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの期待と観測（コメントの ID、タイトルの `（最古）`/`（最新）`、差分の行、キーから画面の反映までの時間）と、seed で足した件数、長い本文の大きさ（行数とバイト数）と差分の計測結果、429 の有無、未確認の範囲（再取得の失敗、応答の順、色）を書く。
+`*.screen`、`seed-comments.txt`、`long-body-size.txt`、`c-all.*`、`c-all.txt`、`diff-timing.txt`（`measure-diff.sh` の出力）、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの期待と観測（どのコメントか（#n）、タイトルの `（最古）`/`（最新）`、差分の行、キーから画面の反映までの時間）と、seed で足した件数、長い本文の大きさ（行数とバイト数）と差分の計測結果、429 の有無、未確認の範囲（再取得の失敗、応答の順、色）を書く。
 
 ### 注意
 
@@ -921,9 +921,9 @@ $R "$EV" k7-before "$BLT" --profile verify2   # 設定の編集の前: 終了 1�
 | --- | --- | --- | --- |
 | K1 本文だけの追加（nvim で日本語） | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `k1a-list`（先頭が `$I`）。`hc keys "$TT" a`、3秒後に `k1b-form`。`hc keys "$TT" e`、2秒後に `k1c-nvim` と `pgrep -fl 'nvim /'`。`hc keys "$TT" i`、`hc send "$TT" "wi12 本文だけのコメント 日本語"`、`hc send "$TT" "二行目 か゛と絵文字 👍"`、`hc keys "$TT" esc`、`hc keys "$TT" shift+g d d`（最後の空行を消す）、`hc keys "$TT" shift+z shift+z`、1秒後に `k1d-after-nvim`。`hc keys "$TT" enter`、`k1e-confirm`。`hc keys "$TT" y`、すぐに `hc keys "$TT" y enter y`、`k1f-sending`、3秒後に `k1g-result`。`esc`。`n1=$(cl l1)`、`C1=$(jq '.items[-1].id' "$EV/l1.stdout")` | k1b: 「コメントの追加 $I」の枠、`本文: なし`、状態・完了理由・担当者の3つの一覧で、状態 `$ST1N` と担当者 `自分` が `[x]`、完了理由は `[x]` なし。最下行が `e editor で編集`。k1c: nvim が `bl-body-*.md` を開く（引数は一時ファイルだけ）。k1d: 追加のキーなしで画面が正しく出て `本文: 2行 wi12 本文だけのコメント 日本語`。k1e: 「コメントの追加の確認 $I」、`本文: 2行 …` の1行だけ（変更の行なし）、`y で送信`。k1g: `コメントを追加しました: $I`。件数が `n0+1`（重ねた `y` で二重に追加されない）で、最新1件の本文が nvim で書いた2行（末尾の改行つき）、変更履歴なし | 画面、`[ $n1 = $((n0+1)) ]`、`cmp <(jq -j '.items[-1].content' "$EV/l1.stdout") <(printf 'wi12 本文だけのコメント 日本語\n二行目 か\343\202\233と絵文字 👍\n')`（`か゛` は か + U+309B（単独の濁点）。hc send で入力した文字のまま保存される）、`last l1` の `fields` が `[]` |
 | K2 変更つきの追加（`PATCH issue` の1回） | 5秒あけて `a`、3秒後に `e`、`i`、`hc send "$TT" "wi12 変更つき"`、`esc`、`shift+g d d`、`shift+z shift+z`。`tab`（状態）`j space`（`$ST2N`）、`tab`（完了理由）`j space`（`$RS1N`）、`tab`（担当者）`space`（`自分` を外す）、`k2a-form`。`enter`、`k2b-confirm`。`y`、3秒後に `k2c-result`、`esc`。`view i2`、`n2=$(cl l2)` | k2b: `本文: 1行 wi12 変更つき`、`状態: $ST1N -> $ST2N`、`完了理由: なし -> $RS1N`、`担当者: <自分の名前> -> （解除）` の4行。k2c: `コメントを追加しました: $I`。i2: 状態 `$ST2`、完了理由 `$RS1`、担当者 null。件数が `n1+1`（POST が別に出ていない）で、最新1件に本文と `assigner`、`resolution`、`status` の3つの変更履歴が同じ1件にある | 画面。`jq -e --argjson s $ST2 --argjson r $RS1 '.status.id==$s and .resolution.id==$r and .assignee==null' i2.stdout`、`[ $n2 = $((n1+1)) ]`、`last l2` が `{"content":"wi12 変更つき\n","fields":["assigner","resolution","status"]}` |
-| K3 変更履歴だけの追加と、その項目の編集の拒否 | 5秒あけて `a`、3秒後に `tab space`（状態を候補の先頭 `$ST1N` に）、`enter`、`k3a-confirm`、`y`、3秒後に `k3b-result`、`esc`。`n3=$(cl l3)`。`hc keys "$TT" enter tab`（詳細の画面を開いてコメントのパネルへ）、2秒後に `k3c-comments`。`hc keys "$TT" e`、`k3d-refused` | k3a: `本文: なし` と `状態: $ST2N -> $ST1N` の2行。件数が `n2+1`、最新1件は本文が空（null か `""`）で `status` の変更履歴1つ。k3c: コメントのパネルに最新の1件（`status: … -> …` の行だけ、`（最新）`）。k3d: フォームを開かず、最下行に `入力エラー: 本文のない変更履歴だけの項目は編集できません` | 画面。`[ $n3 = $((n2+1)) ]`、`jq -e '.items[-1]\|((.content//"")=="") and ([.changeLog[].field]==["status"])' l3.stdout` |
-| K4 自分のコメントの本文の編集 | コメントのパネルで `left left`（`ID $C1` を出す）、`k4a-c1`。`e`、`k4b-form`。`enter`、`k4c-no-change`。`e`、2秒後に `shift+g o`、`hc send "$TT" "三行目 編集で追加"`、`esc`、`d d`、`shift+z shift+z`、1秒後に `k4d-form-edited`。`enter`、`k4e-confirm`。`y`、すぐに `y enter y`、3秒後に `k4f-result`、`esc`。`$R "$EV" c1-after "$BL" issue comment view "$I" "$C1" --json`、`n4=$(cl l4)` | k4b: 「コメントの編集 $I ID $C1」、`本文: 2行 wi12 本文だけのコメント 日本語`、一覧なし。k4c: 確認画面へ進まず `入力エラー: 変更がありません（送信しません）`。k4e: `本文: 2行 … -> 3行 …`。k4f: `コメントを編集しました: $I`。c1-after の本文が K1 の2行に `三行目 編集で追加\n` を足した3行。件数は `n3` のまま（編集で増えない） | 画面。`cmp <(jq -j .content c1-after.stdout) <(printf 'wi12 本文だけのコメント 日本語\n二行目 か\343\202\233と絵文字 👍\n三行目 編集で追加\n')`、`[ $n4 = $n3 ]` |
-| K5 空の本文の拒否 | コメントのパネルで `left left`（`ID $C1`）、`e`、`e`、2秒後に `g g d shift+g`、`shift+z shift+z`、`k5a-empty-form`。`enter`、`k5b-refused`。`esc`、`k5c-discard`、`y`。`$R "$EV" c1-after-k5 "$BL" issue comment view "$I" "$C1" --json` | k5a: `本文: なし`。k5b: 確認画面へ進まず `入力エラー: 本文が空です（送信しません）`。k5c: 破棄の確認。c1-after-k5 の `content` と `updated` が c1-after と同じ | 画面、`diff <(jq -S '{content,updated}' c1-after.stdout) <(jq -S '{content,updated}' c1-after-k5.stdout)` |
+| K3 変更履歴だけの追加と、その項目の編集の拒否 | 5秒あけて `a`、3秒後に `tab space`（状態を候補の先頭 `$ST1N` に）、`enter`、`k3a-confirm`、`y`、3秒後に `k3b-result`、`esc`。`n3=$(cl l3)`。`hc keys "$TT" enter tab`（詳細の画面を開いてコメントのパネルへ）、2秒後に `k3c-comments`。`hc keys "$TT" e`、`k3d-refused` | k3a: `本文: なし` と `状態: $ST2N -> $ST1N` の2行。件数が `n2+1`、最新1件は本文が空（null か `""`）で `status` の変更履歴1つ。k3c: コメントのパネルに最新の1件（`状態  … → …` の行だけ、`（最新）`）。k3d: フォームを開かず、最下行に `入力エラー: 本文のない変更履歴だけの項目は編集できません` | 画面。`[ $n3 = $((n2+1)) ]`、`jq -e '.items[-1]\|((.content//"")=="") and ([.changeLog[].field]==["status"])' l3.stdout` |
+| K4 自分のコメントの本文の編集 | コメントのパネルで `left left`（`$C1` の本文 `wi12 本文だけのコメント 日本語` を出す。パネルに ID は出ない）、`k4a-c1`。`e`、`k4b-form`。`enter`、`k4c-no-change`。`e`、2秒後に `shift+g o`、`hc send "$TT" "三行目 編集で追加"`、`esc`、`d d`、`shift+z shift+z`、1秒後に `k4d-form-edited`。`enter`、`k4e-confirm`。`y`、すぐに `y enter y`、3秒後に `k4f-result`、`esc`。`$R "$EV" c1-after "$BL" issue comment view "$I" "$C1" --json`、`n4=$(cl l4)` | k4b: 「コメントの編集 $I ID $C1」、`本文: 2行 wi12 本文だけのコメント 日本語`、一覧なし。k4c: 確認画面へ進まず `入力エラー: 変更がありません（送信しません）`。k4e: `本文: 2行 … -> 3行 …`。k4f: `コメントを編集しました: $I`。c1-after の本文が K1 の2行に `三行目 編集で追加\n` を足した3行。件数は `n3` のまま（編集で増えない） | 画面。`cmp <(jq -j .content c1-after.stdout) <(printf 'wi12 本文だけのコメント 日本語\n二行目 か\343\202\233と絵文字 👍\n三行目 編集で追加\n')`、`[ $n4 = $n3 ]` |
+| K5 空の本文の拒否 | コメントのパネルで `left left`（`$C1` の本文を出す）、`e`、`e`、2秒後に `g g d shift+g`、`shift+z shift+z`、`k5a-empty-form`。`enter`、`k5b-refused`。`esc`、`k5c-discard`、`y`。`$R "$EV" c1-after-k5 "$BL" issue comment view "$I" "$C1" --json` | k5a: `本文: なし`。k5b: 確認画面へ進まず `入力エラー: 本文が空です（送信しません）`。k5c: 破棄の確認。c1-after-k5 の `content` と `updated` が c1-after と同じ | 画面、`diff <(jq -S '{content,updated}' c1-after.stdout) <(jq -S '{content,updated}' c1-after-k5.stdout)` |
 | K6 本文も変更もない追加の拒否 | `view i5`。`a`、3秒後に `enter`、`k6a-refused`。`esc`、`k6b-closed`。`view i6`、`n6=$(cl l6)` | k6a: 確認画面へ進まず `入力エラー: 本文も変更もありません（送信しません）`。k6b: 破棄の確認なしで閉じる。件数は `n4` のまま、i6 の `updated` が i5 と同じ | 画面、`[ $n6 = $n4 ]`、`[ "$(jq -r .updated "$EV/i5.stdout")" = "$(jq -r .updated "$EV/i6.stdout")" ]` |
 | K7 設定ファイルの編集（次回の起動から反映） | `k7-before`（準備）が終了 1。bl の主画面（フォームなし）で `hc keys "$TT" s`、2秒後に `k7a-nvim` と `pgrep -fl 'nvim /'`。`hc keys "$TT" g shift+q`（Ex mode）、`hc send "$TT" "%!$JQ '.profiles.verify2 = .profiles.default'"`、`hc send "$TT" "wq"`、1秒後に `k7b-after-nvim`。`jq -e '.profiles.verify2 == .profiles.default' "$T/xdg/backlog/config.json"`。`hc keys "$TT" r`、2秒後に `k7c-still-running`。`q`、`hc send "$TT" "clear; $BLT --profile verify2"`、4秒後に `k7d-next-start`、`q` | k7-before: 標準エラーに `設定エラー:` と `verify2`。k7a: nvim が `$T/xdg/backlog/config.json` を直接開く（pgrep の引数がそのパスだけ。一時ファイルではない）。k7b: 追加のキーなしで画面が正しく出て、最下行に `設定ファイルの変更は次回の起動から反映します`。k7c: 起動中の bl はそのまま動く（取得し直してもエラーなし）。k7d: 編集前は起動できなかった `--profile verify2` で起動し、スペース名とプロジェクト一覧が出る | `.exit`、`.stderr`、画面、pgrep、`jq -e` |
 | K8 設定ファイルの editor の異常終了 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `s`、2秒後に `hc keys "$TT" o`、`hc send "$TT" "壊す行"`、`esc`、`g shift+q`、`hc send "$TT" cq`、1秒後に `k8-after-cq`。`jq -e . "$T/xdg/backlog/config.json"` | 最下行に `editor（nvim）が失敗しました（exit status: 1）`。設定ファイルは JSON のまま（`壊す行` を含まない） | 画面、`jq -e`、`grep -c 壊す行` が 0 |
@@ -1066,3 +1066,81 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 作る課題は X の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
 - 自動テストが担う保証: 日付の整形（`jst_adds_nine_hours_to_api_time`、`jst_date_is_the_date_in_jst`）、バッジの色と `NO_COLOR`（`badge_uses_backlog_color_and_only_brackets_without_color`）、パネルの形と更新日時を出さないこと（`detail_panel_shows_badges_dates_attributes_then_body`）、長い名前での日付の回り込み（`detail_first_line_moves_dates_to_the_next_line_when_names_are_long`）、応答の読み取り（`tui::state::tests::parse_issue_detail_takes_colors_dates_and_attributes`）、無害化（`markdown_project_body_is_formatted`）。
+
+## Work Item #31: コメントのパネル
+
+- 担当: Y1〜Y6 は Agent（Worker が実行し、Root が自分で再実行して照合する）。Y7（色、実 Backlog との見た目の近さ、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と更新、期待値は `bl-cli`（`target/debug/bl-cli`）。`bl-cli` で変えられない発生バージョン・予定時間・実績時間（とカテゴリー）は `scripts/api-issue-extra.sh`（Backlog API の `PATCH /issues/:key` を1回。送れる項目は `categoryId[]`、`versionId[]`、`estimatedHours`、`actualHours` だけ）。実 Backlog の `default` profile。
+- 書込み: 準備で `bl-cli issue create` で課題 Y を1件だけ作り（件名の先頭 `[bl-verify] wi31 <日時>`）、Y にだけ `bl-cli issue update` を3回と `api-issue-extra.sh patch` を1回送る（変更履歴だけのコメントが4件できる）。カテゴリーはプロジェクトに候補があるときだけ送る（作らない）。`bl` は GET だけ。他の課題、プロジェクトの設定、カテゴリーとバージョンは変更しない。削除はできないので課題とコメントは残る。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`stty size`）。先頭のプロジェクトに状態、優先度、種別が2つ以上、マイルストーン（バージョン）が2つ以上、完了理由が1つ以上ある。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- コメントのパネルの形（設計書「画面構成（2026-12-03 見直し）」の「コメントのパネル」）: タイトルは ` コメント ` に、端なら `（最新）`、`（最古）`、`（最古・最新）` を付ける（課題キーは出さない）。1行目の見出しは `<作成者>  <YYYY-MM-DD HH:MM>`（JST。コメントの ID と `（JST）` は出さない）。変更履歴は1項目1行で `<項目名>  <変更前> → <変更後>`、空の値は `未設定`、値は API の値のまま。項目名の対応は設計書「画面構成（2026-12-03 見直し）」の「コメントのパネル」のとおり（準備の `names` と同じ）。`詳細` の行の下に本文の行単位の差分（` `、`-`、`+`）。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+for c in issue-type status milestone; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+$R "$EV" priority-json "$BL" priority list --json
+$R "$EV" resolution-json "$BL" resolution list --json
+$R "$EV" category-json .pi/skills/verify-project/scripts/api-issue-extra.sh categories "$P"
+"$BL" project list --json | jq --arg p "$P" '.items[] | select(.projectKey==$p) | .chartEnabled' | tee "$EV/chart-enabled.txt"
+v() { jq -r ".items[$2].$3" "$EV/$1-json.stdout"; }
+CAT=$(jq -r '.[0].id // empty' "$EV/category-json.stdout")   # 空ならカテゴリーは送らない（未検証に残す）
+TAG="[bl-verify] wi31 $(date +%Y%m%d-%H%M%S)"
+printf 'wi31 本文の一行目\n二行目\n' > "$T/y-body-1.txt"
+printf 'wi31 本文の一行目\n二行目を変更\n三行目\n' > "$T/y-body-2.txt"
+$R "$EV" create-y "$BL" issue create -p "$P" --title "$TAG Y" --issue-type "$(v issue-type 0 name)" --priority "$(v priority 0 name)" --body-file "$T/y-body-1.txt" --json
+Y=$(jq -r .issueKey "$EV/create-y.stdout")
+# 変更履歴 #1: 件名と本文
+$R "$EV" u1 "$BL" issue update "$Y" --title "$TAG Y2" --body-file "$T/y-body-2.txt" --json
+# 変更履歴 #2: 種別、優先度、状態、担当者、マイルストーン、開始日と期限日（空→値）
+$R "$EV" u2 "$BL" issue update "$Y" --issue-type "$(v issue-type 1 name)" --priority "$(v priority 1 name)" --status "$(v status 1 name)" \
+  --assignee self --milestone "$(v milestone 0 name)" --start-date 2026-12-10 --due-date 2026-12-31 --json
+# 変更履歴 #3: 完了理由（空→値）、開始日と期限日（値→空）
+$R "$EV" u3 "$BL" issue update "$Y" --resolution "$(v resolution 0 name)" --clear start-date --clear due-date --json
+# 変更履歴 #4: 発生バージョン、予定時間、実績時間（とカテゴリー）
+$R "$EV" u4 .pi/skills/verify-project/scripts/api-issue-extra.sh patch "$Y" "versionId[]=$(v milestone 1 id)" estimatedHours=1.5 actualHours=0.5 ${CAT:+"categoryId[]=$CAT"}
+jq -e 'has("issueKey")' "$EV/u4.stdout" > /dev/null && echo U4_OK   # helper は課題キーと4項目だけを出す（ユーザー情報は出さない）
+$R "$EV" y-comments "$BL" issue comment list "$Y" --order asc --limit 100 --json
+jq -c '.items[] | {created, author: .createdUser.name, c: [.changeLog[] | {field, originalValue, newValue}]}' "$EV/y-comments.stdout" > "$EV/y-changes.txt"
+# 画面の期待の行（description 以外の変更履歴）。コメントごとに1行のファイル y-expected-<n>.txt
+names='{"summary":"件名","description":"詳細","status":"状態","limitDate":"期限日","startDate":"開始日","assigner":"担当者","issueType":"種別","priority":"優先度","milestone":"マイルストーン","component":"カテゴリー","version":"発生バージョン","resolution":"完了理由","estimatedHours":"予定時間","actualHours":"実績時間"}'
+n=$(jq '.items | length' "$EV/y-comments.stdout")
+for i in $(seq 1 "$n"); do
+  jq -r --argjson m "$names" --argjson i $((i-1)) '.items[$i].changeLog[] | select(.field != "description")
+    | "\($m[.field] // .field)  \(if (.originalValue // "") == "" then "未設定" else .originalValue end) → \(if (.newValue // "") == "" then "未設定" else .newValue end)"' \
+    "$EV/y-comments.stdout" > "$EV/y-expected-$i.txt"
+  jq -r --argjson i $((i-1)) '.items[$i].created' "$EV/y-comments.stdout" | xargs -I{} date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' {} '+%Y-%m-%d %H:%M' > "$EV/y-heading-$i.txt"
+done
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+```
+
+`y-changes.txt` は古い順に4件（#1〜#4）。プロジェクトのチャートが無効（`project list --json` の `chartEnabled` が false）だと、開始日、予定時間、実績時間はエラーなしに保存されず、変更履歴にも出ない（2026-12-04 の初回実行で確認）。そのときは `startDate`、`estimatedHours`、`actualHours` の行がなく、#3 の開始日の解除も記録されない。`chartEnabled` と、どの API の項目名で届いたか（`changeLog[].field`）を record に書く。
+
+### Y. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| Y1 最新の変更履歴 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `y1a-list`（先頭行が `$Y`）。`hc keys "$TT" enter`、3秒後に `hc keys "$TT" tab`、`y1b-newest` | コメントのパネルのタイトルが ` コメント（最新） `（`$Y` も `$P` も含まない）。1行目が `<自分の名前>  <y-heading-n.txt>`（`n` は最新。`（JST）` と `ID` がない）。y-expected-n.txt の各行がパネルの行にそのまま出る（`発生バージョン  未設定 → <名前>`。チャートが有効なら `予定時間  未設定 → 1.5`、`実績時間  未設定 → 0.5` も） | 画面のコメントのパネルの行（`grep -n '┌ コメント'` 以降）。`while IFS= read -r l; do grep -qF "│$l" y1b-newest.screen \|\| echo "MISSING $l"; done < y-expected-n.txt` が何も出さない。タイトルの行に `$Y` がない |
+| Y2 値→空の `未設定` | `hc keys "$TT" left`、1秒後に `y2-resolution` | #3: `完了理由  未設定 → <完了理由>`、`期限日  2026-12-31 → 未設定`（開始日が保存されていれば `開始日  2026-12-10 → 未設定`）。タイトルに `（最新）` も `（最古）` もない（` コメント `） | Y1 と同じ照合（y-expected-3.txt） |
+| Y3 空→値と日本語の項目名 | `hc keys "$TT" left`、1秒後に `y3-many` | #2: `種別  <種別1> → <種別2>`、`優先度  …`、`状態  <状態1> → <状態2>`、`担当者  未設定 → <自分の名前>`、`マイルストーン  未設定 → <マイルストーン>`、`期限日  未設定 → 2026-12-31`（と `開始日`）。パネルに入らなければ `down` でスクロールして `y3-many-scrolled` | Y1 と同じ照合（y-expected-2.txt。スクロール前後の画面を合わせて） |
+| Y4 件名と本文の差分 | `hc keys "$TT" left`、1秒後に `y4-oldest` | #1、タイトル ` コメント（最古） `。`件名  $TAG Y → $TAG Y2` の行と、`詳細` の行の直後に ` wi31 本文の一行目`、`-二行目`、`+二行目を変更`、`+三行目` の順 | 画面。`詳細` の行番号の次の4行 |
+| Y5 最新へ戻る | `hc keys "$TT" end`、1秒後に `y5-newest` | Y1 と同じ #4 の表示と ` コメント（最新） ` | 画面 |
+| Y6 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`y6-after-q` | `bl exit=0` | 画面 |
+| Y7 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、変更履歴のある課題のコメントを読む | 項目名が日本語で、見た目が実 Backlog の変更履歴に近い。差分の色（削除が赤、追加が緑） | ユーザーの目視 |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`chart-enabled.txt`、`create-y.*`、`u1.*`〜`u4.*`、`y-comments.*`、`y-changes.txt`、`y-expected-*.txt`、`y-heading-*.txt`、`*-json.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー Y、各変更履歴の `changeLog[].field`（API の項目名が何で届いたか）、各ケースの期待と観測（タイトル、見出し、照合の `MISSING` の有無、差分の行）、429 の有無、未確認の範囲（カテゴリーの候補がなければ `component`、チャートが無効なら `startDate`・`estimatedHours`・`actualHours`、色、Y7）を書く。
+
+### 注意
+
+- 作る課題は Y の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
+- `api-issue-extra.sh` は API key を `curl -K -`（標準入力）で渡し、argv と証拠に出さない。Y 以外の課題に使わない。カテゴリーやバージョンを作らない。
+- 自動テストが担う保証: 見出しの形、タイトルに課題キーがないこと、`（最新）`/`（最古）`、日本語の項目名と表にない項目、`未設定`、`詳細` の下の差分、無害化（`tui::view::tests::comment_shows_heading_changes_diff_and_body_one_at_a_time`）、差分の行（`tui::state::tests::description_diff_marks_removed_and_added_lines`）。
