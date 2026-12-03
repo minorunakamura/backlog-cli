@@ -81,10 +81,15 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     limits
 }
 
+/// ダイアログとフォームの幅。本文の領域の左右を2桁ずつ空ける。
+fn dialog_width(body: Rect) -> u16 {
+    body.width.saturating_sub(4)
+}
+
 /// 検索のダイアログ。本文の領域の中央に重ねる。
 fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, style: &Styles) {
     let area = body.centered(
-        Constraint::Length(body.width.min(76)),
+        Constraint::Length(dialog_width(body)),
         Constraint::Length(body.height.min(20)),
     );
     frame.render_widget(Clear, area);
@@ -197,7 +202,7 @@ fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, styl
 /// 課題の作成と更新のフォーム。本文の領域の中央に重ねる。確認画面と送信の結果も同じ枠に出す。
 fn draw_create(frame: &mut Frame, form: &CreateForm, body: Rect, style: &Styles) {
     let area = body.centered(
-        Constraint::Length(body.width.min(80)),
+        Constraint::Length(dialog_width(body)),
         Constraint::Length(body.height.min(22)),
     );
     frame.render_widget(Clear, area);
@@ -238,12 +243,13 @@ fn draw_create_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &St
     ) {
         return draw_comment_form(frame, form, area, style);
     }
+    // 見た目の順は `Tab` の順（件名 → 候補の 3列×2段 → 日付 → 本文）。
     // 下の行は、エラーと書込みの結果の文が切れないよう2行で折り返す。
-    let [summary, dates, description, lists, message] = Layout::vertical([
+    let [summary, lists, dates, description, message] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(6),
         Constraint::Length(1),
         Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Min(3),
         Constraint::Length(2),
     ])
     .areas(area);
@@ -282,21 +288,31 @@ fn draw_create_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &St
     );
 
     let update = matches!(form.target, FormTarget::Update(_));
-    let mut titles = vec![
-        (CreateField::IssueType, " 種別* "),
-        (CreateField::Priority, " 優先度* "),
-        (CreateField::Assignee, " 担当者 "),
-        (CreateField::Milestone, " マイルストーン "),
-    ];
+    let [upper, lower] = Layout::vertical([Constraint::Fill(1); 2]).areas(lists);
     if update {
-        titles.extend([
+        let upper_titles = [
+            (CreateField::IssueType, " 種別* "),
+            (CreateField::Priority, " 優先度* "),
             (CreateField::Status, " 状態* "),
+        ];
+        let lower_titles = [
             (CreateField::Resolution, " 完了理由 "),
-        ]);
-        // 項目の順（Tab の順）に並べる。
-        titles.sort_by_key(|(field, _)| form.fields().iter().position(|f| f == field));
+            (CreateField::Assignee, " 担当者 "),
+            (CreateField::Milestone, " マイルストーン "),
+        ];
+        draw_form_lists(frame, form, &upper_titles, upper, style);
+        draw_form_lists(frame, form, &lower_titles, lower, style);
+    } else {
+        let upper_titles = [
+            (CreateField::IssueType, " 種別* "),
+            (CreateField::Priority, " 優先度* "),
+            (CreateField::Assignee, " 担当者 "),
+        ];
+        // マイルストーンは 3列分の幅を1つで使う。
+        let lower_titles = [(CreateField::Milestone, " マイルストーン ")];
+        draw_form_lists(frame, form, &upper_titles, upper, style);
+        draw_form_lists(frame, form, &lower_titles, lower, style);
     }
-    draw_form_lists(frame, form, &titles, lists, style);
 
     let line = if form.stage == CreateStage::Discarding {
         Line::styled("入力を破棄しますか？ y 破棄して閉じる  n 戻る", style.error)
@@ -1871,6 +1887,7 @@ mod tests {
             press(&mut state, KeyCode::Char(c));
         }
         press(&mut state, KeyCode::Tab);
+        press(&mut state, KeyCode::Tab);
         press(&mut state, KeyCode::Char(' '));
         let screen = sized_screen(&state, 100, 40);
         assert!(screen.contains(" 検索 "), "{screen}");
@@ -1882,7 +1899,6 @@ mod tests {
         assert!(!screen.contains("（無効）"), "{screen}");
 
         // 全プロジェクトでは、状態とマイルストーンを使わないと分かる。
-        press(&mut state, KeyCode::BackTab);
         press(&mut state, KeyCode::BackTab);
         press(&mut state, KeyCode::Char(' '));
         let screen = sized_screen(&state, 100, 40);
@@ -2284,6 +2300,97 @@ mod tests {
             ),
             "{screen}"
         );
+    }
+
+    #[test]
+    fn update_form_lays_out_lists_in_three_columns_by_two_rows_with_readable_milestone_at_100_columns()
+     {
+        const MILESTONE: &str = "二〇二七年度上期リリース";
+        let mut state = state_with_detail(true, "本文");
+        let effects = press(&mut state, KeyCode::Char('u'));
+        let [Effect::FetchUpdateOptions { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let candidate = |id, name: &str| Candidate {
+            id,
+            name: name.to_string(),
+        };
+        state.update(Msg::UpdateOptionsLoaded {
+            generation: *generation,
+            result: Ok(UpdateOptions {
+                candidates: CreateCandidates {
+                    issue_types: vec![candidate(41, "タスク")],
+                    priorities: vec![candidate(51, "高")],
+                    statuses: vec![candidate(11, "未対応")],
+                    resolutions: vec![candidate(0, "対応済み")],
+                    users: vec![candidate(21, "自分の名前")],
+                    milestones: vec![candidate(31, MILESTONE)],
+                    myself_id: 21,
+                },
+                current: NewIssue {
+                    project_id: 1,
+                    summary: "件名".to_string(),
+                    issue_type_id: Some(41),
+                    priority_id: Some(51),
+                    status_id: Some(11),
+                    milestone_ids: vec![31],
+                    ..NewIssue::default()
+                },
+            }),
+        });
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
+        assert!(screen.contains(&format!("[x] {MILESTONE}")), "{screen}");
+        // 件名 → 候補の上段（種別・優先度・状態）→ 下段（完了理由・担当者・マイルストーン）→ 日付 → 本文。
+        let row = |needle: &str| {
+            lines
+                .iter()
+                .position(|l| l.contains(needle))
+                .unwrap_or_else(|| panic!("{needle} {screen}"))
+        };
+        let upper = row(" 種別* ");
+        assert!(
+            lines[upper].find(" 種別* ") < lines[upper].find(" 優先度* ")
+                && lines[upper].find(" 優先度* ") < lines[upper].find(" 状態* "),
+            "{screen}"
+        );
+        let lower = row(" 完了理由 ");
+        assert!(
+            lines[lower].find(" 完了理由 ") < lines[lower].find(" 担当者 ")
+                && lines[lower].find(" 担当者 ") < lines[lower].find(" マイルストーン "),
+            "{screen}"
+        );
+        assert!(row("件名*: 件名") < upper, "{screen}");
+        assert!(upper < lower, "{screen}");
+        assert!(lower < row("開始日: "), "{screen}");
+        assert_eq!(row("開始日: "), row("期限日: "), "{screen}");
+        assert!(row("開始日: ") < row("本文: "), "{screen}");
+    }
+
+    #[test]
+    fn create_form_puts_only_the_milestone_on_the_second_row() {
+        let state = with_create_form();
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        let row = |needle: &str| {
+            lines
+                .iter()
+                .position(|l| l.contains(needle))
+                .unwrap_or_else(|| panic!("{needle} {screen}"))
+        };
+        let upper = row(" 種別* ");
+        assert!(lines[upper].contains(" 優先度* "), "{screen}");
+        assert!(lines[upper].contains(" 担当者 "), "{screen}");
+        let lower = row(" マイルストーン ");
+        assert!(upper < lower, "{screen}");
+        // 2段目はマイルストーン1つで、3列分の幅を使う。
+        let lower_line = lines[lower].replace(" マイルストーン ", "");
+        assert_eq!(lower_line.matches('┌').count(), 1, "{screen}");
+        assert_eq!(lower_line.matches('┐').count(), 1, "{screen}");
+        assert!(row("件名*: 日本語の件名") < upper, "{screen}");
+        assert!(lower < row("開始日: "), "{screen}");
+        assert!(row("開始日: ") < row("本文: 2行 一行目"), "{screen}");
     }
 
     #[test]

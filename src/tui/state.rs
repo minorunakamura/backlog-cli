@@ -112,22 +112,22 @@ pub struct Candidates {
     pub myself_id: u64,
 }
 
-/// 検索のダイアログの項目。`Tab` でこの順に移る。
+/// 検索のダイアログの項目。`Tab` でこの順（画面の上から下、左から右）に移る。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchField {
     Keyword,
+    AllProjects,
     Status,
     Assignee,
     Milestone,
-    AllProjects,
 }
 
 const SEARCH_FIELDS: [SearchField; 5] = [
     SearchField::Keyword,
+    SearchField::AllProjects,
     SearchField::Status,
     SearchField::Assignee,
     SearchField::Milestone,
-    SearchField::AllProjects,
 ];
 
 /// 検索のダイアログ。実行するまで課題一覧の条件は変えない。
@@ -3470,7 +3470,8 @@ mod tests {
         let mut state = with_issue_list();
         open_search_with_candidates(&mut state);
         type_text(&mut state, "検索");
-        // 状態: 1番目と3番目（OR）。
+        // 状態: 1番目と3番目（OR）。全プロジェクトの次。
+        state.update(key(KeyCode::Tab));
         state.update(key(KeyCode::Tab));
         state.update(char_key(' '));
         state.update(key(KeyCode::Down));
@@ -3562,6 +3563,8 @@ mod tests {
         let mut state = with_issue_list();
         open_search_with_candidates(&mut state);
         type_text(&mut state, "word");
+        // 状態、担当者（自分と他の人）、マイルストーンを選んでから全プロジェクトにする。
+        state.update(key(KeyCode::Tab));
         state.update(key(KeyCode::Tab));
         state.update(char_key(' '));
         state.update(key(KeyCode::Tab));
@@ -3571,8 +3574,7 @@ mod tests {
         state.update(char_key(' '));
         state.update(key(KeyCode::Tab));
         state.update(char_key(' '));
-        // 全プロジェクト（Shift+Tab でキーワードの前から回り込む）。
-        state.update(key(KeyCode::BackTab));
+        // 全プロジェクト（Shift+Tab でマイルストーンから戻る）。
         state.update(key(KeyCode::BackTab));
         state.update(key(KeyCode::BackTab));
         state.update(key(KeyCode::BackTab));
@@ -3629,7 +3631,7 @@ mod tests {
         open_search_with_candidates(&mut state);
         // 空白だけのキーワードは、キーワードなしと同じ。
         type_text(&mut state, "  ");
-        state.update(key(KeyCode::BackTab));
+        state.update(key(KeyCode::Tab));
         state.update(char_key(' '));
 
         assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
@@ -3643,8 +3645,8 @@ mod tests {
         );
 
         // 「自分」を選べば送る。状態の条件は付けない。
-        state.update(key(KeyCode::BackTab));
-        state.update(key(KeyCode::BackTab));
+        state.update(key(KeyCode::Tab));
+        state.update(key(KeyCode::Tab));
         state.update(char_key(' '));
         let (_, query, _) = query_of(&state.update(key(KeyCode::Enter)));
         assert_eq!(
@@ -3728,6 +3730,7 @@ mod tests {
         assert!(!state.quit);
         assert_eq!(keyword_value(&state), "日qjk/rnpo");
         // 候補の項目でも q で終了しない。
+        state.update(key(KeyCode::Tab));
         state.update(key(KeyCode::Tab));
         state.update(char_key('q'));
         assert!(!state.quit);
@@ -4368,6 +4371,88 @@ mod tests {
             .iter()
             .filter(|e| matches!(e, Effect::UpdateIssue { .. }))
             .count()
+    }
+
+    /// `Tab` で一周、`Shift+Tab` で逆に一周し、通った項目の列を返す。
+    fn tab_cycle<F: Copy + PartialEq + std::fmt::Debug>(
+        state: &mut State,
+        field: impl Fn(&State) -> F,
+        len: usize,
+    ) -> (Vec<F>, Vec<F>) {
+        let mut forward = vec![field(state)];
+        for _ in 0..len {
+            state.update(key(KeyCode::Tab));
+            forward.push(field(state));
+        }
+        let mut backward = vec![field(state)];
+        for _ in 0..len {
+            state.update(key(KeyCode::BackTab));
+            backward.push(field(state));
+        }
+        (forward, backward)
+    }
+
+    #[test]
+    fn tab_follows_the_visible_order_in_search_create_and_update() {
+        use CreateField::*;
+        // 検索: キーワード、全プロジェクト（上の2行）、状態・担当者・マイルストーン（左から右）。
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        let search = [
+            SearchField::Keyword,
+            SearchField::AllProjects,
+            SearchField::Status,
+            SearchField::Assignee,
+            SearchField::Milestone,
+        ];
+        let (forward, backward) = tab_cycle(
+            &mut state,
+            |s| s.search.as_ref().unwrap().field,
+            search.len(),
+        );
+        let mut expected = search.to_vec();
+        expected.push(search[0]);
+        assert_eq!(forward, expected);
+        expected.reverse();
+        assert_eq!(backward, expected);
+
+        // 作成と更新: 件名、候補の上段（左から右）、下段、開始日・期限日、本文。
+        let create = [
+            Summary,
+            IssueType,
+            Priority,
+            Assignee,
+            Milestone,
+            StartDate,
+            DueDate,
+            Description,
+        ];
+        let update = [
+            Summary,
+            IssueType,
+            Priority,
+            Status,
+            Resolution,
+            Assignee,
+            Milestone,
+            StartDate,
+            DueDate,
+            Description,
+        ];
+        let mut create_state = with_issue_list();
+        open_create_with(&mut create_state, [None, None, None]);
+        for (state, fields) in [
+            (&mut create_state, &create[..]),
+            (&mut open_update_form(), &update[..]),
+        ] {
+            let (forward, backward) =
+                tab_cycle(state, |s| s.create.as_ref().unwrap().field, fields.len());
+            let mut expected = fields.to_vec();
+            expected.push(fields[0]);
+            assert_eq!(forward, expected);
+            expected.reverse();
+            assert_eq!(backward, expected);
+        }
     }
 
     #[test]
