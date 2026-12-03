@@ -19,9 +19,9 @@ use super::state::{
 use crate::sanitize::sanitize;
 use tui_input::Input;
 
-/// これより小さい端末では、案内だけを出す。
-pub const MIN_WIDTH: u16 = 60;
-pub const MIN_HEIGHT: u16 = 12;
+/// これより小さい端末では、案内だけを出す。高さは、ヘッダー、課題一覧（罫線、見出し、1ページ 20件）、フッターが入る大きさ。
+pub const MIN_WIDTH: u16 = 100;
+pub const MIN_HEIGHT: u16 = 25;
 
 /// 本文のタブを置き換える空白。端末へ出すときにタブは消えるため。
 const TAB: &str = "    ";
@@ -51,36 +51,26 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         Constraint::Length(1),
     ])
     .areas(area);
-    let [projects, right] =
-        Layout::horizontal([Constraint::Length(24), Constraint::Min(0)]).areas(body);
-    // 課題一覧は最低でも罫線、見出し、1行が入る高さにし、残りを詳細とコメントで分ける。
-    let issues_height = (right.height * 3 / 11).max(4);
-    let [issues, detail, comments] = Layout::vertical([
-        Constraint::Length(issues_height),
-        Constraint::Fill(1),
-        Constraint::Fill(1),
-    ])
-    .areas(right);
-
-    let space = state
-        .space_name
-        .as_deref()
-        .map(one_line)
-        .unwrap_or_default();
-    frame.render_widget(
-        Line::from(vec![
-            Span::styled(" bl ", style.title),
-            Span::raw(" "),
-            Span::raw(space),
-        ]),
-        title,
-    );
-    draw_projects(frame, state, projects, &style);
-    draw_issues(frame, state, issues, &style);
-    let limits = ScrollLimits {
-        detail: draw_detail(frame, state, detail, &style, color),
-        comments: draw_comments(frame, state, comments, &style, color),
+    draw_header(frame, state, title, &style);
+    // 詳細の画面は詳細とコメントを 2:1 で上下に置く。課題一覧の画面は一覧が本文の領域を全部使う。
+    let limits = if state.focus.on_detail_screen() {
+        let [detail, comments] =
+            Layout::vertical([Constraint::Fill(2), Constraint::Fill(1)]).areas(body);
+        ScrollLimits {
+            detail: draw_detail(frame, state, detail, &style, color),
+            comments: draw_comments(frame, state, comments, &style, color),
+        }
+    } else {
+        draw_issues(frame, state, body, &style);
+        // 本文を出していないので、今の位置から動かさない。
+        ScrollLimits {
+            detail: state.detail.scroll,
+            comments: state.comments.scroll,
+        }
     };
+    if state.focus == Focus::Projects {
+        draw_projects(frame, state, body, &style);
+    }
     if let Some(dialog) = &state.search {
         draw_search(frame, dialog, body, &style);
     }
@@ -870,8 +860,37 @@ fn panel<'a>(title: String, focused: bool, style: &Styles) -> Block<'a> {
     }
 }
 
-fn draw_projects(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
-    let focused = state.focus == Focus::Projects;
+/// 上端の1行: スペース名、表示中のプロジェクト、日時の注記。
+fn draw_header(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
+    let space = state
+        .space_name
+        .as_deref()
+        .map(one_line)
+        .unwrap_or_default();
+    let project = match &state.issue_list {
+        Some(list) => match &list.resolved {
+            Some(r) => format!("{} {}", one_line(&r.project.key), one_line(&r.project.name)),
+            None => one_line(&list.project),
+        },
+        None => "未選択".to_string(),
+    };
+    frame.render_widget(
+        Line::from(vec![
+            Span::styled(" bl ", style.title),
+            Span::raw(format!(" {space}  プロジェクト: {project}  （JST）")),
+        ]),
+        area,
+    );
+}
+
+/// プロジェクトのポップアップ。本文の領域の中央に重ねる。
+fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
+    let rows = u16::try_from(state.projects.len()).unwrap_or(u16::MAX);
+    let area = body.centered(
+        Constraint::Length(body.width.min(60)),
+        Constraint::Length(rows.saturating_add(2).clamp(3, body.height)),
+    );
+    frame.render_widget(Clear, area);
     let title = if state.projects_pending.is_some() {
         " プロジェクト（取得中） ".to_string()
     } else {
@@ -890,13 +909,9 @@ fn draw_projects(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         .collect();
     let mut list_state = ListState::default().with_selected(Some(state.project_cursor));
     let list = List::new(items)
-        .block(panel(title, focused, style))
-        .highlight_symbol("> ");
-    let list = if focused {
-        list.highlight_style(style.selected)
-    } else {
-        list
-    };
+        .block(panel(title, true, style))
+        .highlight_symbol("> ")
+        .highlight_style(style.selected);
     frame.render_stateful_widget(list, area, &mut list_state);
 }
 
@@ -905,7 +920,7 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
     let Some(list) = &state.issue_list else {
         let block = panel(" 課題 ".to_string(), focused, style);
         frame.render_widget(
-            Paragraph::new("プロジェクトを選んで Enter").block(block),
+            Paragraph::new("プロジェクトを選んでください").block(block),
             area,
         );
         return;
@@ -964,7 +979,7 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
                 one_line(&i.key),
                 one_line(&i.status),
                 one_line(&i.assignee),
-                one_line(&i.updated),
+                jst(&i.updated),
                 one_line(&i.summary),
             ])
         })
@@ -973,7 +988,7 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         Constraint::Length(12),
         Constraint::Length(8),
         Constraint::Length(10),
-        Constraint::Length(20),
+        Constraint::Length(16),
         Constraint::Min(10),
     ];
     let header = Row::new(vec!["キー", "状態", "担当者", "更新日時", "件名"])
@@ -991,7 +1006,7 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
     frame.render_stateful_widget(table, area, &mut table_state);
 }
 
-/// 選択中の課題の詳細と本文。返り値は本文のスクロールの上限。
+/// 開いている課題の詳細と本文。返り値は本文のスクロールの上限。
 fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, color: bool) -> u16 {
     let focused = state.focus == Focus::Detail;
     let panel_state = &state.detail;
@@ -1038,12 +1053,9 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     max_scroll
 }
 
-/// 選択中の課題のプロジェクトの本文が Markdown か。全プロジェクトの検索では課題ごとにプロジェクトが違う。
+/// 詳細の画面で開いている課題のプロジェクトの本文が Markdown か。全プロジェクトの検索では課題ごとにプロジェクトが違う。
 fn is_markdown(state: &State) -> bool {
-    let Some(list) = &state.issue_list else {
-        return false;
-    };
-    let Some(issue) = list.current().and_then(|p| p.issues.get(p.selected)) else {
+    let (Some(list), Some(issue)) = (&state.issue_list, &state.opened) else {
         return false;
     };
     list.resolved
@@ -1054,7 +1066,7 @@ fn is_markdown(state: &State) -> bool {
         .is_some_and(|p| p.markdown)
 }
 
-/// 選択中の課題のコメントを1件。返り値はスクロールの上限。
+/// 開いている課題のコメントを1件。返り値はスクロールの上限。
 fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, color: bool) -> u16 {
     let focused = state.focus == Focus::Comments;
     let panel_state = &state.comments;
@@ -1271,14 +1283,18 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         (None, _) if state.search.is_some() => Line::raw(
             " ↑↓/jk 候補  Space 選択  Tab/Shift+Tab 項目  Enter 検索  Esc 取消  Ctrl+C 終了",
         ),
+        (None, Focus::Projects) if state.issue_list.is_some() => {
+            Line::raw(" ↑↓選択 Enter開く r再取得 Esc閉じる s設定 q終了")
+        }
+        (None, Focus::Projects) => Line::raw(" ↑↓選択 Enter開く r再取得 s設定 q終了"),
+        (None, Focus::Issues) => Line::raw(
+            " ↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了",
+        ),
         (None, Focus::Detail) => Line::raw(
-            " ↑↓/jk PgUp/PgDn スクロール  Tab 切替  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
+            " ↑↓スクロール Tabコメント Esc一覧 r再取得 u更新 aコメント oブラウザ c作成 /検索 s設定 q終了",
         ),
         (None, Focus::Comments) => Line::raw(
-            " ←→/p n 古い・新しい  Home/End/g G 最古・最新  a 追加  e 編集  ↑↓/jk PgUp/PgDn スクロール  Tab 切替  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
-        ),
-        (None, _) => Line::raw(
-            " ↑↓/jk 移動  Enter 選択  Tab 切替  ←→/p n ページ  / 検索  r 再取得  o ブラウザで開く  q/Ctrl+C 終了",
+            " ←→前後 g/G最古・最新 ↑↓スクロール e編集 a追加 u更新 Tab詳細 Esc一覧 r再取得 oブラウザ s設定 q終了",
         ),
     };
     frame.render_widget(line, area);
@@ -1327,7 +1343,7 @@ mod tests {
         assert_eq!(jst("壊れた値"), "壊れた値");
     }
 
-    /// プロジェクトを開き、課題1件の一覧と、その詳細が届いた状態。
+    /// プロジェクトを開き、課題1件の一覧が届き、その課題を Enter で開いて詳細が届いた状態（詳細の画面）。
     fn state_with_detail(markdown: bool, description: &str) -> State {
         let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
         let [Effect::FetchProjects { generation }, Effect::FetchMyself] = effects.as_slice() else {
@@ -1357,7 +1373,7 @@ mod tests {
         let [Effect::FetchIssues { target, .. }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
-        let effects = state.update(Msg::IssuesLoaded {
+        state.update(Msg::IssuesLoaded {
             target: *target,
             result: Ok(IssuePage {
                 issues: vec![IssueRow {
@@ -1371,6 +1387,7 @@ mod tests {
                 total: Some(1),
             }),
         });
+        let effects = state.update(Msg::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)));
         let Some(target) = effects.iter().find_map(|e| match e {
             Effect::FetchIssueDetail { target } => Some(target.clone()),
             _ => None,
@@ -1396,7 +1413,7 @@ mod tests {
         state
     }
 
-    /// 課題一覧、詳細、コメントのパネルが縦に並ぶので、詳細の本文とコメントが収まる高さで描く。
+    /// 詳細の画面は詳細とコメントのパネルが縦に並ぶので、詳細の本文とコメントが収まる高さで描く。
     fn screen(state: &State) -> String {
         sized_screen(state, 100, 80)
     }
@@ -1525,10 +1542,8 @@ mod tests {
 
         // ひとつ古い項目（変更履歴だけ）: 本文の変更は行単位の差分で出す。
         let mut state = state;
-        // 課題一覧 → 詳細 → コメント。
-        for _ in 0..2 {
-            state.update(Msg::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
-        }
+        // 詳細 → コメント。
+        state.update(Msg::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
         assert_eq!(state.focus, Focus::Comments);
         state.update(Msg::Key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
         let screen = super::tests::screen(&state);
@@ -1549,7 +1564,7 @@ mod tests {
     }
 
     #[test]
-    fn body_format_follows_the_project_of_the_selected_issue() {
+    fn body_format_follows_the_project_of_the_opened_issue() {
         // 開いたプロジェクトは Backlog 記法でも、課題のプロジェクトが Markdown なら整形する（全プロジェクトの検索）。
         let mut state = state_with_detail(false, BODY);
         state.projects.push(Project {
@@ -1558,8 +1573,7 @@ mod tests {
             name: "別".to_string(),
             markdown: true,
         });
-        let list = state.issue_list.as_mut().unwrap();
-        list.pages.get_mut(&0).unwrap().issues[0].project_id = 2;
+        state.opened.as_mut().unwrap().project_id = 2;
         let screen = screen(&state);
         assert!(screen.contains("│ 列A │ 列B │"), "{screen}");
 
@@ -1572,8 +1586,7 @@ mod tests {
             name: "別".to_string(),
             markdown: false,
         });
-        let list = state.issue_list.as_mut().unwrap();
-        list.pages.get_mut(&0).unwrap().issues[0].project_id = 2;
+        state.opened.as_mut().unwrap().project_id = 2;
         let screen = super::tests::screen(&state);
         assert!(screen.contains("| --- | --- |"), "{screen}");
     }
@@ -1657,25 +1670,95 @@ mod tests {
         assert!(screen.contains(" 検索 "), "{screen}");
         assert!(screen.contains("キーワード: 検索"), "{screen}");
         assert!(screen.contains("全プロジェクト: [ ]"), "{screen}");
-        assert!(lines[11].contains("Enter 検索"), "{screen}");
+        assert!(
+            lines[usize::from(MIN_HEIGHT) - 1].contains("Enter 検索"),
+            "{screen}"
+        );
     }
 
     #[test]
-    fn small_terminal_shows_only_the_guide() {
-        let (state, _) = State::new(None, Vec::new(), IssueCreateSettings::default());
-        let mut terminal = Terminal::new(TestBackend::new(59, 5)).unwrap();
-        terminal
-            .draw(|frame| {
-                draw(frame, &state, true);
+    fn terminal_narrower_than_100_columns_shows_only_the_guide_until_widened() {
+        let mut state = state_with_detail(true, "本文");
+        let screen = sized_screen(&state, MIN_WIDTH - 1, 40);
+        assert!(screen.starts_with("端末が小さすぎます"), "{screen}");
+        assert!(screen.contains("100x25 以上に広げてください"), "{screen}");
+        assert!(screen.contains("現在 99x40"), "{screen}");
+        assert!(!screen.contains(" bl "), "{screen}");
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT - 1);
+        assert!(screen.contains("現在 100x24"), "{screen}");
+        // 広げると元の画面に戻る。
+        press(&mut state, KeyCode::Esc);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.starts_with(" bl "), "{screen}");
+        assert!(!screen.contains("端末が小さすぎます"), "{screen}");
+    }
+
+    #[test]
+    fn list_screen_fits_a_full_page_with_header_and_jst_in_the_smallest_terminal() {
+        let mut state = state_with_detail(true, "本文");
+        press(&mut state, KeyCode::Esc);
+        let list = state.issue_list.as_mut().unwrap();
+        let issues = &mut list.pages.get_mut(&0).unwrap().issues;
+        let row = issues[0].clone();
+        *issues = (0..20)
+            .map(|i| IssueRow {
+                key: format!("AAA-{}", i + 1),
+                ..row.clone()
             })
-            .unwrap();
-        terminal.backend().assert_buffer_lines([
-            "端末が小さすぎます                                         ",
-            "60x12 以上に広げてください                                 ",
-            "現在 59x5                                                  ",
-            "q で終了                                                   ",
-            "                                                           ",
-        ]);
+            .collect();
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert!(
+            lines[0].starts_with(" bl  スペース  プロジェクト: AAA 名前  （JST）"),
+            "{screen}"
+        );
+        assert_eq!(screen.matches("（JST）").count(), 1, "{screen}");
+        // 1ページ20件がすべて見え、更新日時は JST。
+        assert!(screen.contains("AAA-1 "), "{screen}");
+        assert!(screen.contains("AAA-20 "), "{screen}");
+        assert!(screen.contains("2026-12-01 09:00"), "{screen}");
+        assert!(!screen.contains("2026-12-01T00:00:00Z"), "{screen}");
+        // 一覧の画面に詳細とコメントのパネルはない。
+        assert!(!screen.contains(" 詳細 "), "{screen}");
+        assert!(!screen.contains(" コメント "), "{screen}");
+        assert!(
+            lines[usize::from(MIN_HEIGHT) - 1].contains("Enter詳細"),
+            "{screen}"
+        );
+
+        // 詳細の画面は、詳細とコメントを上下に置く。
+        press(&mut state, KeyCode::Enter);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" 詳細 AAA-1 "), "{screen}");
+        assert!(screen.contains(" コメント"), "{screen}");
+        assert!(!screen.contains("AAA-20 "), "{screen}");
+    }
+
+    #[test]
+    fn project_popup_lists_projects_over_the_list_screen() {
+        let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
+        let [Effect::FetchProjects { generation }, Effect::FetchMyself] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let project = |id, key: &str| Project {
+            id,
+            key: key.to_string(),
+            name: format!("{key} の名前\u{1b}"),
+            markdown: true,
+        };
+        state.update(Msg::ProjectsLoaded {
+            generation: *generation,
+            result: Ok((
+                "スペース".to_string(),
+                vec![project(1, "AAA"), project(2, "BBB")],
+            )),
+        });
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("プロジェクト: 未選択"), "{screen}");
+        assert!(screen.contains(" プロジェクト "), "{screen}");
+        assert!(screen.contains("> AAA AAA の名前\\u{1b}"), "{screen}");
+        assert!(screen.contains("BBB BBB の名前"), "{screen}");
+        assert!(screen.contains("Enter開く"), "{screen}");
     }
 
     /// `state_with_detail` で作成のフォームを開き、候補と設定の初期値（種別 タスク、優先度 中、担当者 自分）が届いた状態。
@@ -1789,7 +1872,10 @@ mod tests {
         assert!(screen.contains("件名*: 日本語の件名"), "{screen}");
         assert!(screen.contains("開始日: "), "{screen}");
         assert!(screen.contains("本文: 2行 一行目"), "{screen}");
-        assert!(lines[11].contains("Enter 確認へ"), "{screen}");
+        assert!(
+            lines[usize::from(MIN_HEIGHT) - 1].contains("Enter 確認へ"),
+            "{screen}"
+        );
 
         press(&mut state, KeyCode::Enter);
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
@@ -1799,7 +1885,10 @@ mod tests {
         assert!(screen.contains("件名: 日本語の件名"), "{screen}");
         // 本文の領域が狭くても、送信の案内（枠の中と最下行）は出る。
         assert!(screen.contains("y で送信"), "{screen}");
-        assert!(lines[11].contains("y 送信"), "{screen}");
+        assert!(
+            lines[usize::from(MIN_HEIGHT) - 1].contains("y 送信"),
+            "{screen}"
+        );
     }
 
     #[test]
@@ -1828,7 +1917,6 @@ mod tests {
     /// `state_with_detail` で `u` を押し、更新のフォームに現在の値（担当者 自分、期限日、マイルストーン v1、本文2行）を届けた状態。
     fn with_update_form() -> State {
         let mut state = state_with_detail(true, "本文");
-        press(&mut state, KeyCode::Tab);
         let effects = press(&mut state, KeyCode::Char('u'));
         let [Effect::FetchUpdateOptions { generation, .. }] = effects.as_slice() else {
             panic!("{effects:?}");
@@ -1929,7 +2017,10 @@ mod tests {
         assert!(screen.contains(" 課題の更新の確認 AAA-1 "), "{screen}");
         assert!(screen.contains("状態: 未対応 -> "), "{screen}");
         assert!(screen.contains("y で送信"), "{screen}");
-        assert!(lines[11].contains("y 送信"), "{screen}");
+        assert!(
+            lines[usize::from(MIN_HEIGHT) - 1].contains("y 送信"),
+            "{screen}"
+        );
         press(&mut state, KeyCode::Esc);
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains(" 課題の更新 AAA-1 "), "{screen}");
@@ -1952,7 +2043,6 @@ mod tests {
     #[test]
     fn comment_add_form_and_confirm_screen_show_body_and_changes_and_fit_the_smallest_terminal() {
         let mut state = state_with_detail(true, "本文");
-        press(&mut state, KeyCode::Tab);
         let effects = press(&mut state, KeyCode::Char('a'));
         let [Effect::FetchUpdateOptions { generation, .. }] = effects.as_slice() else {
             panic!("{effects:?}");
