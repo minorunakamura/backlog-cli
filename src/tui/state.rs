@@ -701,6 +701,8 @@ pub struct IssueDetail {
     /// 状態の色（`#rrggbb`）。
     pub status_color: String,
     pub priority: String,
+    /// 優先度の ID。矢印の判定に使う。
+    pub priority_id: Option<u64>,
     pub assignee: String,
     pub categories: Vec<String>,
     pub milestones: Vec<String>,
@@ -2368,6 +2370,7 @@ pub fn create_options(
 /// `GET /issues/:key` の応答から、課題の詳細を得る。値がない項目（担当者、本文など）は空文字か空の配列にする。
 pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
     issue.as_object()?;
+    let id = |key: &str| issue.get(key)?.get("id")?.as_u64();
     let color = |key: &str| issue.get(key).map(|v| text(v, "color")).unwrap_or_default();
     let names = |key: &str| match issue.get(key) {
         Some(Value::Array(items)) => items.iter().map(|item| text(item, "name")).collect(),
@@ -2385,6 +2388,7 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
         status: name(issue, "status"),
         status_color: color("status"),
         priority: name(issue, "priority"),
+        priority_id: id("priority"),
         assignee: name(issue, "assignee"),
         categories: names("category"),
         milestones: names("milestone"),
@@ -2810,6 +2814,7 @@ mod tests {
             status: "未対応".to_string(),
             status_color: "#ed8077".to_string(),
             priority: "中".to_string(),
+            priority_id: Some(3),
             assignee: String::new(),
             categories: Vec::new(),
             milestones: Vec::new(),
@@ -4658,7 +4663,7 @@ mod tests {
             "issueKey": "AAA-1", "summary": "件名", "description": null,
             "issueType": {"id": 41, "name": "バグ", "color": "#990000"},
             "status": {"id": 11, "name": "未対応", "color": "#ed8077"},
-            "priority": {"id": 51, "name": "中"}, "assignee": null,
+            "priority": {"id": 3, "name": "中"}, "assignee": null,
             "category": [{"id": 1, "name": "画面"}, {"id": 2, "name": "API"}],
             "milestone": [{"id": 31, "name": "v1"}],
             "resolution": null, "estimatedHours": 1.5, "actualHours": null,
@@ -4670,6 +4675,8 @@ mod tests {
         assert_eq!(detail.issue_type, "バグ");
         assert_eq!(detail.issue_type_color, "#990000");
         assert_eq!(detail.status_color, "#ed8077");
+        assert_eq!(detail.priority, "中");
+        assert_eq!(detail.priority_id, Some(3));
         assert_eq!(detail.categories, vec!["画面", "API"]);
         assert_eq!(detail.milestones, vec!["v1"]);
         assert_eq!(detail.resolution, "");
@@ -4686,6 +4693,8 @@ mod tests {
         assert_eq!(detail.resolution, "対応済み");
         assert_eq!(detail.actual_hours, "2");
         assert_eq!(detail.issue_type_color, "");
+        assert_eq!(detail.priority, "");
+        assert_eq!(detail.priority_id, None);
     }
 
     #[test]
