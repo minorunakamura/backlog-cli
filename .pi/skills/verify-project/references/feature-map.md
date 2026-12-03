@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
@@ -688,7 +688,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: 準備の `scripts/seed-search.sh` だけ（Work Item #3 の節と同じ。S1〜S3 を再利用し、期待とずれた項目だけを直す）。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態とマイルストーンが2つ以上ある。
 - 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。`bl` の検索1回は検索 API を2回使う（件数も取る）ので、検索を実行するケースどうしは5秒以上あける。ダイアログを開くたびに候補（状態、ユーザー、マイルストーン、自分）を取得するが、これは検索 API ではない。
-- ダイアログ: 課題一覧を出した後に `/` で開く。項目は キーワード → 状態 → 担当者（先頭が「自分」）→ マイルストーン → 全プロジェクト の順に `Tab`（`Shift+Tab` は逆順）。候補は `↑↓`/`jk` で動かし `Space` で切り替える。`Enter` で検索、`Esc` で取消。開いたときの値は現在の条件。
+- ダイアログ: 課題一覧を出した後に `/` で開く。項目は見た目の順に キーワード → 全プロジェクト → 状態 → 担当者（先頭が「自分」）→ マイルストーン の順に `Tab`（`Shift+Tab` は逆順。Work Item #32 で全プロジェクトをキーワードの次に移した）。候補は `↑↓`/`jk` で動かし `Space` で切り替える。`Enter` で検索、`Esc` で取消。開いたときの値は現在の条件。
 
 ### 準備
 
@@ -716,14 +716,14 @@ Work Item #3 の節の準備（`$P`、`seed.txt`、`$S1`〜`$S3`、状態とマ�
 | --- | --- | --- | --- |
 | Q1 ダイアログを開く | `hc keys "$TT" /`、2秒後に `q1-dialog` | 中央に「検索」の枠。`キーワード:`（空）、`全プロジェクト: [ ]`、状態・担当者・マイルストーンの3つの一覧。担当者の先頭が `自分`、続いて `user list` の名前。最下行が `文字を入力  Tab/Shift+Tab 項目  Enter 検索  Esc 取消` | 画面のテキストと各一覧の `jq -r '.items[].name'` |
 | Q2 キーワード | `hc send "$TT" "$W"`（貼付けと Enter）、4秒後に `q2-keyword` | ダイアログが閉じ、課題一覧のタイトルが `課題 $P 「$W」  ページ 1/1（<x-keyword の total>件）`。行のキーが x-keyword と同じ並び | 画面の行のキーと expected.txt |
-| Q3 状態の OR | `/`、`tab space down space`（状態1と状態2）、`q3a-select`、`enter`、4秒後に `q3b-result` | q3a: 状態の一覧で2つが `[x]`。q3b: タイトルに `絞り込み中`、x-status-or と同じ | 同上 |
-| Q4 状態を外す | `/`、`tab space enter`（状態1を外す。開いたときの値が前の条件であることも示す）、`q4-status2` | x-status2 と同じ | 同上 |
-| Q5 担当者「自分」 | `/`、`tab down space tab space`（状態2を外し、自分を選ぶ）、`q5a-select`、`enter`、`q5b-result` | x-self と同じ | 同上 |
-| Q6 マイルストーンの OR | `/`、`tab tab space tab space down space`（自分を外し、A と B）、`q6a-select`、`enter`、`q6b-result` | x-ms-or と同じ | 同上 |
-| Q7 項目間の AND | `/`、`tab down space tab tab down space`（状態2を足し、B を外す）、`q7a-select`、`enter`、`q7b-result` | x-and と同じ | 同上 |
-| Q8 横断（キーワードだけ） | `/`、`tab up space`（状態2を外す）、`shift+tab shift+tab`（全プロジェクト）、`space`、`q8a-select`、`enter`、`q8b-result` | q8a: `全プロジェクト: [x]`、状態とマイルストーンのタイトルに `（無効）`、その候補と自分以外の担当者が `[-]`（マイルストーン A は選んだままでも `[-]`）。下の行に `全プロジェクトでは…無効`。q8b: タイトルが `課題 全プロジェクト 「$W」`、x-all-keyword と同じ（マイルストーンの条件を使えば S2 が出ない） | 同上 |
+| Q3 状態の OR | `/`、`tab tab space down space`（状態1と状態2）、`q3a-select`、`enter`、4秒後に `q3b-result` | q3a: 状態の一覧で2つが `[x]`。q3b: タイトルに `絞り込み中`、x-status-or と同じ | 同上 |
+| Q4 状態を外す | `/`、`tab tab space enter`（状態1を外す。開いたときの値が前の条件であることも示す）、`q4-status2` | x-status2 と同じ | 同上 |
+| Q5 担当者「自分」 | `/`、`tab tab down space tab space`（状態2を外し、自分を選ぶ）、`q5a-select`、`enter`、`q5b-result` | x-self と同じ | 同上 |
+| Q6 マイルストーンの OR | `/`、`tab tab tab space tab space down space`（自分を外し、A と B）、`q6a-select`、`enter`、`q6b-result` | x-ms-or と同じ | 同上 |
+| Q7 項目間の AND | `/`、`tab tab down space tab tab down space`（状態2を足し、B を外す）、`q7a-select`、`enter`、`q7b-result` | x-and と同じ | 同上 |
+| Q8 横断（キーワードだけ） | `/`、`tab tab down space`（状態2を外す。候補の選択位置は開くたびに先頭）、`shift+tab`（全プロジェクト）、`space`、`q8a-select`、`enter`、`q8b-result` | q8a: `全プロジェクト: [x]`、状態とマイルストーンのタイトルに `（無効）`、その候補と自分以外の担当者が `[-]`（マイルストーン A は選んだままでも `[-]`）。下の行に `全プロジェクトでは…無効`。q8b: タイトルが `課題 全プロジェクト 「$W」`、x-all-keyword と同じ（マイルストーンの条件を使えば S2 が出ない） | 同上 |
 | Q9 横断（条件なしはエラー） | `/`、`ctrl+u`（キーワードを消す）、`enter`、`q9-error` | ダイアログが開いたまま、下の行に `入力エラー: 全プロジェクトの検索には、キーワードか担当者「自分」が必要です`。課題一覧は Q8 のまま | 画面のテキスト。要求を出さないことは自動テスト `all_projects_search_without_keyword_or_myself_is_not_sent` が保証する |
-| Q10 横断（自分だけ） | Q9 のダイアログのまま `tab tab space`（自分）、`enter`、`q10-result` | タイトルが `課題 全プロジェクト 絞り込み中`、件数と行が x-all-mine と同じ | 同上 |
+| Q10 横断（自分だけ） | Q9 のダイアログのまま `tab tab tab space`（自分）、`enter`、`q10-result` | タイトルが `課題 全プロジェクト 絞り込み中`、件数と行が x-all-mine と同じ | 同上 |
 | Q11 やり直しで保持を捨てる | `/`、`ctrl+u` でキーワードを消し、全プロジェクトを外し、状態・担当者・マイルストーンの `[x]` をすべて外す（前の条件が初期値に残っているので、画面を見ながら `Space` で外す。`[x]` がないことを `q11-select` で確かめる）。`enter`（条件なし。課題一覧の画面へ戻る）、`q11a-page1`。`n`、3秒後に `q11b-page2`。5秒あけて `/`、`ctrl+u`、`enter`（同じ条件のやり直し）、`q11c-redo`。5秒あけて `n`、すぐに `q11d-refetching`、3秒後に `q11e-page2` | q11a: x-noconds の1ページ目、`ページ 1/2`。q11b: `ページ 2/2`。q11c: 1ページ目。q11d/e: 2ページ目を取得し直す（`取得中` が見えれば取得し直した証拠。速いと見えない） | 画面。保持を捨てること自体は自動テスト `new_search_discards_kept_pages_and_previous_responses` が保証する。`取得中` が見えなければ record に「画面では区別できず」と書く |
 | Q12 入力の編集と取消、小さい端末 | 下の「Q12 の手順」 | 日本語・結合文字・絵文字が入り、`Backspace` で1文字ずつ消える。入力中の `q` などで終了・移動しない。`Esc` で条件が変わらない。小さい端末でダイアログが崩れない | 画面 |
 | Q13 日本語 IME（ユーザー） | ユーザーが自分の端末（herdr ではなく普段の端末）で `bl` を起動し、課題一覧で `/`、日本語 IME で `検証` などを変換し、確定の Enter を押す。もう一度 Enter を押す | 確定の Enter では検索が走らず（ダイアログが開いたまま、キーワードに確定した文字が入る）、次の Enter で1回だけ検索が走る。Backspace で1文字ずつ消える | ユーザーの目視。Agent が herdr で文字列を送ることは、この確認の代わりにならない |
@@ -789,7 +789,7 @@ hc send "$TT" "export XDG_CONFIG_HOME=$T/xdg XDG_DATA_HOME=$T/data XDG_STATE_HOM
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| E1 フォームと `issue.create` の初期値 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `hc keys "$TT" c`、3秒後に `e1-form-defaults` | 本文の領域の中央に「課題の作成 $P」の枠。`件名*:`、`開始日:`、`期限日:`、`本文: なし`、種別・優先度・担当者・マイルストーンの4つの一覧。種別 `$TYN`、優先度 `$PRN`、担当者の先頭 `自分` が `[x]`。最下行が `文字を入力 … Enter 確認へ  Esc 取消` | 画面のテキスト |
+| E1 フォームと `issue.create` の初期値 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `hc keys "$TT" c`、3秒後に `e1-form-defaults` | 本文の領域の中央に「課題の作成 $P」の枠。上から `件名*:`、候補の上段（種別・優先度・担当者の3列）、下段（マイルストーン1つを3列分の幅で）、`開始日:` と `期限日:`、`本文: なし`（Work Item #32 の配置）。種別 `$TYN`、優先度 `$PRN`、担当者の先頭 `自分` が `[x]`。最下行が `文字を入力 … Enter 確認へ  Esc 取消` | 画面のテキスト |
 | E2 変更なしの取消 | `hc keys "$TT" esc`、`e2-cancel-unchanged` | 破棄の確認を出さずに閉じる（設定の初期値は変更に数えない）。最下行が課題一覧の案内 | 画面のテキスト |
 | E3 件名と Enter | `hc keys "$TT" c`、3秒後に `hc send "$TT" "$TAG 日本語の件名"`、`e3a-summary-enter`、`e3b-confirm-from-enter` | 貼付けの Enter で確認画面「課題の作成の確認」へ進み、送信しない（最下行 `y 送信  n/Esc 入力へ戻る`） | 画面のテキスト。送信しないことは最後の件数で確かめる |
 | E4 候補と日付 | `hc keys "$TT" n`、`tab tab tab tab space down space tab`（マイルストーン2つ、開始日へ）、`2 0 2 6 - 1 2 - 1 0` を1文字ずつ `hc keys`、`tab`、同じく `2026-12-20`、`tab`（本文へ）、`e4-form-filled` | マイルストーン2つが `[x]`、`開始日: 2026-12-10`、`期限日: 2026-12-20`。最下行が `e editor で編集` | 画面のテキスト |
@@ -855,13 +855,13 @@ A の状態は作成時の既定（`$ST1` の想定。違えば record に書き
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| U1 現在の値のフォーム | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `u1a-list`（先頭が `$A`）。`hc keys "$TT" u`、3秒後に `u1b-form` | 「課題の更新 $A」の枠。`件名*: $TAG`、`開始日: 2026-12-10`、`期限日: 2026-12-20`、`本文: 1行 wi11 本文`。種別・優先度・状態・担当者（`自分`）・マイルストーン2つが `[x]`、完了理由は `[x]` なし。6つの一覧（`状態*`、`完了理由` を含む） | 画面のテキスト（狭い列では名前が切れる） |
+| U1 現在の値のフォーム | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `u1a-list`（先頭が `$A`）。`hc keys "$TT" u`、3秒後に `u1b-form` | 「課題の更新 $A」の枠。`件名*: $TAG`、`開始日: 2026-12-10`、`期限日: 2026-12-20`、`本文: 1行 wi11 本文`。種別・優先度・状態・担当者（`自分`）・マイルストーン2つが `[x]`、完了理由は `[x]` なし。候補は 3列×2段（上段 `種別*`・`優先度*`・`状態*`、下段 `完了理由`・`担当者`・`マイルストーン`。Work Item #32 の配置） | 画面のテキスト（列の幅を超える名前は切れる） |
 | U2 変更なし | `hc keys "$TT" enter`、`u2a-no-change`。`hc keys "$TT" esc`、`u2b-closed`。`view a-u2` | u2a: 確認画面へ進まず、下の行に `入力エラー: 変更がありません（送信しません）`。u2b: 破棄の確認なしで閉じる。`updated` が a-0 と同じ | 画面、`[ "$(jq -r .updated a-0.stdout)" = "$(jq -r .updated a-u2.stdout)" ]` |
 | U3 1項目だけ（状態） | `hc keys "$TT" u`、3秒後に `tab tab tab`（状態へ）、`j space`（2番目の状態）、`enter`、`u3a-confirm`。`hc keys "$TT" y`、3秒後に `u3b-result`。`esc`。`view a-1` | u3a: 「課題の更新の確認 $A」、変更の行は `状態: <$ST1 の名前> -> $ST2N` の1行だけ。u3b: `更新しました: $A`。a-1: 状態が `$ST2`、他の項目は a-0 と同じ | 画面。`jq -e --argjson s $ST2 '.status.id==$s' a-1.stdout`、`same a-0 a-1 'del(.status)'` が差分なし |
 | U4 完了理由の設定 | 5秒あけて `u`、`tab`×4（完了理由へ）、`j space`、`enter`、`u4a-confirm`、`y`、3秒後に `u4b-result`、`esc`。`view a-2` | u4a: `完了理由: なし -> $RS1N` の1行だけ。a-2: 完了理由が `$RS1`、他は a-1 と同じ | `jq -e --argjson r $RS1 '.resolution.id==$r'`、`same a-1 a-2 'del(.resolution)'` |
 | U5 6項目の解除 | 5秒あけて `u`、`tab`×4、`j space`（完了理由を外す）、`tab space`（担当者の `自分` を外す）、`tab space j space`（マイルストーン2つを外す）、`tab` と `backspace`×10（開始日）、`tab` と `backspace`×10（期限日）、`tab e`（nvim）、2秒後に `hc keys "$TT" g g d shift+g`、`shift+z shift+z`、1秒後に `u5a-form-cleared`。`enter`、`u5b-confirm`、`y`、3秒後に `u5c-result`、`esc`。`view a-3` | u5a: `本文: なし`、日付が空、一覧の `[x]` は種別・優先度・状態だけ。u5b: `完了理由: $RS1N -> （解除）`、`担当者: … -> （解除）`、`マイルストーン: … -> （解除）`、`開始日: 2026-12-10 -> （解除）`、`期限日: 2026-12-20 -> （解除）`、`本文: 1行 wi11 本文 -> （解除）`（開始日はチャート無効なら a-2 で null なので行が出ない）。a-3: 担当者・完了理由・開始日・期限日が null、マイルストーン `[]`、本文が空。件名・種別・優先度・状態は a-2 と同じ | `jq -e '.assignee==null and .resolution==null and .startDate==null and .dueDate==null and .milestone==[] and ((.description//"")=="")' a-3.stdout`、`same a-2 a-3 '{summary,issueType,priority,status}'` |
 | U6 未実施 | 5秒あけて `u`、`tab`×8（期限日へ）、`2026-13-40` を1文字ずつ `hc keys`、`enter y`、3秒後に `u6-not-performed`。`esc y`。`view a-4` | Backlog が 400。フォームに戻り、`期限日: 2026-13-40` が残り、下の行に `API エラー: …（HTTP 400）…（書込み: 未実施）`。a-4 の `updated` が a-3 と同じ | 画面、`updated` の比較 |
-| U7 小さい端末 | `q` で終了し、`hc send "$TT" "clear; stty rows 25 cols 100 && $BLT"`、4秒後に `u`、3秒後に `u7a-small-form`。`hc keys "$TT" x enter`、`u7b-small-confirm`。`n esc`、`u7c-small-discard`、`y` | 25行。1行目 ` bl `、枠のタイトル、件名・日付・本文の行、6つの一覧（名前は切れてよい）、最下行の案内。u7b: `件名: … -> …x` と `y で送信`、最下行 `y 送信`。u7c: 破棄の確認。送信しない | 画面（`hc read` の行数が25） |
+| U7 小さい端末 | `q` で終了し、`hc send "$TT" "clear; stty rows 25 cols 100 && $BLT"`、4秒後に `u`、3秒後に `u7a-small-form`。`hc keys "$TT" x enter`、`u7b-small-confirm`。`n esc`、`u7c-small-discard`、`y` | 25行。1行目 ` bl `、枠のタイトル、件名・日付・本文の行、3列×2段の6つの一覧、最下行の案内。u7b: `件名: … -> …x` と `y で送信`、最下行 `y 送信`。u7c: 破棄の確認。送信しない | 画面（`hc read` の行数が25） |
 | U8 終了後の端末 | `stty rows <元> cols <元>` で戻し、`hc send "$TT" "clear; $BLT"`、4秒後に `q`、`hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`（`$?` が bl の終了コードになるよう、先頭に他のコマンドを置かない）、`u8-after-q` | `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面 |
 | U9 利用者の端末（ユーザー） | ユーザーが自分の端末と nvim 設定で、`u` から本文を編集して更新する | 変えた項目だけが変わる | ユーザーの目視 |
 
@@ -1144,3 +1144,54 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 作る課題は Y の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
 - `api-issue-extra.sh` は API key を `curl -K -`（標準入力）で渡し、argv と証拠に出さない。Y 以外の課題に使わない。カテゴリーやバージョンを作らない。
 - 自動テストが担う保証: 見出しの形、タイトルに課題キーがないこと、`（最新）`/`（最古）`、日本語の項目名と表にない項目、`未設定`、`詳細` の下の差分、無害化（`tui::view::tests::comment_shows_heading_changes_diff_and_body_one_at_a_time`）、差分の行（`tui::state::tests::description_diff_marks_removed_and_added_lines`）。
+
+## Work Item #32: フォームと検索のダイアログ
+
+- 担当: Z1〜Z4 は Agent（Worker が実行し、Root が自分で再実行して照合する）。Z5（日本語 IME: 件名とキーワードの確定の Enter で確認画面や検索が走らないこと）と Z6（最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値と結果の照合は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: Z2 の作成1件（件名の先頭 `[bl-verify] wi32 <日時>`）と、Z3 のその課題への更新1回だけ。他の課題とコメントは変更しない。削除はできないので課題は残る。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上、マイルストーンが1つ以上ある。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ（書込みの成功の後に一覧の取り直しで検索 API 2回。送信どうしは5秒以上あける）。
+- 端末の大きさ: pane のシェルで `stty rows 25 cols 100` としてから `bl` を起動し、100 列 x 25 行で操作する（`hc read` は pane の実際の行数を返すので、先頭の25行を見る）。終了後に `stty rows <元> cols <元>` で戻す。
+- 配置（設計書の「ダイアログとフォーム」）: ダイアログとフォームは本文の領域の幅近くまで広がる。検索は上から キーワード、全プロジェクト、状態・担当者・マイルストーンの3列。作成と更新は上から 件名、候補の 3列×2段（更新は 上段 種別・優先度・状態 / 下段 完了理由・担当者・マイルストーン、作成は 上段 種別・優先度・担当者 / 下段 マイルストーン1つ）、開始日・期限日、本文。`Tab` は見た目の順（上から下、左から右）に移る。
+- フォーカスの見分け方: 候補の一覧はフォーカスがあると選択位置の行の先頭に `>` が出る（フォーカスのない一覧には `>` が出ない）。文字入力の項目は最下行の案内が `文字を入力`、本文は `e editor で編集`、候補は `↑↓/jk 候補`。全プロジェクトは `Space` で `[x]` に切り替わることで見る（`hc read` は太字を返さない）。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+for c in status milestone; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+v() { jq -r ".items[$2].$3" "$EV/$1-json.stdout"; }
+ST1N=$(v status 0 name); ST2N=$(v status 1 name); ST2=$(v status 1 id)
+jq -r '.items[].name' "$EV/milestone-json.stdout" > "$EV/milestone-names.txt"   # Z3 で画面と照合する
+TAG="[bl-verify] wi32 $(date +%Y%m%d-%H%M%S)"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"   # issue.create はない（種別などは空で始まる）
+hc send "$TT" "stty size"   # 元の大きさを record に書く
+hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"
+```
+
+### Z. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| Z1 検索の `Tab` の順 | 課題一覧が出たら `hc keys "$TT" /`、2秒後に `z1a-open`。`tab`、`z1b-all`。`space`、`z1c-all-on`。`space`（戻す）。`tab`、`z1d-status`。`tab`、`z1e-assignee`。`tab`、`z1f-milestone`。`tab`、`z1g-keyword`。`shift+tab`、`z1h-back-milestone`。`shift+tab shift+tab shift+tab`、`z1i-back-all`、`space`、`z1j-all-on-again`。`esc`、`z1k-closed` | z1a: ダイアログの幅が本文の領域の近くまで（枠の左右の空きが数桁）、上から `キーワード:`、`全プロジェクト: [ ]`、状態・担当者・マイルストーンの3列。最下行 `文字を入力`。z1b: どの一覧にも `>` がなく、最下行が `↑↓/jk 候補`（全プロジェクト）。z1c: `全プロジェクト: [x]`。z1d/e/f: `>` が状態、担当者、マイルストーンの一覧の順に1つだけ出る。z1g: `>` がなく最下行 `文字を入力`（キーワードへ戻る）。z1h: `>` がマイルストーン。z1i/j: `>` がなく、`space` で `全プロジェクト: [x]`。z1k: 閉じて条件は変わらない（タイトルに `全プロジェクト` がない） | 画面のテキスト。`>` の列の位置で一覧を見分ける（`grep -n '││>'`。ダイアログの枠と一覧の枠の直後の `>`）。順は自動テスト `tui::state::tests::tab_follows_the_visible_order_in_search_create_and_update` も保証する |
+| Z2 作成のフォームの配置と `Tab`、作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `z2a-form`。`hc send "$TT" "$TAG 作成"`（種別がないので確認画面へ進まず、下の行に `種別を選んでください`）、`z2b-summary`。`tab`、`z2c-type`、`space`。`tab`、`z2d-priority`、`space`。`tab`、`z2e-assignee`。`tab`、`z2f-milestone`、`space`。`tab`、`2 0 2 6 - 1 2 - 1 0` を1文字ずつ `hc keys`、`tab`、`2 0 2 6 - 1 2 - 2 0` を同じく、`z2g-dates`。`tab`、`z2h-body`。`shift+tab shift+tab shift+tab`、`z2i-back-milestone`。`enter`、`z2j-confirm`。`y`、3秒後に `z2k-result`、`esc`、`z2l-list` | z2a: 枠のタイトル `課題の作成 $P`、上から `件名*:`、候補の上段（` 種別* `、` 優先度* `、` 担当者 ` の3列）、下段（` マイルストーン ` が1つで3列分の幅）、`開始日:` と `期限日:` の1行、`本文: なし`、2行のメッセージ欄。25行で崩れない。z2c/d/e: `>` が種別、優先度、担当者の順。z2f: `>` が下段のマイルストーン。z2g: `開始日: 2026-12-10`、`期限日: 2026-12-20`（日付の行に入る）。z2h: 最下行 `e editor で編集`。z2i: `>` がマイルストーン。z2j: 確認画面（`種別: <先頭>  優先度: <先頭>`、マイルストーン、`y で送信`）。z2k: `作成しました: <キー>`。z2l: 一覧の先頭がその課題 | 画面のテキスト。作ったキーを `Z` とし、`$R "$EV" view-z0 "$BL" issue view "$Z" --json` の件名が `$TAG 作成`、マイルストーンが先頭の1つ |
+| Z3 更新のフォームの配置と `Tab`、更新 | `> ` が `$Z` の行であることを `z3a-selected` で確かめ、5秒あけて `u`、3秒後に `z3b-form`。`tab` ごとに画面を読む: `z3c-type`、`z3d-priority`、`z3e-status`（ここで `j space`。`$ST2N` を選ぶ）、`z3f-resolution`、`z3g-assignee`、`z3h-milestone`、`z3i-start`、`z3j-due`、`z3k-body`。`shift+tab` を4回、`z3l-back-assignee`。`enter`、`z3m-confirm`、`y`、3秒後に `z3n-result`、`esc` | z3b: 枠のタイトル `課題の更新 $Z`。上段のタイトル行に ` 種別* `、` 優先度* `、` 状態* ` が左から、下段に ` 完了理由 `、` 担当者 `、` マイルストーン ` が左から。マイルストーンの一覧に milestone-names.txt の名前が切れずに出る（`[x] <先頭の名前>` を含む）。`開始日:`/`期限日:` の行と `本文:` の行が候補の下。z3c〜z3h: `>` が 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン の順に1つだけ出る（上段の左から右、続いて下段の左から右）。z3i/j: `>` がなく最下行 `文字を入力`。z3k: 最下行 `e editor で編集`。z3l: `>` が担当者。z3m: 変更の行は `状態: $ST1N -> $ST2N` の1行だけ。z3n: `更新しました: $Z` | 画面のテキスト。`while IFS= read -r m; do grep -qF "$m" z3b-form.screen \|\| echo "MISSING $m"; done < milestone-names.txt` が何も出さない。`$R "$EV" view-z1 "$BL" issue view "$Z" --json` の `.status.id` が `$ST2` で、件名・マイルストーンは view-z0 と同じ |
+| Z4 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\"; stty rows <元> cols <元>"`、`z4-after-q` | `bl exit=0` | 画面 |
+| Z5 日本語 IME（ユーザー） | ユーザーが自分の端末で `bl` を起動し、`/` のキーワードと `c` の件名に日本語 IME で文字を変換して確定の Enter を押す | 確定の Enter で検索も確認画面も走らず、確定した文字が入る。次の Enter で1回だけ走る | ユーザーの目視。Agent の確認で代替しない |
+| Z6 最終受入（ユーザー） | ユーザーが自分の端末で、検索・作成・更新のダイアログを開き、`Tab` で移る | 広がったダイアログで名前が読め、`Tab` が見た目の順に移る | ユーザーの目視 |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`*-json.*`、`milestone-names.txt`、`view-z*.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー Z、端末の大きさの変え方、各ケースの期待と観測（`>` の位置の並び、最下行、マイルストーンの照合の `MISSING` の有無、確認画面の行、照合の結果）、429 の有無、未確認の範囲（開発用スペースのマイルストーンの名前の長さ、Z5、Z6）を書く。
+
+### 注意
+
+- 開発用スペースのマイルストーンの名前が短いと、100 列で読めることは長い名前で確かめられない。そのときは record に名前の表示幅を書き、長い名前は自動テスト `tui::view::tests::update_form_lays_out_lists_in_three_columns_by_two_rows_with_readable_milestone_at_100_columns`（24 桁の日本語名）が保証する。
+- 作る課題は Z の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
+- 自動テストが担う保証: `Tab`/`Shift+Tab` の順（`tui::state::tests::tab_follows_the_visible_order_in_search_create_and_update`）、更新のフォームの 3列×2段と 100 列でのマイルストーン名（上記）、作成のフォームの2段目がマイルストーン1つ（`tui::view::tests::create_form_puts_only_the_milestone_on_the_second_row`）、検索の全プロジェクトの条件（`all_projects_search_uses_only_keyword_and_myself`、`all_projects_search_without_keyword_or_myself_is_not_sent`）。
