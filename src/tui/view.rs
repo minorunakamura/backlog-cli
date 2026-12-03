@@ -12,8 +12,9 @@ use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
 
 use super::state::{
-    Candidate, ChangeTag, Comment, CommentChange, CommentWindow, CreateField, CreateForm,
-    CreateResult, CreateStage, Focus, IssueDetail, SearchDialog, SearchField, State,
+    Candidate, ChangeTag, Comment, CommentChange, CommentWindow, CreateCandidates, CreateField,
+    CreateForm, CreateResult, CreateStage, Focus, FormTarget, IssueDetail, NewIssue, SearchDialog,
+    SearchField, State,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -203,20 +204,24 @@ fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, styl
     frame.render_widget(line, message);
 }
 
-/// 課題の作成のフォーム。本文の領域の中央に重ねる。確認画面と送信の結果も同じ枠に出す。
+/// 課題の作成と更新のフォーム。本文の領域の中央に重ねる。確認画面と送信の結果も同じ枠に出す。
 fn draw_create(frame: &mut Frame, form: &CreateForm, body: Rect, style: &Styles) {
     let area = body.centered(
         Constraint::Length(body.width.min(80)),
         Constraint::Length(body.height.min(22)),
     );
     frame.render_widget(Clear, area);
+    let (verb, target) = match &form.target {
+        FormTarget::Create(project) => ("作成", &project.key),
+        FormTarget::Update(key) => ("更新", key),
+    };
     let title = match form.stage {
-        CreateStage::Editing | CreateStage::Discarding => " 課題の作成 ",
-        CreateStage::Confirming | CreateStage::Sending(_) => " 課題の作成の確認 ",
-        CreateStage::Done(_) => " 課題の作成の結果 ",
+        CreateStage::Editing | CreateStage::Discarding => "",
+        CreateStage::Confirming | CreateStage::Sending(_) => "の確認",
+        CreateStage::Done(_) => "の結果",
     };
     let block = Block::bordered()
-        .title(format!("{title}{} ", one_line(&form.project.key)))
+        .title(format!(" 課題の{verb}{title} {} ", one_line(target)))
         .border_style(style.focused);
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -224,7 +229,10 @@ fn draw_create(frame: &mut Frame, form: &CreateForm, body: Rect, style: &Styles)
         CreateStage::Editing | CreateStage::Discarding => {
             draw_create_form(frame, form, inner, style)
         }
-        _ => draw_create_confirm(frame, form, inner, style),
+        _ => match &form.target {
+            FormTarget::Create(_) => draw_create_confirm(frame, form, inner, style),
+            FormTarget::Update(_) => draw_update_confirm(frame, form, inner, style),
+        },
     }
 }
 
@@ -278,13 +286,22 @@ fn draw_create_form<'a>(frame: &mut Frame, form: &'a CreateForm, area: Rect, sty
         description,
     );
 
-    let columns = Layout::horizontal([Constraint::Fill(1); 4]).areas::<4>(lists);
-    let titles = [
+    let update = matches!(form.target, FormTarget::Update(_));
+    let mut titles = vec![
         (CreateField::IssueType, " 種別* "),
         (CreateField::Priority, " 優先度* "),
         (CreateField::Assignee, " 担当者 "),
         (CreateField::Milestone, " マイルストーン "),
     ];
+    if update {
+        titles.extend([
+            (CreateField::Status, " 状態* "),
+            (CreateField::Resolution, " 完了理由 "),
+        ]);
+        // 項目の順（Tab の順）に並べる。
+        titles.sort_by_key(|(field, _)| form.fields().iter().position(|f| f == field));
+    }
+    let columns = Layout::horizontal(vec![Constraint::Fill(1); titles.len()]).split(lists);
     match &form.candidates {
         Some(candidates) => {
             let myself = Candidate {
@@ -307,26 +324,33 @@ fn draw_create_form<'a>(frame: &mut Frame, form: &'a CreateForm, area: Rect, sty
                         )
                     }))
                     .collect();
-            let items = [
-                single(&candidates.issue_types, form.issue_type_id),
-                single(&candidates.priorities, form.priority_id),
-                assignees,
+            let mut milestones = Some(
                 candidates
                     .milestones
                     .iter()
                     .map(|c| (c, form.milestone_ids.contains(&c.id), true))
                     .collect(),
-            ];
-            for (index, (((field, title), items), area)) in
-                titles.into_iter().zip(items).zip(columns).enumerate()
-            {
+            );
+            let mut assignees = Some(assignees);
+            for ((field, title), area) in titles.into_iter().zip(columns.iter()) {
+                // `cursors` の添字は `CreateForm::list` と同じ。
+                let (index, items) = match field {
+                    CreateField::IssueType => {
+                        (0, single(&candidates.issue_types, form.issue_type_id))
+                    }
+                    CreateField::Priority => (1, single(&candidates.priorities, form.priority_id)),
+                    CreateField::Assignee => (2, assignees.take().unwrap_or_default()),
+                    CreateField::Milestone => (3, milestones.take().unwrap_or_default()),
+                    CreateField::Status => (4, single(&candidates.statuses, form.status_id)),
+                    _ => (5, single(&candidates.resolutions, form.resolution_id)),
+                };
                 let cursor = (form.field == field).then_some(form.cursors[index]);
-                draw_candidates(frame, title, &items, cursor, area, style);
+                draw_candidates(frame, title, &items, cursor, *area, style);
             }
         }
         None => {
-            for ((_, title), area) in titles.into_iter().zip(columns) {
-                frame.render_widget(Block::bordered().title(title), area);
+            for ((_, title), area) in titles.into_iter().zip(columns.iter()) {
+                frame.render_widget(Block::bordered().title(title), *area);
             }
         }
     }
@@ -337,6 +361,8 @@ fn draw_create_form<'a>(frame: &mut Frame, form: &'a CreateForm, area: Rect, sty
         Line::styled(one_line(error), style.error)
     } else if form.pending.is_some() {
         Line::raw("候補を取得中…")
+    } else if update {
+        Line::raw("* は必須。変更した項目だけを送る。Enter で確認画面へ")
     } else {
         Line::raw("* は必須。Enter で確認画面へ")
     };
@@ -375,13 +401,16 @@ fn draw_create_confirm(frame: &mut Frame, form: &CreateForm, area: Rect, style: 
         }
     };
     let bold = Style::new().add_modifier(Modifier::BOLD);
+    let FormTarget::Create(project) = &form.target else {
+        return;
+    };
     let fields = vec![
         Line::from(vec![
             Span::styled("プロジェクト: ", bold),
             Span::raw(format!(
                 "{} {}",
-                one_line(&form.project.key),
-                one_line(&form.project.name)
+                one_line(&project.key),
+                one_line(&project.name)
             )),
         ]),
         Line::from(vec![
@@ -426,6 +455,154 @@ fn draw_create_confirm(frame: &mut Frame, form: &CreateForm, area: Rect, style: 
     };
     frame.render_widget(Paragraph::new(rest_text).wrap(Wrap { trim: false }), rest);
     frame.render_widget(message_line, message);
+}
+
+/// 更新の確認画面と、送信中・送信の結果。変更した項目だけを `項目名: 変更前 -> 変更後` で出す。
+fn draw_update_confirm(frame: &mut Frame, form: &CreateForm, area: Rect, style: &Styles) {
+    // 確認画面へは現在の値と候補の取得後にだけ進む。
+    let Some(candidates) = &form.candidates else {
+        return;
+    };
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let mut lines: Vec<Line> = update_changes(candidates, &form.initial, &form.draft())
+        .into_iter()
+        .map(|(label, before, after)| {
+            Line::from(vec![
+                Span::styled(format!("{label}: "), bold),
+                Span::raw(format!("{before} -> {after}")),
+            ])
+        })
+        .collect();
+    let message_line = match &form.stage {
+        CreateStage::Done(CreateResult::Created(key)) => {
+            lines = vec![Line::styled(
+                format!("更新しました: {}", one_line(key)),
+                bold,
+            )];
+            Line::raw("課題一覧と詳細を取り直します。Esc で閉じる")
+        }
+        CreateStage::Done(CreateResult::Uncertain(text)) => {
+            lines = Text::styled(sanitize(text), style.error).lines;
+            Line::styled("再送せず、Backlog で確認してください", style.error)
+        }
+        CreateStage::Sending(_) => Line::raw("送信中…"),
+        _ => Line::raw("y で送信、n で入力へ戻る"),
+    };
+    let [rest, message] = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(area);
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), rest);
+    frame.render_widget(message_line, message);
+}
+
+/// 更新で変わる項目の、項目名、変更前、変更後（解除は `（解除）`）。順はフォームの項目の順。
+fn update_changes(
+    candidates: &CreateCandidates,
+    before: &NewIssue,
+    after: &NewIssue,
+) -> Vec<(&'static str, String, String)> {
+    let name_of = |list: &[Candidate], id: u64| {
+        list.iter()
+            .find(|c| c.id == id)
+            .map_or_else(|| format!("ID {id}"), |c| one_line(&c.name))
+    };
+    let one = |list: &[Candidate], before: Option<u64>, after: Option<u64>| {
+        (before != after).then(|| {
+            (
+                before.map_or_else(|| "なし".to_string(), |id| name_of(list, id)),
+                after.map_or_else(|| "（解除）".to_string(), |id| name_of(list, id)),
+            )
+        })
+    };
+    let text = |before: &str, after: &str, show: fn(&str) -> String| {
+        (before != after).then(|| {
+            (
+                if before.is_empty() {
+                    "なし".to_string()
+                } else {
+                    show(before)
+                },
+                if after.is_empty() {
+                    "（解除）".to_string()
+                } else {
+                    show(after)
+                },
+            )
+        })
+    };
+    let milestones = |ids: &[u64], empty: &str| {
+        if ids.is_empty() {
+            empty.to_string()
+        } else {
+            ids.iter()
+                .map(|id| name_of(&candidates.milestones, *id))
+                .collect::<Vec<_>>()
+                .join("、")
+        }
+    };
+    [
+        ("件名", text(&before.summary, &after.summary, one_line)),
+        (
+            "種別",
+            one(
+                &candidates.issue_types,
+                before.issue_type_id,
+                after.issue_type_id,
+            ),
+        ),
+        (
+            "優先度",
+            one(
+                &candidates.priorities,
+                before.priority_id,
+                after.priority_id,
+            ),
+        ),
+        (
+            "状態",
+            one(&candidates.statuses, before.status_id, after.status_id),
+        ),
+        (
+            "完了理由",
+            one(
+                &candidates.resolutions,
+                before.resolution_id,
+                after.resolution_id,
+            ),
+        ),
+        (
+            "担当者",
+            one(&candidates.users, before.assignee_id, after.assignee_id),
+        ),
+        (
+            "マイルストーン",
+            (before.milestone_ids != after.milestone_ids).then(|| {
+                (
+                    milestones(&before.milestone_ids, "なし"),
+                    milestones(&after.milestone_ids, "（解除）"),
+                )
+            }),
+        ),
+        (
+            "開始日",
+            text(&before.start_date, &after.start_date, one_line),
+        ),
+        ("期限日", text(&before.due_date, &after.due_date, one_line)),
+        (
+            "本文",
+            text(&before.description, &after.description, |body| {
+                let first = body.lines().next().unwrap_or_default();
+                format!("{}行 {}", body.lines().count(), one_line(first))
+            })
+            .map(|(before, mut after)| {
+                if before == after {
+                    after.push_str("（末尾の改行など、見えない違いがあります）");
+                }
+                (before, after)
+            }),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(label, change)| change.map(|(b, a)| (label, b, a)))
+    .collect()
 }
 
 fn description_preview(form: &CreateForm) -> Text<'static> {
@@ -964,7 +1141,7 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
     frame.render_widget(line, area);
 }
 
-/// 作成のフォームのキーの案内。
+/// 作成と更新のフォームのキーの案内。
 fn create_keys(form: &CreateForm) -> &'static str {
     match form.stage {
         CreateStage::Discarding => " y 破棄して閉じる  n/Esc 入力へ戻る  Ctrl+C 終了",
@@ -994,7 +1171,7 @@ mod tests {
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
         Candidate, CreateCandidates, CreateOptions, DetailTarget, Effect, IssuePage, IssueRow, Msg,
-        Project, Resolved, description_diff,
+        NewIssue, Project, Resolved, UpdateOptions, description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -1377,6 +1554,8 @@ mod tests {
                     users: vec![candidate(21, "自分の名前"), candidate(22, "他の人")],
                     milestones: vec![candidate(31, "v1"), candidate(32, "v2")],
                     myself_id: 21,
+                    statuses: Vec::new(),
+                    resolutions: Vec::new(),
                 },
                 issue_type_id: Some(41),
                 priority_id: Some(52),
@@ -1500,5 +1679,129 @@ mod tests {
             let screen = sized_screen(&state, width, height).replace(['│', '\n'], "");
             assert!(screen.contains("書込み: 未実施"), "{screen}");
         }
+    }
+
+    /// `state_with_detail` で `u` を押し、更新のフォームに現在の値（担当者 自分、期限日、マイルストーン v1、本文2行）を届けた状態。
+    fn with_update_form() -> State {
+        let mut state = state_with_detail(true, "本文");
+        press(&mut state, KeyCode::Tab);
+        let effects = press(&mut state, KeyCode::Char('u'));
+        let [Effect::FetchUpdateOptions { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let candidate = |id, name: &str| Candidate {
+            id,
+            name: name.to_string(),
+        };
+        state.update(Msg::UpdateOptionsLoaded {
+            generation: *generation,
+            result: Ok(UpdateOptions {
+                candidates: CreateCandidates {
+                    issue_types: vec![candidate(41, "タスク")],
+                    priorities: vec![candidate(51, "高")],
+                    statuses: vec![candidate(11, "未対応"), candidate(12, "処理中\u{1b}")],
+                    resolutions: vec![candidate(0, "対応済み")],
+                    users: vec![candidate(21, "自分の名前")],
+                    milestones: vec![candidate(31, "v1")],
+                    myself_id: 21,
+                },
+                current: NewIssue {
+                    project_id: 1,
+                    summary: "件名".to_string(),
+                    description: "一行目\n二行目\n".to_string(),
+                    issue_type_id: Some(41),
+                    priority_id: Some(51),
+                    status_id: Some(11),
+                    assignee_id: Some(21),
+                    due_date: "2026-12-20".to_string(),
+                    milestone_ids: vec![31],
+                    ..NewIssue::default()
+                },
+            }),
+        });
+        state
+    }
+
+    #[test]
+    fn update_confirm_screen_shows_only_changes_and_clears_and_fits_the_smallest_terminal() {
+        let mut state = with_update_form();
+        let screen = sized_screen(&state, 100, 40);
+        assert!(screen.contains(" 課題の更新 AAA-1 "), "{screen}");
+        assert!(screen.contains("件名*: 件名"), "{screen}");
+        assert!(screen.contains("期限日: 2026-12-20"), "{screen}");
+        assert!(screen.contains("本文: 2行 一行目"), "{screen}");
+        assert!(screen.contains(" 状態* "), "{screen}");
+        assert!(screen.contains(" 完了理由 "), "{screen}");
+        assert!(screen.contains("[x] 未対応"), "{screen}");
+
+        // 状態を変え、担当者とマイルストーンを外し、期限日と本文を空にする。
+        for code in [KeyCode::Tab, KeyCode::Tab, KeyCode::Tab] {
+            press(&mut state, code);
+        }
+        for code in [
+            KeyCode::Char('j'),
+            KeyCode::Char(' '),
+            KeyCode::Tab,
+            KeyCode::Tab,
+            KeyCode::Char(' '),
+            KeyCode::Tab,
+            KeyCode::Char(' '),
+            KeyCode::Tab,
+            KeyCode::Tab,
+        ] {
+            press(&mut state, code);
+        }
+        for _ in 0..10 {
+            press(&mut state, KeyCode::Backspace);
+        }
+        state.update(Msg::EditorClosed {
+            result: Ok(String::new()),
+        });
+        press(&mut state, KeyCode::Enter);
+        let screen = sized_screen(&state, 100, 40);
+        assert!(screen.contains(" 課題の更新の確認 AAA-1 "), "{screen}");
+        assert!(screen.contains("状態: 未対応 -> 処理中\\u{1b}"), "{screen}");
+        assert!(
+            screen.contains("担当者: 自分の名前 -> （解除）"),
+            "{screen}"
+        );
+        assert!(
+            screen.contains("マイルストーン: v1 -> （解除）"),
+            "{screen}"
+        );
+        assert!(
+            screen.contains("期限日: 2026-12-20 -> （解除）"),
+            "{screen}"
+        );
+        assert!(screen.contains("本文: 2行 一行目 -> （解除）"), "{screen}");
+        // 変更していない項目は出さない。
+        for label in ["件名:", "種別:", "優先度:", "完了理由:", "開始日:"] {
+            assert!(!screen.contains(label), "{label} {screen}");
+        }
+
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
+        assert!(screen.contains(" 課題の更新の確認 AAA-1 "), "{screen}");
+        assert!(screen.contains("状態: 未対応 -> "), "{screen}");
+        assert!(screen.contains("y で送信"), "{screen}");
+        assert!(lines[11].contains("y 送信"), "{screen}");
+        press(&mut state, KeyCode::Esc);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" 課題の更新 AAA-1 "), "{screen}");
+        assert!(lines[0].starts_with(" bl "), "{screen}");
+
+        // 本文の違いが末尾の改行だけなら、プレビューが同じでも違いがあると出す。
+        state.update(Msg::EditorClosed {
+            result: Ok("一行目\n二行目".to_string()),
+        });
+        press(&mut state, KeyCode::Enter);
+        let screen = sized_screen(&state, 100, 40);
+        assert!(
+            screen.contains(
+                "本文: 2行 一行目 -> 2行 一行目（末尾の改行など、見えない違いがあります）"
+            ),
+            "{screen}"
+        );
     }
 }

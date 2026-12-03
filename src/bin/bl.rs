@@ -10,10 +10,10 @@ use backlog_cli::config::IssueCreateSettings;
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
 use backlog_cli::tui::state::{
-    COMMENTS_PAGE_SIZE, Candidates, Comment, CommentFetch, CreateOptions, Effect, IssueDetail,
-    IssuePage, Msg, NewIssue, PAGE_SIZE, Resolved, State, WriteFailure, create_options,
-    parse_candidates, parse_comments, parse_issue_detail, parse_issues, parse_project,
-    parse_projects,
+    COMMENTS_PAGE_SIZE, Candidates, Comment, CommentFetch, CreateCandidates, CreateOptions, Effect,
+    IssueDetail, IssuePage, Msg, NewIssue, PAGE_SIZE, Resolved, State, UpdateOptions, WriteFailure,
+    create_options, parse_candidates, parse_comments, parse_issue_detail, parse_issue_values,
+    parse_issues, parse_project, parse_projects,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, Write, config};
@@ -293,6 +293,18 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
             generation,
             result: create_issue(client, &issue),
         },
+        Effect::FetchUpdateOptions { generation, key } => Msg::UpdateOptionsLoaded {
+            generation,
+            result: fetch_update_options(client, &key).map_err(|e| describe(&e)),
+        },
+        Effect::UpdateIssue {
+            generation,
+            key,
+            form,
+        } => Msg::IssueUpdated {
+            generation,
+            result: update_issue(client, &key, &form),
+        },
         Effect::OpenEditor { .. } => unreachable!("editor は main loop で起動する"),
     }
 }
@@ -314,6 +326,64 @@ fn fetch_create_options(
     )
 }
 
+/// 更新のフォームの、課題の現在の値と、その課題のプロジェクトの候補。課題の検索 API は使わない。
+fn fetch_update_options(client: &Client, key: &str) -> Result<UpdateOptions, Error> {
+    let issue = client.get(&format!("/issues/{}", api::path_segment(key)))?;
+    let current = parse_issue_values(&issue)
+        .ok_or_else(|| Error::network("Backlog の課題の応答の形が違います"))?;
+    let project_id = current.project_id;
+    let list = |path: &str, what: &str| {
+        parse_candidates(&client.get(path)?)
+            .ok_or_else(|| Error::network(format!("Backlog の{what}一覧の応答の形が違います")))
+    };
+    let candidates = CreateCandidates {
+        issue_types: list(&format!("/projects/{project_id}/issueTypes"), "種別")?,
+        priorities: list("/priorities", "優先度")?,
+        statuses: list(&format!("/projects/{project_id}/statuses"), "状態")?,
+        resolutions: list("/resolutions", "完了理由")?,
+        users: list(&format!("/projects/{project_id}/users"), "ユーザー")?,
+        milestones: list(
+            &format!("/projects/{project_id}/versions"),
+            "マイルストーン",
+        )?,
+        myself_id: myself_id(client)?,
+    };
+    Ok(UpdateOptions {
+        candidates,
+        current,
+    })
+}
+
+/// `PATCH /issues/:key` を1回送る。自動で再送しない。
+fn update_issue(
+    client: &Client,
+    key: &str,
+    form: &[(&'static str, String)],
+) -> Result<String, WriteFailure> {
+    written_key(
+        client.patch_form(&format!("/issues/{}", api::path_segment(key)), form),
+        "更新",
+    )
+}
+
+/// 作成・更新の応答から課題キーを読む。`what` は「作成」か「更新」。
+fn written_key(result: Result<Value, Error>, what: &str) -> Result<String, WriteFailure> {
+    let written = result.map_err(|err| WriteFailure {
+        message: describe(&err),
+        // client が書込みの結果を付ける。付いていなければ判別できないので結果不明。
+        write: err.write.unwrap_or(Write::Unknown),
+    })?;
+    // 成功の応答の後に課題キーを読めなければ、実施済みとして扱う。
+    written
+        .get("issueKey")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| WriteFailure {
+            message: format!("通信エラー: Backlog の{what}の応答に issueKey がありません"),
+            write: Write::Performed,
+        })
+}
+
 /// 認証ユーザー（API key のユーザー）の ID。
 fn myself_id(client: &Client) -> Result<u64, Error> {
     client
@@ -325,11 +395,6 @@ fn myself_id(client: &Client) -> Result<u64, Error> {
 
 /// `POST /issues` を1回送る。自動で再送しない。空の本文と日付は送らない。
 fn create_issue(client: &Client, issue: &NewIssue) -> Result<String, WriteFailure> {
-    let failure = |err: Error| WriteFailure {
-        message: describe(&err),
-        // 送る前の失敗はない（client が書込みの結果を付ける）。付いていなければ判別できないので結果不明。
-        write: err.write.unwrap_or(Write::Unknown),
-    };
     let (Some(issue_type_id), Some(priority_id)) = (issue.issue_type_id, issue.priority_id) else {
         return Err(WriteFailure {
             message: "入力エラー: 種別と優先度は必須です".to_string(),
@@ -357,16 +422,7 @@ fn create_issue(client: &Client, issue: &NewIssue) -> Result<String, WriteFailur
     for id in &issue.milestone_ids {
         form.push(("milestoneId[]", id.to_string()));
     }
-    let created = client.post_form("/issues", &form).map_err(failure)?;
-    // 201 の後に課題キーを読めなければ、実施済みとして扱う。
-    created
-        .get("issueKey")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .ok_or_else(|| WriteFailure {
-            message: "通信エラー: Backlog の作成の応答に issueKey がありません".to_string(),
-            write: Write::Performed,
-        })
+    written_key(client.post_form("/issues", &form), "作成")
 }
 
 /// 検索のダイアログの候補。課題の検索 API は使わない。
