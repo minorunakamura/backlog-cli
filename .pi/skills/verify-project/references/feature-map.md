@@ -818,3 +818,64 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 作る課題は E8 の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
 - 自動テストが担う保証: 確認画面を経ずに送信しない（`tui::state::tests::create_is_not_sent_without_the_confirm_screen`）、送信中に重ねて送信しない・成功で一覧を取り直す（`create_is_not_sent_again_while_sending`）、結果不明と実施済みで送り直しを出さない（`create_result_unknown_or_performed_does_not_offer_resend_and_refreshes_list`、`tui::view::tests::create_result_shows_key_or_write_result_without_resend`）、未実施で入力を保つ（`create_not_performed_returns_to_form_with_input_kept`）、破棄の確認（`cancel_asks_to_discard_only_when_input_changed`）、editor の失敗で本文を保つ（`editor_failure_keeps_body_and_other_input`）、改行を含む貼付けで送信も確認画面への移動もしない（`paste_with_newlines_goes_into_summary_as_one_line_and_is_not_sent`）、検索のキーワードへの貼付け（`paste_goes_into_search_keyword`）、文字入力の欄の外の貼付けを無視（`paste_is_ignored_outside_text_fields`）、`issue.create` の初期値（`create_options_resolve_workdir_defaults_by_exact_name`）、小さい端末（`tui::view::tests::create_form_and_confirm_screen_fit_the_smallest_terminal`）。結果不明と実施済みは実 Backlog では起こさない。
+
+## Work Item #11: 課題の更新
+
+- 担当: U1〜U8 は Agent（Worker が実行し、Root が自分で再実行して照合する）。U9（利用者の端末と自分の nvim 設定）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と、結果の照合は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: 準備で `bl-cli issue create` で課題 A を1件だけ作る（件名の先頭 `[bl-verify] wi11 <日時>`）。`bl` の更新は U3、U4、U5 の3回だけ、A に対して行う。U6 は Backlog が 400 で拒否する。他の課題とコメントは変更しない。削除はできないので課題は残る。
+- 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに種別、優先度、状態が2つ以上、マイルストーンが2つ以上、完了理由が2つ以上ある。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`）、端末の大きさは Work Item #6 と #10 の節と同じ。更新の成功の後に課題一覧の取り直し（検索 API 2回）と詳細・コメントの取り直しが出るので、送信どうしは5秒以上あける。429 はそのケースだけ60秒待ってやり直す。フォームを開くたびに課題（`GET /issues/:key`）と候補を取得するが、検索 API ではない。
+- フォーム: 課題一覧、詳細、コメントのパネルで `u`。対象は選択中の課題。項目は 件名 → 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 の順に `Tab`。候補の選択位置は開くたびに先頭に戻る。
+
+### 準備
+
+Work Item #10 の節の準備のうち、`$BL`、`$BLT`、`$P`、editor の追加、`mkdir`（`$T/data` など）、pane、FIFO、XDG の4つを向けるシェルの設定を行う（`work-bad`、`xdg-noeditor`、`issue.create` の設定は要らない）。続けて:
+
+```sh
+for c in issue-type status milestone; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+for c in priority resolution; do $R "$EV" $c-json "$BL" $c list --json; done
+v() { jq -r ".items[$2].$3" "$EV/$1-json.stdout"; }
+ST1=$(v status 0 id); ST2=$(v status 1 id); ST2N=$(v status 1 name)
+RS1=$(v resolution 1 id); RS1N=$(v resolution 1 name)
+TAG="[bl-verify] wi11 $(date +%Y%m%d-%H%M%S)"
+$R "$EV" create-a "$BL" issue create -p "$P" --title "$TAG" --issue-type "$(v issue-type 0 name)" --priority "$(v priority 0 name)" --assignee self --start-date 2026-12-10 --due-date 2026-12-20 --milestone "$(v milestone 0 name)" --milestone "$(v milestone 1 name)" --body "wi11 本文" --json
+A=$(jq -r .issueKey "$EV/create-a.stdout")
+view() { $R "$EV" "$1" "$BL" issue view "$A" --json; }
+FIELDS='{summary,description,issueType:.issueType.id,priority:.priority.id,status:.status.id,resolution:.resolution.id,assignee:.assignee.id,startDate,dueDate,milestone:[.milestone[].id]|sort}'
+same() { diff <(jq -S "$FIELDS | $3" "$EV/$1.stdout") <(jq -S "$FIELDS | $3" "$EV/$2.stdout"); }   # same a-0 a-1 'del(.status)'
+view a-0
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+```
+
+A の状態は作成時の既定（`$ST1` の想定。違えば record に書き、U3 では `$ST1` 以外の状態を選ぶ）。A は作ったばかりなので、課題一覧（更新日時の降順）の先頭にある。`u` の前に、選択中（`> `）の行が `$A` であることを画面で確かめる。
+
+### U. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| U1 現在の値のフォーム | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `u1a-list`（先頭が `$A`）。`hc keys "$TT" u`、3秒後に `u1b-form` | 「課題の更新 $A」の枠。`件名*: $TAG`、`開始日: 2026-12-10`、`期限日: 2026-12-20`、`本文: 1行 wi11 本文`。種別・優先度・状態・担当者（`自分`）・マイルストーン2つが `[x]`、完了理由は `[x]` なし。6つの一覧（`状態*`、`完了理由` を含む） | 画面のテキスト（狭い列では名前が切れる） |
+| U2 変更なし | `hc keys "$TT" enter`、`u2a-no-change`。`hc keys "$TT" esc`、`u2b-closed`。`view a-u2` | u2a: 確認画面へ進まず、下の行に `入力エラー: 変更がありません（送信しません）`。u2b: 破棄の確認なしで閉じる。`updated` が a-0 と同じ | 画面、`[ "$(jq -r .updated a-0.stdout)" = "$(jq -r .updated a-u2.stdout)" ]` |
+| U3 1項目だけ（状態） | `hc keys "$TT" u`、3秒後に `tab tab tab`（状態へ）、`j space`（2番目の状態）、`enter`、`u3a-confirm`。`hc keys "$TT" y`、3秒後に `u3b-result`。`esc`。`view a-1` | u3a: 「課題の更新の確認 $A」、変更の行は `状態: <$ST1 の名前> -> $ST2N` の1行だけ。u3b: `更新しました: $A`。a-1: 状態が `$ST2`、他の項目は a-0 と同じ | 画面。`jq -e --argjson s $ST2 '.status.id==$s' a-1.stdout`、`same a-0 a-1 'del(.status)'` が差分なし |
+| U4 完了理由の設定 | 5秒あけて `u`、`tab`×4（完了理由へ）、`j space`、`enter`、`u4a-confirm`、`y`、3秒後に `u4b-result`、`esc`。`view a-2` | u4a: `完了理由: なし -> $RS1N` の1行だけ。a-2: 完了理由が `$RS1`、他は a-1 と同じ | `jq -e --argjson r $RS1 '.resolution.id==$r'`、`same a-1 a-2 'del(.resolution)'` |
+| U5 6項目の解除 | 5秒あけて `u`、`tab`×4、`j space`（完了理由を外す）、`tab space`（担当者の `自分` を外す）、`tab space j space`（マイルストーン2つを外す）、`tab` と `backspace`×10（開始日）、`tab` と `backspace`×10（期限日）、`tab e`（nvim）、2秒後に `hc keys "$TT" g g d shift+g`、`shift+z shift+z`、1秒後に `u5a-form-cleared`。`enter`、`u5b-confirm`、`y`、3秒後に `u5c-result`、`esc`。`view a-3` | u5a: `本文: なし`、日付が空、一覧の `[x]` は種別・優先度・状態だけ。u5b: `完了理由: $RS1N -> （解除）`、`担当者: … -> （解除）`、`マイルストーン: … -> （解除）`、`開始日: 2026-12-10 -> （解除）`、`期限日: 2026-12-20 -> （解除）`、`本文: 1行 wi11 本文 -> （解除）`（開始日はチャート無効なら a-2 で null なので行が出ない）。a-3: 担当者・完了理由・開始日・期限日が null、マイルストーン `[]`、本文が空。件名・種別・優先度・状態は a-2 と同じ | `jq -e '.assignee==null and .resolution==null and .startDate==null and .dueDate==null and .milestone==[] and ((.description//"")=="")' a-3.stdout`、`same a-2 a-3 '{summary,issueType,priority,status}'` |
+| U6 未実施 | 5秒あけて `u`、`tab`×8（期限日へ）、`2026-13-40` を1文字ずつ `hc keys`、`enter y`、3秒後に `u6-not-performed`。`esc y`。`view a-4` | Backlog が 400。フォームに戻り、`期限日: 2026-13-40` が残り、下の行に `API エラー: …（HTTP 400）…（書込み: 未実施）`。a-4 の `updated` が a-3 と同じ | 画面、`updated` の比較 |
+| U7 小さい端末 | `q` で終了し、`hc send "$TT" "clear; stty rows 12 cols 60 && $BLT"`、4秒後に `u`、3秒後に `u7a-small-form`。`hc keys "$TT" x enter`、`u7b-small-confirm`。`n esc`、`u7c-small-discard`、`y` | 12行。1行目 ` bl `、枠のタイトル、件名・日付・本文の行、6つの一覧（名前は切れてよい）、最下行の案内。u7b: `件名: … -> …x` と `y で送信`、最下行 `y 送信`。u7c: 破棄の確認。送信しない | 画面（`hc read` の行数が12） |
+| U8 終了後の端末 | `stty rows <元> cols <元>` で戻し、`hc send "$TT" "clear; $BLT"`、4秒後に `q`、`hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`（`$?` が bl の終了コードになるよう、先頭に他のコマンドを置かない）、`u8-after-q` | `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面 |
+| U9 利用者の端末（ユーザー） | ユーザーが自分の端末と nvim 設定で、`u` から本文を編集して更新する | 変えた項目だけが変わる | ユーザーの目視 |
+
+最後に `view a-5`、`jq -r .updated` が a-4 と同じ（U7 で送っていない）。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`create-a.*`、`a-*.*`、`*-json.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー A、各ケースの期待と観測（確認画面の行、照合の結果、`updated`）、端末の大きさの変え方、429 の有無、未確認の範囲（開始日、U9、結果不明・実施済みの画面）を書く。
+
+### 注意
+
+- 開始日は Work Item #4 の節の注意と同じ。チャートが無効なら a-0 の `startDate` が null で、U1 の `開始日: 2026-12-10` と U5 の開始日の解除は観測できない。record に「開始日は未確認」と書き、成功扱いにしない。
+- 作る課題は A の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
+- 自動テストが担う保証: 変えた項目だけを送る・成功で一覧と詳細とコメントを取り直す・送信中に重ねて送らない（`tui::state::tests::update_sends_only_changed_fields_once_and_refreshes_issue`）、6項目の解除が空の値・未実施で入力を保つ・必須の件名は外せない（`update_clears_six_fields_with_empty_values_and_keeps_input_when_not_performed`）、変更なしで確認画面へ進まない・マイルストーンの順の違いは変更でない（`update_form_without_changes_is_not_confirmed_or_sent`）、取得前に進まない・古い応答を捨てる（`update_form_is_not_confirmed_before_values_arrive_and_drops_old_values`）、日付と完了理由 0 の読み方（`parse_issue_values_takes_dates_and_keeps_resolution_zero`）、確認画面の変更と解除・小さい端末（`tui::view::tests::update_confirm_screen_shows_only_changes_and_clears_and_fits_the_smallest_terminal`）。確認画面を経ずに送らないことと結果不明・実施済みの扱いは、作成と同じ処理（Work Item #10 の節の自動テスト）。

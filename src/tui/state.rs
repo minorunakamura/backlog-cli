@@ -217,11 +217,14 @@ impl SearchDialog {
     }
 }
 
-/// 作成のフォームの候補。フォームを開くたびに取得する。
+/// 作成と更新のフォームの候補。フォームを開くたびに取得する。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateCandidates {
     pub issue_types: Vec<Candidate>,
     pub priorities: Vec<Candidate>,
+    /// 状態と完了理由。更新のフォームでだけ取得する（作成では空）。
+    pub statuses: Vec<Candidate>,
+    pub resolutions: Vec<Candidate>,
     pub users: Vec<Candidate>,
     pub milestones: Vec<Candidate>,
     /// 担当者「自分」のユーザー ID。
@@ -239,7 +242,15 @@ pub struct CreateOptions {
     pub defaults_error: Option<String>,
 }
 
-/// 作成する課題の入力。空の本文と日付は送らない。入力の変更の有無も、この値どうしで比べる。
+/// 更新のフォームの候補と、課題の現在の値（フォームの初期値）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateOptions {
+    pub candidates: CreateCandidates,
+    pub current: NewIssue,
+}
+
+/// 作成と更新のフォームの入力。作成では空の本文と日付は送らない。入力の変更の有無も、この値どうしで比べる。
+/// マイルストーンは ID の昇順（集合として比べる）。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NewIssue {
     pub project_id: u64,
@@ -247,10 +258,59 @@ pub struct NewIssue {
     pub description: String,
     pub issue_type_id: Option<u64>,
     pub priority_id: Option<u64>,
+    /// 状態と完了理由は更新でだけ使う。完了理由の ID 0 は有効な値。
+    pub status_id: Option<u64>,
+    pub resolution_id: Option<u64>,
     pub assignee_id: Option<u64>,
     pub start_date: String,
     pub due_date: String,
     pub milestone_ids: Vec<u64>,
+}
+
+/// 更新の `PATCH /issues/:key` の form。初期値 `before` と違う項目だけを入れる（`bl-cli issue update` と同じ送り方）。
+/// 解除は空文字の値。マイルストーンは変わったら全集合を送り、全部外したら空の値1つ。
+pub fn update_form(before: &NewIssue, after: &NewIssue) -> Vec<(&'static str, String)> {
+    let id = |v: Option<u64>| v.map_or_else(String::new, |i| i.to_string());
+    let mut form: Vec<(&'static str, String)> = [
+        ("summary", before.summary.clone(), after.summary.clone()),
+        (
+            "issueTypeId",
+            id(before.issue_type_id),
+            id(after.issue_type_id),
+        ),
+        ("priorityId", id(before.priority_id), id(after.priority_id)),
+        ("statusId", id(before.status_id), id(after.status_id)),
+        (
+            "resolutionId",
+            id(before.resolution_id),
+            id(after.resolution_id),
+        ),
+        ("assigneeId", id(before.assignee_id), id(after.assignee_id)),
+        (
+            "startDate",
+            before.start_date.clone(),
+            after.start_date.clone(),
+        ),
+        ("dueDate", before.due_date.clone(), after.due_date.clone()),
+        (
+            "description",
+            before.description.clone(),
+            after.description.clone(),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, b, a)| b != a)
+    .map(|(key, _, a)| (key, a))
+    .collect();
+    if before.milestone_ids != after.milestone_ids {
+        if after.milestone_ids.is_empty() {
+            form.push(("milestoneId[]", String::new()));
+        }
+        for id in &after.milestone_ids {
+            form.push(("milestoneId[]", id.to_string()));
+        }
+    }
+    form
 }
 
 /// 作成の失敗。`message` は日本語の文（書込みの結果の文は含まない）。
@@ -260,12 +320,14 @@ pub struct WriteFailure {
     pub write: Write,
 }
 
-/// 作成のフォームの項目。`Tab` でこの順に移る。
+/// 作成と更新のフォームの項目。`Tab` で `CREATE_FIELDS`、`UPDATE_FIELDS` の順に移る。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreateField {
     Summary,
     IssueType,
     Priority,
+    Status,
+    Resolution,
     Assignee,
     Milestone,
     StartDate,
@@ -284,6 +346,28 @@ const CREATE_FIELDS: [CreateField; 8] = [
     CreateField::Description,
 ];
 
+const UPDATE_FIELDS: [CreateField; 10] = [
+    CreateField::Summary,
+    CreateField::IssueType,
+    CreateField::Priority,
+    CreateField::Status,
+    CreateField::Resolution,
+    CreateField::Assignee,
+    CreateField::Milestone,
+    CreateField::StartDate,
+    CreateField::DueDate,
+    CreateField::Description,
+];
+
+/// フォームの対象。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FormTarget {
+    /// 課題を作るプロジェクト。
+    Create(Project),
+    /// 更新する課題のキー。
+    Update(String),
+}
+
 /// 作成のフォームの段階。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CreateStage {
@@ -301,50 +385,100 @@ pub enum CreateStage {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CreateResult {
-    /// 作成した課題のキー。
+    /// 作成した（更新のフォームでは更新した）課題のキー。
     Created(String),
     /// 結果不明か、実施済みだが応答を読めなかった。文は書込みの結果の文を含む。
     Uncertain(String),
 }
 
-/// 課題の作成のフォーム。対象は課題一覧で開いているプロジェクト。
+/// 課題の作成と更新のフォーム。作成の対象は課題一覧で開いているプロジェクト、更新の対象は選択中の課題。
 #[derive(Debug)]
 pub struct CreateForm {
-    pub project: Project,
+    pub target: FormTarget,
     pub summary: Input,
     pub start_date: Input,
     pub due_date: Input,
     pub description: String,
     pub issue_type_id: Option<u64>,
     pub priority_id: Option<u64>,
+    pub status_id: Option<u64>,
+    pub resolution_id: Option<u64>,
     pub assignee_id: Option<u64>,
     pub milestone_ids: Vec<u64>,
     pub field: CreateField,
-    /// 種別、優先度、担当者（先頭は「自分」）、マイルストーンの候補の選択位置。
-    pub cursors: [usize; 4],
+    /// 種別、優先度、担当者（先頭は「自分」）、マイルストーン、状態、完了理由の候補の選択位置。
+    pub cursors: [usize; 6],
     pub candidates: Option<CreateCandidates>,
     /// 送信中の候補の要求の世代。
     pub pending: Option<u64>,
     pub stage: CreateStage,
     pub error: Option<String>,
-    /// 開いたときの入力（設定の初期値を含む）。これと違えば、取消で破棄を確認する。
-    initial: NewIssue,
+    /// 開いたときの入力（作成では設定の初期値、更新では課題の現在の値）。これと違えば、取消で破棄を確認する。
+    pub initial: NewIssue,
 }
 
 impl CreateForm {
+    /// 空の入力のフォーム。`generation` は候補の要求の世代。
+    fn new(target: FormTarget, generation: u64, initial: NewIssue) -> CreateForm {
+        CreateForm {
+            target,
+            summary: Input::default(),
+            start_date: Input::default(),
+            due_date: Input::default(),
+            description: String::new(),
+            issue_type_id: None,
+            priority_id: None,
+            status_id: None,
+            resolution_id: None,
+            assignee_id: None,
+            milestone_ids: Vec::new(),
+            field: CreateField::Summary,
+            cursors: [0; 6],
+            candidates: None,
+            pending: Some(generation),
+            stage: CreateStage::Editing,
+            error: None,
+            initial,
+        }
+    }
+
     /// 現在の入力。
     pub fn draft(&self) -> NewIssue {
+        let mut milestone_ids = self.milestone_ids.clone();
+        milestone_ids.sort_unstable();
         NewIssue {
-            project_id: self.project.id,
+            project_id: self.initial.project_id,
             summary: self.summary.value().to_string(),
             description: self.description.clone(),
             issue_type_id: self.issue_type_id,
             priority_id: self.priority_id,
+            status_id: self.status_id,
+            resolution_id: self.resolution_id,
             assignee_id: self.assignee_id,
             start_date: self.start_date.value().to_string(),
             due_date: self.due_date.value().to_string(),
-            milestone_ids: self.milestone_ids.clone(),
+            milestone_ids,
         }
+    }
+
+    /// 更新のフォームなら、課題のキー。
+    pub fn issue_key(&self) -> Option<&str> {
+        match &self.target {
+            FormTarget::Update(key) => Some(key),
+            FormTarget::Create(_) => None,
+        }
+    }
+
+    pub fn fields(&self) -> &'static [CreateField] {
+        match self.target {
+            FormTarget::Create(_) => &CREATE_FIELDS,
+            FormTarget::Update(_) => &UPDATE_FIELDS,
+        }
+    }
+
+    /// 更新のフォームで、課題の現在の値と候補がまだ届いていない。
+    fn awaiting_values(&self) -> bool {
+        matches!(self.target, FormTarget::Update(_)) && self.candidates.is_none()
     }
 
     fn changed(&self) -> bool {
@@ -369,17 +503,17 @@ impl CreateForm {
             CreateField::Priority => Some((1, candidates.priorities.len())),
             CreateField::Assignee => Some((2, candidates.users.len() + 1)),
             CreateField::Milestone => Some((3, candidates.milestones.len())),
+            CreateField::Status => Some((4, candidates.statuses.len())),
+            CreateField::Resolution => Some((5, candidates.resolutions.len())),
             _ => None,
         }
     }
 
     fn move_field(&mut self, delta: isize) {
-        let index = CREATE_FIELDS
-            .iter()
-            .position(|f| *f == self.field)
-            .unwrap_or(0);
-        let len = CREATE_FIELDS.len() as isize;
-        self.field = CREATE_FIELDS[(index as isize + delta).rem_euclid(len) as usize];
+        let fields = self.fields();
+        let index = fields.iter().position(|f| *f == self.field).unwrap_or(0);
+        let len = fields.len() as isize;
+        self.field = fields[(index as isize + delta).rem_euclid(len) as usize];
     }
 
     fn move_cursor(&mut self, delta: isize) {
@@ -408,6 +542,14 @@ impl CreateForm {
                 &mut self.priority_id,
                 candidates.priorities.get(self.cursors[1]).map(|c| c.id),
             ),
+            CreateField::Status => toggle_one(
+                &mut self.status_id,
+                candidates.statuses.get(self.cursors[4]).map(|c| c.id),
+            ),
+            CreateField::Resolution => toggle_one(
+                &mut self.resolution_id,
+                candidates.resolutions.get(self.cursors[5]).map(|c| c.id),
+            ),
             CreateField::Assignee => {
                 let id = match self.cursors[2] {
                     0 => Some(candidates.myself_id),
@@ -431,14 +573,23 @@ impl CreateForm {
         }
     }
 
-    /// 必須の項目（件名、種別、優先度）があれば確認画面へ。なければフォームにエラーを出す。
+    /// 必須の項目（件名、種別、優先度、更新では状態）があれば確認画面へ。なければフォームにエラーを出す。
+    /// 更新では、現在の値の取得前・失敗時と、変更がないときも進まない。
     fn confirm(&mut self) {
+        let update = matches!(self.target, FormTarget::Update(_));
+        if update && self.candidates.is_none() {
+            return;
+        }
         let missing = if self.summary.value().is_empty() {
             Some("件名を入力してください")
         } else if self.issue_type_id.is_none() {
             Some("種別を選んでください")
         } else if self.priority_id.is_none() {
             Some("優先度を選んでください")
+        } else if update && self.status_id.is_none() {
+            Some("状態を選んでください")
+        } else if update && update_form(&self.initial, &self.draft()).is_empty() {
+            Some("変更がありません（送信しません）")
         } else {
             None
         };
@@ -689,12 +840,22 @@ pub enum Msg {
         generation: u64,
         result: Result<CreateOptions, String>,
     },
+    /// 更新のフォームの候補と、課題の現在の値。
+    UpdateOptionsLoaded {
+        generation: u64,
+        result: Result<UpdateOptions, String>,
+    },
     /// editor の結果。成功なら編集後の本文。
     EditorClosed {
         result: Result<String, String>,
     },
     /// 課題の作成の結果。成功なら作成した課題のキー。
     IssueCreated {
+        generation: u64,
+        result: Result<String, WriteFailure>,
+    },
+    /// 課題の更新の結果。成功なら更新した課題のキー。
+    IssueUpdated {
         generation: u64,
         result: Result<String, WriteFailure>,
     },
@@ -738,6 +899,15 @@ pub enum Effect {
     OpenEditor { text: String },
     /// 課題の作成（`POST /issues` を1回）。自動で再送しない。
     CreateIssue { generation: u64, issue: NewIssue },
+    /// 更新のフォームの候補（種別、優先度、状態、完了理由、ユーザー、マイルストーン、自分）と、課題の現在の値
+    /// （`GET /issues/:key`。候補はその課題のプロジェクトから取る）。課題の検索 API は使わない。
+    FetchUpdateOptions { generation: u64, key: String },
+    /// 課題の更新（`PATCH /issues/:key` を1回、`update_form` の form）。自動で再送しない。
+    UpdateIssue {
+        generation: u64,
+        key: String,
+        form: Vec<(&'static str, String)>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -809,7 +979,7 @@ pub struct State {
     pub comments: CommentsPanel,
     /// 開いている検索のダイアログ。開いている間、キーはダイアログが受け取る。
     pub search: Option<SearchDialog>,
-    /// 開いている作成のフォーム。開いている間、キーはフォームが受け取る。
+    /// 開いている作成か更新のフォーム。開いている間、キーはフォームが受け取る。
     pub create: Option<CreateForm>,
     /// 作業ディレクトリの設定 `issue.list.status`。
     status_names: Vec<String>,
@@ -1032,6 +1202,40 @@ impl State {
                 }
                 Vec::new()
             }
+            Msg::UpdateOptionsLoaded { generation, result } => {
+                // フォームを閉じた後や、開き直した後に届いた応答は捨てる。
+                let Some(form) = self
+                    .create
+                    .as_mut()
+                    .filter(|f| f.pending == Some(generation))
+                else {
+                    return Vec::new();
+                };
+                form.pending = None;
+                match result {
+                    Ok(UpdateOptions {
+                        candidates,
+                        mut current,
+                    }) => {
+                        current.milestone_ids.sort_unstable();
+                        form.summary = Input::new(current.summary.clone());
+                        form.start_date = Input::new(current.start_date.clone());
+                        form.due_date = Input::new(current.due_date.clone());
+                        form.description = current.description.clone();
+                        form.issue_type_id = current.issue_type_id;
+                        form.priority_id = current.priority_id;
+                        form.status_id = current.status_id;
+                        form.resolution_id = current.resolution_id;
+                        form.assignee_id = current.assignee_id;
+                        form.milestone_ids = current.milestone_ids.clone();
+                        form.initial = current;
+                        form.error = None;
+                        form.candidates = Some(candidates);
+                    }
+                    Err(message) => form.error = Some(message),
+                }
+                Vec::new()
+            }
             Msg::EditorClosed { result } => {
                 let Some(form) = self.create.as_mut() else {
                     return Vec::new();
@@ -1046,7 +1250,9 @@ impl State {
                 }
                 Vec::new()
             }
-            Msg::IssueCreated { generation, result } => self.on_issue_created(generation, result),
+            Msg::IssueCreated { generation, result } | Msg::IssueUpdated { generation, result } => {
+                self.on_issue_written(generation, result)
+            }
         }
     }
 
@@ -1112,6 +1318,7 @@ impl State {
             }
             KeyCode::Char('/') => self.open_search(),
             KeyCode::Char('c') => self.open_create(),
+            KeyCode::Char('u') if self.focus != Focus::Projects => self.open_update(),
             KeyCode::Char('o') if self.focus != Focus::Projects => {
                 match self.selected_issue_key() {
                     Some(key) => vec![Effect::OpenInBrowser {
@@ -1157,7 +1364,7 @@ impl State {
     /// 改行を空白にした1行として挿入する。他では無視する（確認画面へ進んだり、送信したりしない）。
     fn on_paste(&mut self, text: &str) {
         let input = if let Some(form) = self.create.as_mut() {
-            if form.stage != CreateStage::Editing {
+            if form.stage != CreateStage::Editing || form.awaiting_values() {
                 return;
             }
             form.text_input()
@@ -1217,11 +1424,21 @@ impl State {
                         if key.modifiers.difference(KeyModifiers::SHIFT).is_empty() =>
                     {
                         let issue = form.draft();
+                        let update = form
+                            .issue_key()
+                            .map(|key| (key.to_string(), update_form(&form.initial, &issue)));
                         let generation = self.generation();
                         if let Some(form) = self.create.as_mut() {
                             form.stage = CreateStage::Sending(generation);
                         }
-                        return vec![Effect::CreateIssue { generation, issue }];
+                        return vec![match update {
+                            Some((key, form)) => Effect::UpdateIssue {
+                                generation,
+                                key,
+                                form,
+                            },
+                            None => Effect::CreateIssue { generation, issue },
+                        }];
                     }
                     KeyCode::Char('n') | KeyCode::Esc => form.stage = CreateStage::Editing,
                     _ => {}
@@ -1246,6 +1463,8 @@ impl State {
                     self.create = None;
                 }
             }
+            // 更新で課題の値が届く前（取得の失敗を含む）は、閉じるほかは受け付けない。
+            _ if form.awaiting_values() => {}
             KeyCode::Enter => form.confirm(),
             KeyCode::Tab => form.move_field(1),
             KeyCode::BackTab => form.move_field(-1),
@@ -1280,27 +1499,14 @@ impl State {
         };
         let generation = self.generation();
         let project_id = project.id;
-        self.create = Some(CreateForm {
-            project,
-            summary: Input::default(),
-            start_date: Input::default(),
-            due_date: Input::default(),
-            description: String::new(),
-            issue_type_id: None,
-            priority_id: None,
-            assignee_id: None,
-            milestone_ids: Vec::new(),
-            field: CreateField::Summary,
-            cursors: [0; 4],
-            candidates: None,
-            pending: Some(generation),
-            stage: CreateStage::Editing,
-            error: None,
-            initial: NewIssue {
+        self.create = Some(CreateForm::new(
+            FormTarget::Create(project),
+            generation,
+            NewIssue {
                 project_id,
                 ..NewIssue::default()
             },
-        });
+        ));
         vec![Effect::FetchCreateOptions {
             generation,
             project_id,
@@ -1308,7 +1514,21 @@ impl State {
         }]
     }
 
-    fn on_issue_created(
+    /// 選択中の課題の更新のフォームを開き、課題の現在の値と候補を取得する。値は取得後に入る。
+    fn open_update(&mut self) -> Vec<Effect> {
+        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+            return Vec::new();
+        };
+        let generation = self.generation();
+        self.create = Some(CreateForm::new(
+            FormTarget::Update(key.clone()),
+            generation,
+            NewIssue::default(),
+        ));
+        vec![Effect::FetchUpdateOptions { generation, key }]
+    }
+
+    fn on_issue_written(
         &mut self,
         generation: u64,
         result: Result<String, WriteFailure>,
@@ -1338,8 +1558,14 @@ impl State {
                 )));
             }
         }
-        // 作成されたかもしれないので、課題一覧を取り直す。
-        self.refresh_issues()
+        // 書き込まれたかもしれないので、課題一覧を取り直す。更新ではその課題の詳細とコメントも取り直す。
+        let update = form.issue_key().is_some();
+        let mut effects = self.refresh_issues();
+        if update {
+            effects.extend(self.refresh_detail());
+            effects.extend(self.refresh_comments());
+        }
+        effects
     }
 
     /// 課題一覧の現在の条件で検索のダイアログを開き、候補を取得する。
@@ -1883,6 +2109,8 @@ pub fn create_options(
         candidates: CreateCandidates {
             issue_types: list(issue_types, "種別")?,
             priorities: list(priorities, "優先度")?,
+            statuses: Vec::new(),
+            resolutions: Vec::new(),
             users: list(users, "ユーザー")?,
             milestones: list(milestones, "マイルストーン")?,
             myself_id,
@@ -1904,6 +2132,34 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
         created: text(issue, "created"),
         updated: text(issue, "updated"),
         description: text(issue, "description"),
+    })
+}
+
+/// `GET /issues/:key` の応答から、更新のフォームの初期値（課題の現在の値）を得る。
+/// 日付は先頭10文字（`yyyy-MM-dd`）、null の本文と日付は空文字、マイルストーンは ID の昇順。
+pub fn parse_issue_values(issue: &Value) -> Option<NewIssue> {
+    let id = |key: &str| issue.get(key)?.get("id")?.as_u64();
+    let date = |key: &str| text(issue, key).chars().take(10).collect();
+    let mut milestone_ids = match issue.get("milestone") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|m| m.get("id")?.as_u64())
+            .collect::<Option<Vec<_>>>()?,
+        _ => Vec::new(),
+    };
+    milestone_ids.sort_unstable();
+    Some(NewIssue {
+        project_id: issue.get("projectId")?.as_u64()?,
+        summary: text(issue, "summary"),
+        description: text(issue, "description"),
+        issue_type_id: id("issueType"),
+        priority_id: id("priority"),
+        status_id: id("status"),
+        resolution_id: id("resolution"),
+        assignee_id: id("assignee"),
+        start_date: date("startDate"),
+        due_date: date("dueDate"),
+        milestone_ids,
     })
 }
 
@@ -3021,6 +3277,8 @@ mod tests {
                     users: vec![candidate(21, "自分の名前"), candidate(22, "他の人")],
                     milestones: vec![candidate(31, "v1"), candidate(32, "v2")],
                     myself_id: 21,
+                    statuses: Vec::new(),
+                    resolutions: Vec::new(),
                 },
                 issue_type_id: defaults[0],
                 priority_id: defaults[1],
@@ -3378,6 +3636,7 @@ mod tests {
                 start_date: "2026-12-10".to_string(),
                 due_date: "2026-12-20".to_string(),
                 milestone_ids: vec![31, 32],
+                ..NewIssue::default()
             }
         );
     }
@@ -3495,5 +3754,301 @@ mod tests {
         let form = state.create.as_ref().unwrap();
         assert_eq!(form.error, None);
         assert!(form.pending.is_some());
+    }
+
+    /// 課題一覧の先頭（P0-0）で `u` を押し、更新のフォームに現在の値と候補を届ける。マイルストーンは逆順で届ける。
+    fn open_update_form() -> State {
+        let mut state = with_issue_list();
+        let effects = state.update(char_key('u'));
+        let [Effect::FetchUpdateOptions { generation, key }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(key, "P0-0");
+        let generation = *generation;
+        load_update_values(&mut state, generation);
+        state
+    }
+
+    fn load_update_values(state: &mut State, generation: u64) {
+        state.update(Msg::UpdateOptionsLoaded {
+            generation,
+            result: Ok(UpdateOptions {
+                candidates: CreateCandidates {
+                    issue_types: vec![candidate(41, "タスク"), candidate(42, "バグ")],
+                    priorities: vec![candidate(51, "高"), candidate(52, "中")],
+                    statuses: vec![candidate(11, "未対応"), candidate(12, "処理中")],
+                    resolutions: vec![candidate(0, "対応済み"), candidate(1, "対応しない")],
+                    users: vec![candidate(21, "自分の名前"), candidate(22, "他の人")],
+                    milestones: vec![candidate(31, "v1"), candidate(32, "v2")],
+                    myself_id: 21,
+                },
+                current: NewIssue {
+                    project_id: 1,
+                    summary: "件名".to_string(),
+                    description: "本文\n".to_string(),
+                    issue_type_id: Some(41),
+                    priority_id: Some(51),
+                    status_id: Some(11),
+                    resolution_id: Some(0),
+                    assignee_id: Some(21),
+                    start_date: "2026-12-10".to_string(),
+                    due_date: "2026-12-20".to_string(),
+                    milestone_ids: vec![32, 31],
+                },
+            }),
+        });
+    }
+
+    fn go_to_field(state: &mut State, field: CreateField) {
+        while state.create.as_ref().unwrap().field != field {
+            state.update(key(KeyCode::Tab));
+        }
+    }
+
+    /// 確認画面へ進めて `y` で送り、送った form を返す。
+    fn send_update(state: &mut State) -> (u64, Vec<(&'static str, String)>) {
+        assert_eq!(updates(&state.update(key(KeyCode::Enter))), 0);
+        let effects = state.update(char_key('y'));
+        let [
+            Effect::UpdateIssue {
+                generation,
+                key,
+                form,
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(key, "P0-0");
+        (*generation, form.clone())
+    }
+
+    fn updates(effects: &[Effect]) -> usize {
+        effects
+            .iter()
+            .filter(|e| matches!(e, Effect::UpdateIssue { .. }))
+            .count()
+    }
+
+    #[test]
+    fn update_form_without_changes_is_not_confirmed_or_sent() {
+        let mut state = open_update_form();
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.summary.value(), "件名");
+        assert_eq!(form.start_date.value(), "2026-12-10");
+        assert_eq!(form.milestone_ids, vec![31, 32]);
+        // 変更なしの Enter は確認画面へ進まず、送らない。
+        assert_eq!(updates(&state.update(key(KeyCode::Enter))), 0);
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert!(form.error.as_deref().unwrap().contains("変更がありません"));
+        // マイルストーンを外して逆の順で付け直しても（集合が同じなら）変更なし。取消もすぐ閉じる。
+        go_to_field(&mut state, CreateField::Milestone);
+        for k in [' ', 'j', ' ', ' ', 'k', ' '] {
+            state.update(char_key(k));
+        }
+        assert_eq!(state.create.as_ref().unwrap().milestone_ids, vec![32, 31]);
+        state.update(key(KeyCode::Enter));
+        assert_eq!(state.create.as_ref().unwrap().stage, CreateStage::Editing);
+        state.update(key(KeyCode::Esc));
+        assert!(state.create.is_none());
+    }
+
+    #[test]
+    fn update_sends_only_changed_fields_once_and_refreshes_issue() {
+        let mut state = open_update_form();
+        state.update(key(KeyCode::Backspace));
+        type_text(&mut state, "名2");
+        go_to_field(&mut state, CreateField::Status);
+        state.update(char_key('j'));
+        state.update(char_key(' '));
+        let (generation, form) = send_update(&mut state);
+        assert_eq!(
+            form,
+            vec![
+                ("summary", "件名2".to_string()),
+                ("statusId", "12".to_string())
+            ]
+        );
+        // 送信中の再操作では送らない。
+        for k in [
+            char_key('y'),
+            key(KeyCode::Enter),
+            key(KeyCode::Esc),
+            char_key('y'),
+        ] {
+            assert_eq!(updates(&state.update(k)), 0);
+        }
+        // 成功で課題一覧と、その課題の詳細とコメントを取り直す。
+        let effects = state.update(Msg::IssueUpdated {
+            generation,
+            result: Ok("P0-0".to_string()),
+        });
+        assert!(fetches_issues(&effects), "{effects:?}");
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::FetchIssueDetail { target } if target.key == "P0-0"))
+        );
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::FetchComments { target, .. } if target.key == "P0-0"))
+        );
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Done(CreateResult::Created("P0-0".to_string()))
+        );
+    }
+
+    #[test]
+    fn update_clears_six_fields_with_empty_values_and_keeps_input_when_not_performed() {
+        let mut state = open_update_form();
+        // 完了理由（ID 0）、担当者（自分）、マイルストーン2つを、選んだ候補の Space で外す。
+        go_to_field(&mut state, CreateField::Resolution);
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        for k in [' ', 'j', ' '] {
+            state.update(char_key(k));
+        }
+        // 日付は文字を消して空にする。
+        for field in [CreateField::StartDate, CreateField::DueDate] {
+            go_to_field(&mut state, field);
+            for _ in 0..10 {
+                state.update(key(KeyCode::Backspace));
+            }
+        }
+        // 本文は editor で全部消して保存する。
+        state.update(Msg::EditorClosed {
+            result: Ok(String::new()),
+        });
+        let (generation, form) = send_update(&mut state);
+        assert_eq!(
+            form,
+            [
+                "resolutionId",
+                "assigneeId",
+                "startDate",
+                "dueDate",
+                "description",
+                "milestoneId[]"
+            ]
+            .map(|k| (k, String::new()))
+            .to_vec()
+        );
+        let before = state.create.as_ref().unwrap().initial.clone();
+        let one_milestone = NewIssue {
+            milestone_ids: vec![32],
+            ..before.clone()
+        };
+        assert_eq!(
+            update_form(&before, &one_milestone),
+            vec![("milestoneId[]", "32".to_string())]
+        );
+        let unresolved = NewIssue {
+            resolution_id: None,
+            ..before.clone()
+        };
+        assert_eq!(
+            update_form(&unresolved, &before),
+            vec![("resolutionId", "0".to_string())]
+        );
+        // 未実施ならフォームへ戻り、入力を保つ。一覧は取り直さない。
+        let effects = state.update(Msg::IssueUpdated {
+            generation,
+            result: Err(WriteFailure {
+                message: "API エラー: Backlog がエラーを返しました（HTTP 400）".to_string(),
+                write: Write::NotPerformed,
+            }),
+        });
+        assert!(!fetches_issues(&effects), "{effects:?}");
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert!(form.error.as_deref().unwrap().contains("書込み: 未実施"));
+        assert_eq!((form.assignee_id, form.due_date.value()), (None, ""));
+        // 必須の件名は解除できない。
+        go_to_field(&mut state, CreateField::Summary);
+        for _ in 0..2 {
+            state.update(key(KeyCode::Backspace));
+        }
+        state.update(key(KeyCode::Enter));
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert!(form.error.as_deref().unwrap().contains("件名"));
+    }
+
+    #[test]
+    fn update_form_is_not_confirmed_before_values_arrive_and_drops_old_values() {
+        let mut state = with_issue_list();
+        let effects = state.update(char_key('u'));
+        let [Effect::FetchUpdateOptions { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let old = *generation;
+        // 値が届く前は、Esc のほかのキーと貼付けを無視する（editor を開かず、文字も入らない）。
+        for k in [
+            key(KeyCode::Tab),
+            key(KeyCode::Tab),
+            char_key('e'),
+            char_key('x'),
+            key(KeyCode::Enter),
+            Msg::Paste("貼付け".to_string()),
+        ] {
+            assert!(state.update(k).is_empty());
+        }
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert_eq!(
+            (form.field, form.summary.value()),
+            (CreateField::Summary, "")
+        );
+        // 届いた値がそのまま入る。
+        load_update_values(&mut state, old);
+        assert_eq!(state.create.as_ref().unwrap().summary.value(), "件名");
+        state.update(key(KeyCode::Esc));
+        assert!(state.create.is_none());
+
+        // 取得に失敗しても同じで、Esc で閉じる。古い世代の応答は捨てる。
+        let effects = state.update(char_key('u'));
+        let [Effect::FetchUpdateOptions { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let current = *generation;
+        state.update(Msg::UpdateOptionsLoaded {
+            generation: old,
+            result: Err("古い".to_string()),
+        });
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.error, None);
+        assert!(form.pending.is_some());
+        state.update(Msg::UpdateOptionsLoaded {
+            generation: current,
+            result: Err("失敗".to_string()),
+        });
+        type_text(&mut state, "x");
+        state.update(Msg::Paste("y".to_string()));
+        assert_eq!(state.create.as_ref().unwrap().summary.value(), "");
+        state.update(key(KeyCode::Esc));
+        assert!(state.create.is_none());
+    }
+
+    #[test]
+    fn parse_issue_values_takes_dates_and_keeps_resolution_zero() {
+        let issue = serde_json::json!({
+            "projectId": 1, "summary": "件名", "description": null,
+            "issueType": {"id": 41}, "priority": {"id": 51}, "status": {"id": 11},
+            "resolution": {"id": 0}, "assignee": null,
+            "startDate": "2026-12-10T00:00:00Z", "dueDate": null,
+            "milestone": [{"id": 32}, {"id": 31}]
+        });
+        let values = parse_issue_values(&issue).unwrap();
+        assert_eq!(values.resolution_id, Some(0));
+        assert_eq!(values.assignee_id, None);
+        assert_eq!(values.description, "");
+        assert_eq!(values.start_date, "2026-12-10");
+        assert_eq!(values.due_date, "");
+        assert_eq!(values.milestone_ids, vec![31, 32]);
     }
 }
