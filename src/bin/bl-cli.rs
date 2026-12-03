@@ -1221,15 +1221,7 @@ fn report(err: &Error, as_json: bool) {
             ErrorKind::Api => "API エラー",
             ErrorKind::Network => "通信エラー",
         };
-        // 実施済みと結果不明では、Backlog での確認を促す。同じコマンドの再実行は勧めない（二重の作成を防ぐ）。
-        let write = match err.write {
-            None => "",
-            Some(Write::NotPerformed) => "（書込み: 未実施）",
-            Some(Write::Unknown) => "（書込み: 結果不明。Backlog で課題の状態を確認してください）",
-            Some(Write::Performed) => {
-                "（書込み: 実施済み。応答を読めなかったため、Backlog で課題の状態を確認してください）"
-            }
-        };
+        let write = err.write.map(Write::sentence).unwrap_or_default();
         eprintln!("{label}: {}{write}", sanitize(&err.message));
     }
 }

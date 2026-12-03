@@ -6,10 +6,13 @@ use std::collections::BTreeMap;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 pub use similar::ChangeTag;
-use tui_input::Input;
 use tui_input::backend::crossterm::EventHandler;
+use tui_input::{Input, InputRequest};
 
-use crate::search::IssueQuery;
+use crate::config::IssueCreateSettings;
+use crate::resolve::resolve_id;
+use crate::search::{IssueQuery, SELF_ASSIGNEE};
+use crate::{Error, ErrorKind, Write};
 
 /// 課題一覧の1ページの件数（`bl-cli issue list` の既定と同じ）。
 pub const PAGE_SIZE: u32 = 20;
@@ -214,6 +217,241 @@ impl SearchDialog {
     }
 }
 
+/// 作成のフォームの候補。フォームを開くたびに取得する。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateCandidates {
+    pub issue_types: Vec<Candidate>,
+    pub priorities: Vec<Candidate>,
+    pub users: Vec<Candidate>,
+    pub milestones: Vec<Candidate>,
+    /// 担当者「自分」のユーザー ID。
+    pub myself_id: u64,
+}
+
+/// 作成のフォームの候補と、作業ディレクトリの設定 `issue.create` を ID に解決した初期値。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateOptions {
+    pub candidates: CreateCandidates,
+    pub issue_type_id: Option<u64>,
+    pub priority_id: Option<u64>,
+    pub assignee_id: Option<u64>,
+    /// 設定の名前が候補に完全一致しなかったときの文。その項目の初期値は空にする。
+    pub defaults_error: Option<String>,
+}
+
+/// 作成する課題の入力。空の本文と日付は送らない。入力の変更の有無も、この値どうしで比べる。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NewIssue {
+    pub project_id: u64,
+    pub summary: String,
+    pub description: String,
+    pub issue_type_id: Option<u64>,
+    pub priority_id: Option<u64>,
+    pub assignee_id: Option<u64>,
+    pub start_date: String,
+    pub due_date: String,
+    pub milestone_ids: Vec<u64>,
+}
+
+/// 作成の失敗。`message` は日本語の文（書込みの結果の文は含まない）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteFailure {
+    pub message: String,
+    pub write: Write,
+}
+
+/// 作成のフォームの項目。`Tab` でこの順に移る。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateField {
+    Summary,
+    IssueType,
+    Priority,
+    Assignee,
+    Milestone,
+    StartDate,
+    DueDate,
+    Description,
+}
+
+const CREATE_FIELDS: [CreateField; 8] = [
+    CreateField::Summary,
+    CreateField::IssueType,
+    CreateField::Priority,
+    CreateField::Assignee,
+    CreateField::Milestone,
+    CreateField::StartDate,
+    CreateField::DueDate,
+    CreateField::Description,
+];
+
+/// 作成のフォームの段階。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CreateStage {
+    /// 入力中。
+    Editing,
+    /// 入力に変更があるときの取消で、破棄を確認している。
+    Discarding,
+    /// 送信前の確認画面。
+    Confirming,
+    /// 送信中の要求の世代。
+    Sending(u64),
+    /// 送信の結果。未実施の失敗は入力中へ戻るので、ここには来ない。
+    Done(CreateResult),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CreateResult {
+    /// 作成した課題のキー。
+    Created(String),
+    /// 結果不明か、実施済みだが応答を読めなかった。文は書込みの結果の文を含む。
+    Uncertain(String),
+}
+
+/// 課題の作成のフォーム。対象は課題一覧で開いているプロジェクト。
+#[derive(Debug)]
+pub struct CreateForm {
+    pub project: Project,
+    pub summary: Input,
+    pub start_date: Input,
+    pub due_date: Input,
+    pub description: String,
+    pub issue_type_id: Option<u64>,
+    pub priority_id: Option<u64>,
+    pub assignee_id: Option<u64>,
+    pub milestone_ids: Vec<u64>,
+    pub field: CreateField,
+    /// 種別、優先度、担当者（先頭は「自分」）、マイルストーンの候補の選択位置。
+    pub cursors: [usize; 4],
+    pub candidates: Option<CreateCandidates>,
+    /// 送信中の候補の要求の世代。
+    pub pending: Option<u64>,
+    pub stage: CreateStage,
+    pub error: Option<String>,
+    /// 開いたときの入力（設定の初期値を含む）。これと違えば、取消で破棄を確認する。
+    initial: NewIssue,
+}
+
+impl CreateForm {
+    /// 現在の入力。
+    pub fn draft(&self) -> NewIssue {
+        NewIssue {
+            project_id: self.project.id,
+            summary: self.summary.value().to_string(),
+            description: self.description.clone(),
+            issue_type_id: self.issue_type_id,
+            priority_id: self.priority_id,
+            assignee_id: self.assignee_id,
+            start_date: self.start_date.value().to_string(),
+            due_date: self.due_date.value().to_string(),
+            milestone_ids: self.milestone_ids.clone(),
+        }
+    }
+
+    fn changed(&self) -> bool {
+        self.draft() != self.initial
+    }
+
+    /// 文字入力の項目なら、その入力。
+    fn text_input(&mut self) -> Option<&mut Input> {
+        match self.field {
+            CreateField::Summary => Some(&mut self.summary),
+            CreateField::StartDate => Some(&mut self.start_date),
+            CreateField::DueDate => Some(&mut self.due_date),
+            _ => None,
+        }
+    }
+
+    /// 候補の一覧の項目なら、その位置（`cursors` の添字）と候補の数。
+    fn list(&self) -> Option<(usize, usize)> {
+        let candidates = self.candidates.as_ref()?;
+        match self.field {
+            CreateField::IssueType => Some((0, candidates.issue_types.len())),
+            CreateField::Priority => Some((1, candidates.priorities.len())),
+            CreateField::Assignee => Some((2, candidates.users.len() + 1)),
+            CreateField::Milestone => Some((3, candidates.milestones.len())),
+            _ => None,
+        }
+    }
+
+    fn move_field(&mut self, delta: isize) {
+        let index = CREATE_FIELDS
+            .iter()
+            .position(|f| *f == self.field)
+            .unwrap_or(0);
+        let len = CREATE_FIELDS.len() as isize;
+        self.field = CREATE_FIELDS[(index as isize + delta).rem_euclid(len) as usize];
+    }
+
+    fn move_cursor(&mut self, delta: isize) {
+        if let Some((list, len)) = self.list().filter(|(_, len)| *len > 0) {
+            let cursor = &mut self.cursors[list];
+            *cursor = cursor.saturating_add_signed(delta).min(len - 1);
+        }
+    }
+
+    /// 選択位置の候補を選ぶ。選んだ候補なら外す。マイルストーンは複数選べる。
+    fn toggle(&mut self) {
+        let Some(candidates) = &self.candidates else {
+            return;
+        };
+        let toggle_one = |slot: &mut Option<u64>, id: Option<u64>| {
+            if let Some(id) = id {
+                *slot = if *slot == Some(id) { None } else { Some(id) };
+            }
+        };
+        match self.field {
+            CreateField::IssueType => toggle_one(
+                &mut self.issue_type_id,
+                candidates.issue_types.get(self.cursors[0]).map(|c| c.id),
+            ),
+            CreateField::Priority => toggle_one(
+                &mut self.priority_id,
+                candidates.priorities.get(self.cursors[1]).map(|c| c.id),
+            ),
+            CreateField::Assignee => {
+                let id = match self.cursors[2] {
+                    0 => Some(candidates.myself_id),
+                    n => candidates.users.get(n - 1).map(|c| c.id),
+                };
+                toggle_one(&mut self.assignee_id, id);
+            }
+            CreateField::Milestone => {
+                let Some(id) = candidates.milestones.get(self.cursors[3]).map(|c| c.id) else {
+                    return;
+                };
+                let ids = &mut self.milestone_ids;
+                match ids.iter().position(|i| *i == id) {
+                    Some(index) => {
+                        ids.remove(index);
+                    }
+                    None => ids.push(id),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 必須の項目（件名、種別、優先度）があれば確認画面へ。なければフォームにエラーを出す。
+    fn confirm(&mut self) {
+        let missing = if self.summary.value().is_empty() {
+            Some("件名を入力してください")
+        } else if self.issue_type_id.is_none() {
+            Some("種別を選んでください")
+        } else if self.priority_id.is_none() {
+            Some("優先度を選んでください")
+        } else {
+            None
+        };
+        match missing {
+            Some(message) => self.error = Some(format!("入力エラー: {message}")),
+            None => {
+                self.error = None;
+                self.stage = CreateStage::Confirming;
+            }
+        }
+    }
+}
+
 /// `GET /issues/:key` から得た、課題の詳細。日時は API の値のまま。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueDetail {
@@ -407,6 +645,8 @@ pub struct IssueTarget {
 #[derive(Debug)]
 pub enum Msg {
     Key(KeyEvent),
+    /// 貼付け（bracketed paste）の文字列。
+    Paste(String),
     ProjectsLoaded {
         generation: u64,
         result: Result<(String, Vec<Project>), String>,
@@ -444,6 +684,20 @@ pub enum Msg {
         generation: u64,
         result: Result<Candidates, String>,
     },
+    /// 作成のフォームの候補と初期値。
+    CreateOptionsLoaded {
+        generation: u64,
+        result: Result<CreateOptions, String>,
+    },
+    /// editor の結果。成功なら編集後の本文。
+    EditorClosed {
+        result: Result<String, String>,
+    },
+    /// 課題の作成の結果。成功なら作成した課題のキー。
+    IssueCreated {
+        generation: u64,
+        result: Result<String, WriteFailure>,
+    },
 }
 
 /// 実行する通信。結果は対応する `Msg` で返す。
@@ -474,6 +728,16 @@ pub enum Effect {
     },
     /// 課題をブラウザで開く。通信ではないが、終了を待つので thread で行う。
     OpenInBrowser { key: String },
+    /// 作成のフォームの候補（種別、優先度、ユーザー、マイルストーン、自分）と、`issue.create` の名前の解決。
+    FetchCreateOptions {
+        generation: u64,
+        project_id: u64,
+        defaults: IssueCreateSettings,
+    },
+    /// 本文を editor で編集する。通信の thread ではなく main loop で、端末を渡して行う。
+    OpenEditor { text: String },
+    /// 課題の作成（`POST /issues` を1回）。自動で再送しない。
+    CreateIssue { generation: u64, issue: NewIssue },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -545,8 +809,12 @@ pub struct State {
     pub comments: CommentsPanel,
     /// 開いている検索のダイアログ。開いている間、キーはダイアログが受け取る。
     pub search: Option<SearchDialog>,
+    /// 開いている作成のフォーム。開いている間、キーはフォームが受け取る。
+    pub create: Option<CreateForm>,
     /// 作業ディレクトリの設定 `issue.list.status`。
     status_names: Vec<String>,
+    /// 作業ディレクトリの設定 `issue.create`。作成のフォームの初期値だけに使う。
+    create_defaults: IssueCreateSettings,
     pub error: Option<String>,
     pub quit: bool,
     next_generation: u64,
@@ -554,7 +822,11 @@ pub struct State {
 
 impl State {
     /// 起動時の状態と、最初に実行する通信。`project` があれば、そのプロジェクトを選択済みにして課題一覧を取得する。
-    pub fn new(project: Option<String>, status_names: Vec<String>) -> (State, Vec<Effect>) {
+    pub fn new(
+        project: Option<String>,
+        status_names: Vec<String>,
+        create_defaults: IssueCreateSettings,
+    ) -> (State, Vec<Effect>) {
         let mut state = State {
             space_name: None,
             projects: Vec::new(),
@@ -565,7 +837,9 @@ impl State {
             detail: DetailPanel::default(),
             comments: CommentsPanel::default(),
             search: None,
+            create: None,
             status_names,
+            create_defaults,
             error: None,
             quit: false,
             next_generation: 0,
@@ -580,6 +854,10 @@ impl State {
     pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
         match msg {
             Msg::Key(key) => self.on_key(key),
+            Msg::Paste(text) => {
+                self.on_paste(&text);
+                Vec::new()
+            }
             Msg::ProjectsLoaded { generation, result } => {
                 if self.projects_pending != Some(generation) {
                     return Vec::new();
@@ -728,6 +1006,47 @@ impl State {
                 }
                 Vec::new()
             }
+            Msg::CreateOptionsLoaded { generation, result } => {
+                // フォームを閉じた後や、開き直した後に届いた応答は捨てる。
+                let Some(form) = self
+                    .create
+                    .as_mut()
+                    .filter(|f| f.pending == Some(generation))
+                else {
+                    return Vec::new();
+                };
+                form.pending = None;
+                match result {
+                    Ok(options) => {
+                        // 設定の初期値は入力の変更と数えない。
+                        form.issue_type_id = options.issue_type_id;
+                        form.priority_id = options.priority_id;
+                        form.assignee_id = options.assignee_id;
+                        form.initial.issue_type_id = options.issue_type_id;
+                        form.initial.priority_id = options.priority_id;
+                        form.initial.assignee_id = options.assignee_id;
+                        form.error = options.defaults_error;
+                        form.candidates = Some(options.candidates);
+                    }
+                    Err(message) => form.error = Some(message),
+                }
+                Vec::new()
+            }
+            Msg::EditorClosed { result } => {
+                let Some(form) = self.create.as_mut() else {
+                    return Vec::new();
+                };
+                // 失敗なら元の本文と他の入力を保つ。
+                match result {
+                    Ok(text) => {
+                        form.description = text;
+                        form.error = None;
+                    }
+                    Err(message) => form.error = Some(message),
+                }
+                Vec::new()
+            }
+            Msg::IssueCreated { generation, result } => self.on_issue_created(generation, result),
         }
     }
 
@@ -736,6 +1055,9 @@ impl State {
         if control && key.code == KeyCode::Char('c') {
             self.quit = true;
             return Vec::new();
+        }
+        if self.create.is_some() {
+            return self.on_create_key(key);
         }
         if self.search.is_some() {
             return self.on_search_key(key);
@@ -789,6 +1111,7 @@ impl State {
                 self.move_cursor(-DETAIL_PAGE_LINES)
             }
             KeyCode::Char('/') => self.open_search(),
+            KeyCode::Char('c') => self.open_create(),
             KeyCode::Char('o') if self.focus != Focus::Projects => {
                 match self.selected_issue_key() {
                     Some(key) => vec![Effect::OpenInBrowser {
@@ -830,6 +1153,28 @@ impl State {
         }
     }
 
+    /// 貼付け。文字入力の項目（作成のフォームの入力中の件名、開始日、期限日と、検索のダイアログのキーワード）でだけ、
+    /// 改行を空白にした1行として挿入する。他では無視する（確認画面へ進んだり、送信したりしない）。
+    fn on_paste(&mut self, text: &str) {
+        let input = if let Some(form) = self.create.as_mut() {
+            if form.stage != CreateStage::Editing {
+                return;
+            }
+            form.text_input()
+        } else if let Some(dialog) = self.search.as_mut() {
+            (dialog.field == SearchField::Keyword).then_some(&mut dialog.keyword)
+        } else {
+            None
+        };
+        let Some(input) = input else {
+            return;
+        };
+        for c in text.replace("\r\n", " ").chars() {
+            let c = if matches!(c, '\n' | '\r') { ' ' } else { c };
+            input.handle(InputRequest::InsertChar(c));
+        }
+    }
+
     /// 検索のダイアログのキー。キーワードの項目では、文字のキーはすべて入力になる。
     fn on_search_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(dialog) = self.search.as_mut() else {
@@ -849,6 +1194,152 @@ impl State {
             _ => {}
         }
         Vec::new()
+    }
+
+    /// 作成のフォームのキー。文字入力の項目では、文字のキーはすべて入力になる。
+    fn on_create_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(form) = self.create.as_mut() else {
+            return Vec::new();
+        };
+        match &form.stage {
+            CreateStage::Editing => {}
+            CreateStage::Discarding => {
+                match key.code {
+                    KeyCode::Char('y') => self.create = None,
+                    KeyCode::Char('n') | KeyCode::Esc => form.stage = CreateStage::Editing,
+                    _ => {}
+                }
+                return Vec::new();
+            }
+            CreateStage::Confirming => {
+                match key.code {
+                    KeyCode::Char('y')
+                        if key.modifiers.difference(KeyModifiers::SHIFT).is_empty() =>
+                    {
+                        let issue = form.draft();
+                        let generation = self.generation();
+                        if let Some(form) = self.create.as_mut() {
+                            form.stage = CreateStage::Sending(generation);
+                        }
+                        return vec![Effect::CreateIssue { generation, issue }];
+                    }
+                    KeyCode::Char('n') | KeyCode::Esc => form.stage = CreateStage::Editing,
+                    _ => {}
+                }
+                return Vec::new();
+            }
+            // 送信中は、終了（Ctrl+C）のほかは受け付けない。
+            CreateStage::Sending(_) => return Vec::new(),
+            // 送信直後の Enter で閉じないよう、Esc でだけ閉じる。
+            CreateStage::Done(_) => {
+                if key.code == KeyCode::Esc {
+                    self.create = None;
+                }
+                return Vec::new();
+            }
+        }
+        match key.code {
+            KeyCode::Esc => {
+                if form.changed() {
+                    form.stage = CreateStage::Discarding;
+                } else {
+                    self.create = None;
+                }
+            }
+            KeyCode::Enter => form.confirm(),
+            KeyCode::Tab => form.move_field(1),
+            KeyCode::BackTab => form.move_field(-1),
+            _ if form.text_input().is_some() => {
+                if let Some(input) = form.text_input() {
+                    input.handle_event(&Event::Key(key));
+                }
+            }
+            KeyCode::Char('e') if form.field == CreateField::Description => {
+                return vec![Effect::OpenEditor {
+                    text: form.description.clone(),
+                }];
+            }
+            KeyCode::Down | KeyCode::Char('j') => form.move_cursor(1),
+            KeyCode::Up | KeyCode::Char('k') => form.move_cursor(-1),
+            KeyCode::Char(' ') => form.toggle(),
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// 課題一覧で開いているプロジェクト（名前解決済み）に課題を作るフォームを開き、候補を取得する。
+    /// 全プロジェクトの検索を表示中でも、対象は課題一覧を開いたプロジェクト。
+    fn open_create(&mut self) -> Vec<Effect> {
+        let Some(project) = self
+            .issue_list
+            .as_ref()
+            .and_then(|l| l.resolved.as_ref())
+            .map(|r| r.project.clone())
+        else {
+            return Vec::new();
+        };
+        let generation = self.generation();
+        let project_id = project.id;
+        self.create = Some(CreateForm {
+            project,
+            summary: Input::default(),
+            start_date: Input::default(),
+            due_date: Input::default(),
+            description: String::new(),
+            issue_type_id: None,
+            priority_id: None,
+            assignee_id: None,
+            milestone_ids: Vec::new(),
+            field: CreateField::Summary,
+            cursors: [0; 4],
+            candidates: None,
+            pending: Some(generation),
+            stage: CreateStage::Editing,
+            error: None,
+            initial: NewIssue {
+                project_id,
+                ..NewIssue::default()
+            },
+        });
+        vec![Effect::FetchCreateOptions {
+            generation,
+            project_id,
+            defaults: self.create_defaults.clone(),
+        }]
+    }
+
+    fn on_issue_created(
+        &mut self,
+        generation: u64,
+        result: Result<String, WriteFailure>,
+    ) -> Vec<Effect> {
+        // 送信中の要求と違えば（フォームを閉じた後など）捨てる。
+        let Some(form) = self
+            .create
+            .as_mut()
+            .filter(|f| f.stage == CreateStage::Sending(generation))
+        else {
+            return Vec::new();
+        };
+        match result {
+            Ok(key) => form.stage = CreateStage::Done(CreateResult::Created(key)),
+            // 未実施なら入力を保ってフォームへ戻る。直して、確認画面から送り直せる。
+            Err(failure) if failure.write == Write::NotPerformed => {
+                form.error = Some(format!("{}{}", failure.message, failure.write.sentence()));
+                form.stage = CreateStage::Editing;
+                return Vec::new();
+            }
+            // 実施済みと結果不明では、送り直しの操作を出さず、Backlog での確認を促す。
+            Err(failure) => {
+                form.stage = CreateStage::Done(CreateResult::Uncertain(format!(
+                    "{}{}",
+                    failure.message,
+                    failure.write.sentence()
+                )));
+            }
+        }
+        // 作成されたかもしれないので、課題一覧を取り直す。
+        self.refresh_issues()
     }
 
     /// 課題一覧の現在の条件で検索のダイアログを開き、候補を取得する。
@@ -1338,6 +1829,67 @@ pub fn parse_candidates(value: &Value) -> Option<Vec<Candidate>> {
         .collect()
 }
 
+/// 作成のフォームの候補（種別、優先度、ユーザー、マイルストーンの一覧の応答）と、
+/// 作業ディレクトリの設定 `issue.create` を ID に解決した初期値。名前は候補の `name` の完全一致
+/// （`bl-cli issue create` と同じ規則）、担当者の `self` は `myself_id`。一致しない名前（入力エラー）は
+/// 設定のキーを示す文を `defaults_error` に入れ、その項目を空にする。応答の形の誤りは `Err`。
+pub fn create_options(
+    defaults: &IssueCreateSettings,
+    issue_types: &Value,
+    priorities: &Value,
+    users: &Value,
+    milestones: &Value,
+    myself_id: u64,
+) -> Result<CreateOptions, Error> {
+    let list = |value: &Value, what: &str| {
+        parse_candidates(value)
+            .ok_or_else(|| Error::network(format!("Backlog の{what}一覧の応答の形が違います")))
+    };
+    let mut errors = Vec::new();
+    let mut resolve = |name: Option<&str>, value: &Value, source: &str, item: &str| {
+        let Some(name) = name else {
+            return Ok(None);
+        };
+        match resolve_id(value, name, source, item) {
+            Ok(id) => Ok(Some(id)),
+            Err(err) if matches!(err.kind, ErrorKind::Input) => {
+                errors.push(err.message);
+                Ok(None)
+            }
+            Err(err) => Err(err),
+        }
+    };
+    let issue_type_id = resolve(
+        defaults.issue_type.as_deref(),
+        issue_types,
+        "issue.create.issueType",
+        "種別",
+    )?;
+    let priority_id = resolve(
+        defaults.priority.as_deref(),
+        priorities,
+        "issue.create.priority",
+        "優先度",
+    )?;
+    let assignee_id = match defaults.assignee.as_deref() {
+        Some(SELF_ASSIGNEE) => Some(myself_id),
+        name => resolve(name, users, "issue.create.assignee", "担当者")?,
+    };
+    Ok(CreateOptions {
+        issue_type_id,
+        priority_id,
+        assignee_id,
+        defaults_error: (!errors.is_empty()).then(|| format!("入力エラー: {}", errors.join("。"))),
+        candidates: CreateCandidates {
+            issue_types: list(issue_types, "種別")?,
+            priorities: list(priorities, "優先度")?,
+            users: list(users, "ユーザー")?,
+            milestones: list(milestones, "マイルストーン")?,
+            myself_id,
+        },
+    })
+}
+
 /// `GET /issues/:key` の応答から、課題の詳細を得る。値がない項目（担当者、本文など）は空文字にする。
 pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
     issue.as_object()?;
@@ -1423,7 +1975,7 @@ mod tests {
 
     /// 起動してプロジェクト一覧が届いた状態。
     fn started() -> State {
-        let (mut state, effects) = State::new(None, Vec::new());
+        let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
         let Effect::FetchProjects { generation } = effects[0] else {
             panic!("{effects:?}");
         };
@@ -2249,7 +2801,11 @@ mod tests {
     #[test]
     fn all_projects_search_without_keyword_or_myself_is_not_sent() {
         // 作業ディレクトリの状態があっても、横断では使わない。
-        let (mut state, _) = State::new(None, vec!["未対応".to_string()]);
+        let (mut state, _) = State::new(
+            None,
+            vec!["未対応".to_string()],
+            IssueCreateSettings::default(),
+        );
         state.update(Msg::ProjectsLoaded {
             generation: 1,
             result: Ok(("スペース".to_string(), vec![project(1, "AAA")])),
@@ -2440,5 +2996,504 @@ mod tests {
             state.issue_list.as_ref().unwrap().conditions,
             SearchConditions::default()
         );
+    }
+
+    /// `c` で作成のフォームを開き、候補（種別 41, 42、優先度 51, 52、ユーザー 21, 22、マイルストーン 31, 32、自分 21）と
+    /// `options` の初期値を届ける。
+    fn open_create_with(state: &mut State, defaults: [Option<u64>; 3]) {
+        let effects = state.update(char_key('c'));
+        let [
+            Effect::FetchCreateOptions {
+                generation,
+                project_id: 1,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::CreateOptionsLoaded {
+            generation: *generation,
+            result: Ok(CreateOptions {
+                candidates: CreateCandidates {
+                    issue_types: vec![candidate(41, "タスク"), candidate(42, "バグ")],
+                    priorities: vec![candidate(51, "高"), candidate(52, "中")],
+                    users: vec![candidate(21, "自分の名前"), candidate(22, "他の人")],
+                    milestones: vec![candidate(31, "v1"), candidate(32, "v2")],
+                    myself_id: 21,
+                },
+                issue_type_id: defaults[0],
+                priority_id: defaults[1],
+                assignee_id: defaults[2],
+                defaults_error: None,
+            }),
+        });
+    }
+
+    /// 件名を入れ、種別と優先度を先頭の候補から選んだフォーム。
+    fn filled_create_form() -> State {
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [None, None, None]);
+        type_text(&mut state, "件名");
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state
+    }
+
+    fn creates(effects: &[Effect]) -> usize {
+        effects
+            .iter()
+            .filter(|e| matches!(e, Effect::CreateIssue { .. }))
+            .count()
+    }
+
+    #[test]
+    fn create_is_not_sent_without_the_confirm_screen() {
+        let mut state = filled_create_form();
+        // フォームの Enter は確認画面を出すだけで、送らない。
+        assert_eq!(creates(&state.update(key(KeyCode::Enter))), 0);
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Confirming
+        );
+        // 確認画面から戻ったフォームで、送信の操作をしても送らない。
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.create.as_ref().unwrap().stage, CreateStage::Editing);
+        for k in [char_key('y'), key(KeyCode::Enter)] {
+            let effects = state.update(k);
+            assert_eq!(creates(&effects), 0, "{effects:?}");
+        }
+        // 確認画面の独立した操作（y）で、1回だけ送る。
+        let effects = state.update(char_key('y'));
+        let [Effect::CreateIssue { issue, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            *issue,
+            NewIssue {
+                project_id: 1,
+                summary: "件名".to_string(),
+                issue_type_id: Some(41),
+                priority_id: Some(51),
+                ..NewIssue::default()
+            }
+        );
+    }
+
+    /// 確認画面から送り、送信の要求の世代を返す。
+    fn send_create(state: &mut State) -> u64 {
+        state.update(key(KeyCode::Enter));
+        let effects = state.update(char_key('y'));
+        let [Effect::CreateIssue { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        *generation
+    }
+
+    #[test]
+    fn create_is_not_sent_again_while_sending() {
+        let mut state = filled_create_form();
+        let generation = send_create(&mut state);
+        // 送信中の再操作（確認、送信、取消、フォームの操作）では送らない。
+        for k in [
+            char_key('y'),
+            key(KeyCode::Enter),
+            char_key('y'),
+            key(KeyCode::Esc),
+            char_key('y'),
+            char_key('n'),
+            key(KeyCode::Enter),
+            char_key('y'),
+        ] {
+            let effects = state.update(k);
+            assert_eq!(creates(&effects), 0, "{effects:?}");
+        }
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Sending(generation)
+        );
+
+        // 成功の結果で送信中が解け、作成した課題キーを出し、課題一覧を取り直す。
+        let effects = state.update(Msg::IssueCreated {
+            generation,
+            result: Ok("AAA-100".to_string()),
+        });
+        assert!(fetches_issues(&effects), "{effects:?}");
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Done(CreateResult::Created("AAA-100".to_string()))
+        );
+        // 結果の画面でも送らない。送信直後の Enter では閉じず、Esc でだけ閉じる。
+        assert_eq!(creates(&state.update(char_key('y'))), 0);
+        state.update(key(KeyCode::Enter));
+        assert!(state.create.is_some());
+        state.update(key(KeyCode::Esc));
+        assert!(state.create.is_none());
+    }
+
+    #[test]
+    fn create_result_unknown_or_performed_does_not_offer_resend_and_refreshes_list() {
+        for write in [Write::Unknown, Write::Performed] {
+            let mut state = filled_create_form();
+            let generation = send_create(&mut state);
+            let effects = state.update(Msg::IssueCreated {
+                generation,
+                result: Err(WriteFailure {
+                    message: "通信エラー: 切断".to_string(),
+                    write,
+                }),
+            });
+            assert!(fetches_issues(&effects), "{effects:?}");
+            let form = state.create.as_ref().unwrap();
+            let CreateStage::Done(CreateResult::Uncertain(text)) = &form.stage else {
+                panic!("{:?}", form.stage);
+            };
+            assert!(
+                text.contains("Backlog で課題の状態を確認してください"),
+                "{text}"
+            );
+            // 結果の画面から送り直す操作はない。
+            for k in [char_key('y'), key(KeyCode::Enter)] {
+                assert_eq!(creates(&state.update(k)), 0);
+            }
+            assert!(state.create.is_some());
+            state.update(key(KeyCode::Esc));
+            assert!(state.create.is_none());
+        }
+    }
+
+    #[test]
+    fn create_not_performed_returns_to_form_with_input_kept() {
+        let mut state = filled_create_form();
+        let generation = send_create(&mut state);
+        let effects = state.update(Msg::IssueCreated {
+            generation,
+            result: Err(WriteFailure {
+                message: "API エラー: Backlog がエラーを返しました（HTTP 400）".to_string(),
+                write: Write::NotPerformed,
+            }),
+        });
+        assert!(!fetches_issues(&effects), "{effects:?}");
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert!(form.error.as_deref().unwrap().contains("書込み: 未実施"));
+        assert_eq!(form.summary.value(), "件名");
+        // 直して確認画面からもう一度送れる（新しい世代）。
+        let again = send_create(&mut state);
+        assert_ne!(again, generation);
+        // 前の送信の結果が遅れて届いても使わない。
+        state.update(Msg::IssueCreated {
+            generation,
+            result: Ok("AAA-1".to_string()),
+        });
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Sending(again)
+        );
+    }
+
+    #[test]
+    fn cancel_asks_to_discard_only_when_input_changed() {
+        // 変更なし（設定の初期値だけ）ならすぐ閉じる。
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [Some(41), Some(52), Some(21)]);
+        state.update(key(KeyCode::Esc));
+        assert!(state.create.is_none());
+
+        // 変更ありなら破棄を確認する。n で入力へ戻り、入力は残る。
+        let mut state = filled_create_form();
+        state.update(key(KeyCode::Esc));
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Discarding
+        );
+        state.update(char_key('n'));
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert_eq!(form.summary.value(), "件名");
+        // y で破棄して閉じる。送らない。
+        state.update(key(KeyCode::Esc));
+        assert_eq!(creates(&state.update(char_key('y'))), 0);
+        assert!(state.create.is_none());
+
+        // 入れて消した（初期値に戻った）なら、変更なし。
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [None, None, None]);
+        type_text(&mut state, "x");
+        state.update(key(KeyCode::Backspace));
+        state.update(key(KeyCode::Esc));
+        assert!(state.create.is_none());
+    }
+
+    #[test]
+    fn editor_failure_keeps_body_and_other_input() {
+        let mut state = filled_create_form();
+        // 本文の項目まで Tab で進み、e で editor を開く（現在の本文を渡す）。
+        while state.create.as_ref().unwrap().field != CreateField::Description {
+            state.update(key(KeyCode::Tab));
+        }
+        let effects = state.update(char_key('e'));
+        assert_eq!(
+            effects,
+            vec![Effect::OpenEditor {
+                text: String::new()
+            }]
+        );
+        state.update(Msg::EditorClosed {
+            result: Ok("一行目\n日本語\n".to_string()),
+        });
+        let before = state.create.as_ref().unwrap().draft();
+        assert_eq!(before.description, "一行目\n日本語\n");
+
+        let effects = state.update(char_key('e'));
+        assert_eq!(
+            effects,
+            vec![Effect::OpenEditor {
+                text: "一行目\n日本語\n".to_string()
+            }]
+        );
+        state.update(Msg::EditorClosed {
+            result: Err("editor（nvim）が失敗しました（exit status: 1）".to_string()),
+        });
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.draft(), before);
+        assert!(form.error.as_deref().unwrap().contains("nvim"));
+    }
+
+    #[test]
+    fn paste_with_newlines_goes_into_summary_as_one_line_and_is_not_sent() {
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [Some(41), Some(51), None]);
+        let effects = state.update(Msg::Paste("件名\ny\r\nz\rw\n".to_string()));
+        assert!(effects.is_empty(), "{effects:?}");
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.summary.value(), "件名 y z w ");
+        assert_eq!(form.stage, CreateStage::Editing);
+
+        // 確認画面での貼付けは無視する（送らない、段階も変えない）。
+        state.update(key(KeyCode::Enter));
+        let effects = state.update(Msg::Paste("y\n".to_string()));
+        assert_eq!(creates(&effects), 0);
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Confirming);
+        assert_eq!(form.summary.value(), "件名 y z w ");
+
+        // 候補の項目では無視する。
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Tab));
+        state.update(Msg::Paste("x".to_string()));
+        assert_eq!(
+            state.create.as_ref().unwrap().draft().summary,
+            "件名 y z w "
+        );
+    }
+
+    #[test]
+    fn paste_goes_into_search_keyword() {
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        let effects = state.update(Msg::Paste("改行\nあり".to_string()));
+        assert!(effects.is_empty(), "{effects:?}");
+        assert_eq!(keyword_value(&state), "改行 あり");
+        assert!(state.search.is_some());
+    }
+
+    #[test]
+    fn paste_is_ignored_outside_text_fields() {
+        let mut state = with_issue_list();
+        let effects = state.update(Msg::Paste("q\n".to_string()));
+        assert!(effects.is_empty(), "{effects:?}");
+        assert!(!state.quit);
+    }
+
+    #[test]
+    fn create_form_text_fields_take_every_character_key() {
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [None, None, None]);
+        type_text(&mut state, "qcjk/e y日本か\u{3099}");
+        state.update(key(KeyCode::Backspace));
+        assert!(!state.quit);
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.summary.value(), "qcjk/e y日本");
+        assert_eq!(form.stage, CreateStage::Editing);
+    }
+
+    #[test]
+    fn create_form_requires_summary_type_and_priority_and_sends_chosen_values() {
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [None, None, None]);
+        state.update(key(KeyCode::Enter));
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Editing);
+        assert!(form.error.as_deref().unwrap().contains("件名"));
+
+        type_text(&mut state, "件名");
+        // 種別: 2番目。優先度: 2番目。担当者: 他の人。マイルストーン: 2つ。日付。
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('j'));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Enter));
+        assert!(
+            state
+                .create
+                .as_ref()
+                .unwrap()
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("優先度")
+        );
+        state.update(key(KeyCode::Tab));
+        state.update(key(KeyCode::Down));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(char_key('j'));
+        state.update(char_key('j'));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(char_key('j'));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        type_text(&mut state, "2026-12-10");
+        state.update(key(KeyCode::Tab));
+        type_text(&mut state, "2026-12-20");
+        state.update(key(KeyCode::Enter));
+        let effects = state.update(char_key('y'));
+        let [Effect::CreateIssue { issue, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            *issue,
+            NewIssue {
+                project_id: 1,
+                summary: "件名".to_string(),
+                description: String::new(),
+                issue_type_id: Some(42),
+                priority_id: Some(52),
+                assignee_id: Some(22),
+                start_date: "2026-12-10".to_string(),
+                due_date: "2026-12-20".to_string(),
+                milestone_ids: vec![31, 32],
+            }
+        );
+    }
+
+    #[test]
+    fn create_options_resolve_workdir_defaults_by_exact_name() {
+        let types = serde_json::json!([{"id": 41, "name": "タスク"}, {"id": 42, "name": "バグ"}]);
+        let priorities = serde_json::json!([{"id": 51, "name": "高"}, {"id": 52, "name": "中"}]);
+        let users =
+            serde_json::json!([{"id": 21, "name": "自分の名前"}, {"id": 22, "name": "他の人"}]);
+        let versions = serde_json::json!([{"id": 31, "name": "v1"}]);
+        let settings = |t: &str, p: &str, a: &str| IssueCreateSettings {
+            issue_type: Some(t.to_string()),
+            priority: Some(p.to_string()),
+            assignee: Some(a.to_string()),
+        };
+        let options = create_options(
+            &settings("バグ", "中", "self"),
+            &types,
+            &priorities,
+            &users,
+            &versions,
+            21,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                options.issue_type_id,
+                options.priority_id,
+                options.assignee_id
+            ),
+            (Some(42), Some(52), Some(21))
+        );
+        let options = create_options(
+            &settings("タスク", "高", "他の人"),
+            &types,
+            &priorities,
+            &users,
+            &versions,
+            21,
+        )
+        .unwrap();
+        assert_eq!(options.assignee_id, Some(22));
+        // 設定がなければ初期値なし。
+        let options = create_options(
+            &IssueCreateSettings::default(),
+            &types,
+            &priorities,
+            &users,
+            &versions,
+            21,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                options.issue_type_id,
+                options.priority_id,
+                options.assignee_id
+            ),
+            (None, None, None)
+        );
+        assert_eq!(options.defaults_error, None);
+        // 完全一致しない名前は、設定のキーを示すエラーにして、その項目だけ空にする。候補は使える。
+        for (s, source, ids) in [
+            (
+                settings("タス", "高", "self"),
+                "issue.create.issueType",
+                (None, Some(51), Some(21)),
+            ),
+            (
+                settings("タスク", "低", "self"),
+                "issue.create.priority",
+                (Some(41), None, Some(21)),
+            ),
+            (
+                settings("タスク", "高", "Self"),
+                "issue.create.assignee",
+                (Some(41), Some(51), None),
+            ),
+        ] {
+            let options = create_options(&s, &types, &priorities, &users, &versions, 21).unwrap();
+            let error = options.defaults_error.unwrap();
+            assert!(error.contains(source), "{error}");
+            assert_eq!(
+                (
+                    options.issue_type_id,
+                    options.priority_id,
+                    options.assignee_id
+                ),
+                ids
+            );
+            assert_eq!(options.candidates.issue_types.len(), 2);
+        }
+    }
+
+    #[test]
+    fn create_form_opens_only_for_the_resolved_project_and_drops_old_options() {
+        // プロジェクトを開く前は開かない。
+        let mut state = started();
+        assert_eq!(state.update(char_key('c')), Vec::new());
+        assert!(state.create.is_none());
+
+        let mut state = with_issue_list();
+        let effects = state.update(char_key('c'));
+        let [Effect::FetchCreateOptions { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let old = *generation;
+        state.update(key(KeyCode::Esc));
+        state.update(char_key('c'));
+        state.update(Msg::CreateOptionsLoaded {
+            generation: old,
+            result: Err("古い".to_string()),
+        });
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.error, None);
+        assert!(form.pending.is_some());
     }
 }

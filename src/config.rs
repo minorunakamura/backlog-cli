@@ -39,7 +39,7 @@ pub struct IssueSettings {
     pub list: Option<IssueListSettings>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct IssueCreateSettings {
     pub issue_type: Option<String>,
@@ -57,6 +57,8 @@ pub struct IssueListSettings {
 pub struct Profile {
     pub space_url: String,
     pub api_key: String,
+    /// 共通設定の `editor`（profile ではなく共通設定の項目）。先頭が実行ファイル、残りが引数。
+    pub editor: Option<Vec<String>>,
 }
 
 pub fn config_path() -> Result<PathBuf, Error> {
@@ -111,6 +113,7 @@ pub fn load_profile(name: &str) -> Result<Profile, Error> {
     Ok(Profile {
         space_url: profile.space_url.trim_end_matches('/').to_string(),
         api_key,
+        editor: config.editor,
     })
 }
 
