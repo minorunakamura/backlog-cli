@@ -711,7 +711,7 @@ pub struct DetailTarget {
     pub key: String,
 }
 
-/// 課題の詳細のパネル。課題一覧で選択中の課題の詳細を出す。
+/// 課題の詳細のパネル。詳細の画面で開いている課題の詳細を出す。
 #[derive(Debug, Default)]
 pub struct DetailPanel {
     /// 表示中の詳細。
@@ -804,7 +804,7 @@ pub struct CommentsPending {
     pub fetch: CommentFetch,
 }
 
-/// コメントのパネル。課題一覧で選択中の課題のコメントを、1件ずつ出す。
+/// コメントのパネル。詳細の画面で開いている課題のコメントを、1件ずつ出す。
 #[derive(Debug, Default)]
 pub struct CommentsPanel {
     /// 表示中の窓。
@@ -1029,12 +1029,21 @@ pub enum Effect {
     OpenConfigEditor,
 }
 
+/// フォーカス。`Projects` はプロジェクトのポップアップ（課題一覧の画面に重ねる）、`Issues` は課題一覧の画面、
+/// `Detail` と `Comments` は詳細の画面。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
     Projects,
     Issues,
     Detail,
     Comments,
+}
+
+impl Focus {
+    /// 詳細の画面か。
+    pub fn on_detail_screen(self) -> bool {
+        matches!(self, Focus::Detail | Focus::Comments)
+    }
 }
 
 /// 取得した1ページと、その中の選択位置。
@@ -1094,6 +1103,8 @@ pub struct State {
     pub projects_pending: Option<u64>,
     pub focus: Focus,
     pub issue_list: Option<IssueList>,
+    /// 詳細の画面で開いている課題（`Enter` で開いたときの行）。詳細の画面の操作はこの課題を対象にする。
+    pub opened: Option<IssueRow>,
     pub detail: DetailPanel,
     pub comments: CommentsPanel,
     /// 開いている検索のダイアログ。開いている間、キーはダイアログが受け取る。
@@ -1127,6 +1138,7 @@ impl State {
             projects_pending: None,
             focus: Focus::Projects,
             issue_list: None,
+            opened: None,
             detail: DetailPanel::default(),
             comments: CommentsPanel::default(),
             search: None,
@@ -1194,9 +1206,6 @@ impl State {
                             with_count: true,
                         };
                         list.resolved = Some(resolved);
-                        if let Some(index) = self.opened_project_index() {
-                            self.project_cursor = index;
-                        }
                         vec![effect]
                     }
                     Err(message) => {
@@ -1226,15 +1235,21 @@ impl State {
                         if page.total.is_some() {
                             list.total = page.total;
                         }
+                        // 詳細の画面にいる間は、開いている課題の行を選択したままにする（Esc で戻る位置）。
+                        let selected = self
+                            .opened
+                            .as_ref()
+                            .filter(|_| self.focus.on_detail_screen())
+                            .and_then(|o| page.issues.iter().position(|i| i.key == o.key))
+                            .unwrap_or(0);
                         list.pages.insert(
                             target.page,
                             Page {
                                 issues: page.issues,
-                                selected: 0,
+                                selected,
                             },
                         );
                         list.page = target.page;
-                        return self.sync_selected_issue();
                     }
                     Err(message) => self.error = Some(message),
                 }
@@ -1431,42 +1446,41 @@ impl State {
                 Focus::Detail => self.refresh_detail(),
                 Focus::Comments => self.refresh_comments(),
             },
-            KeyCode::Tab => {
-                if self.issue_list.is_some() {
-                    self.focus = match self.focus {
-                        Focus::Projects => Focus::Issues,
-                        Focus::Issues => Focus::Detail,
-                        Focus::Detail => Focus::Comments,
-                        Focus::Comments => Focus::Projects,
-                    };
-                }
-                Vec::new()
-            }
-            KeyCode::BackTab => {
-                if self.issue_list.is_some() {
-                    self.focus = match self.focus {
-                        Focus::Projects => Focus::Comments,
-                        Focus::Issues => Focus::Projects,
-                        Focus::Detail => Focus::Issues,
-                        Focus::Comments => Focus::Detail,
-                    };
-                }
+            // 詳細の画面で、詳細とコメントのフォーカスを切り替える。
+            KeyCode::Tab | KeyCode::BackTab => {
+                self.focus = match self.focus {
+                    Focus::Detail => Focus::Comments,
+                    Focus::Comments => Focus::Detail,
+                    focus => focus,
+                };
                 Vec::new()
             }
             KeyCode::Esc => {
+                match self.focus {
+                    // 詳細の画面から一覧へ。選択位置とページはそのまま。
+                    Focus::Detail | Focus::Comments => self.focus = Focus::Issues,
+                    Focus::Projects if self.issue_list.is_some() => self.focus = Focus::Issues,
+                    Focus::Projects | Focus::Issues => {}
+                }
+                Vec::new()
+            }
+            KeyCode::Char('P') if self.focus == Focus::Issues => {
+                if let Some(index) = self.opened_project_index() {
+                    self.project_cursor = index;
+                }
                 self.focus = Focus::Projects;
                 Vec::new()
             }
             KeyCode::Down | KeyCode::Char('j') => self.move_cursor(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_cursor(-1),
-            KeyCode::PageDown if matches!(self.focus, Focus::Detail | Focus::Comments) => {
+            KeyCode::PageDown if self.focus.on_detail_screen() => {
                 self.move_cursor(DETAIL_PAGE_LINES)
             }
-            KeyCode::PageUp if matches!(self.focus, Focus::Detail | Focus::Comments) => {
+            KeyCode::PageUp if self.focus.on_detail_screen() => {
                 self.move_cursor(-DETAIL_PAGE_LINES)
             }
-            KeyCode::Char('/') => self.open_search(),
-            KeyCode::Char('c') => self.open_create(),
+            KeyCode::Char('/') if self.focus != Focus::Projects => self.open_search(),
+            KeyCode::Char('c') if self.focus != Focus::Projects => self.open_create(),
             KeyCode::Char('u') if self.focus != Focus::Projects => self.open_update(),
             KeyCode::Char('a') if self.focus != Focus::Projects => self.open_add_comment(),
             KeyCode::Char('e') if self.focus == Focus::Comments => self.open_edit_comment(),
@@ -1474,14 +1488,12 @@ impl State {
                 self.error = None;
                 vec![Effect::OpenConfigEditor]
             }
-            KeyCode::Char('o') if self.focus != Focus::Projects => {
-                match self.selected_issue_key() {
-                    Some(key) => vec![Effect::OpenInBrowser {
-                        key: key.to_string(),
-                    }],
-                    None => Vec::new(),
-                }
-            }
+            KeyCode::Char('o') if self.focus != Focus::Projects => match self.target_issue_key() {
+                Some(key) => vec![Effect::OpenInBrowser {
+                    key: key.to_string(),
+                }],
+                None => Vec::new(),
+            },
             KeyCode::Enter if self.focus == Focus::Projects => {
                 let Some(project) = self.projects.get(self.project_cursor) else {
                     return Vec::new();
@@ -1493,6 +1505,7 @@ impl State {
                 }
                 vec![self.open_project(project.key)]
             }
+            KeyCode::Enter if self.focus == Focus::Issues => self.open_selected_issue(),
             KeyCode::Right | KeyCode::Char('n') if self.focus == Focus::Issues => {
                 self.go_to_page(1)
             }
@@ -1659,9 +1672,9 @@ impl State {
         }]
     }
 
-    /// 選択中の課題の更新のフォームを開き、課題の現在の値と候補を取得する。値は取得後に入る。
+    /// 選択中（詳細の画面では開いている）課題の更新のフォームを開き、課題の現在の値と候補を取得する。値は取得後に入る。
     fn open_update(&mut self) -> Vec<Effect> {
-        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+        let Some(key) = self.target_issue_key().map(str::to_string) else {
             return Vec::new();
         };
         let generation = self.generation();
@@ -1673,9 +1686,9 @@ impl State {
         vec![Effect::FetchUpdateOptions { generation, key }]
     }
 
-    /// 選択中の課題にコメントを追加するフォームを開き、課題の現在の値（状態、完了理由、担当者）と候補を取得する。
+    /// 選択中（詳細の画面では開いている）課題にコメントを追加するフォームを開き、課題の現在の値（状態、完了理由、担当者）と候補を取得する。
     fn open_add_comment(&mut self) -> Vec<Effect> {
-        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+        let Some(key) = self.target_issue_key().map(str::to_string) else {
             return Vec::new();
         };
         let generation = self.generation();
@@ -1766,12 +1779,16 @@ impl State {
                 )));
             }
         }
-        // 書き込まれたかもしれないので、課題一覧を取り直す。更新ではその課題の詳細とコメントも取り直す。
+        // 書き込まれたかもしれないので、課題一覧を取り直す。課題への書込みでは、詳細の画面ならその課題の詳細と
+        // コメントも取り直し、一覧の画面なら保持した詳細とコメントを捨てる（次に開いたときに取得する）。
         let update = form.issue_key().is_some();
         let mut effects = self.refresh_issues();
-        if update {
+        if update && self.focus.on_detail_screen() {
             effects.extend(self.refresh_detail());
             effects.extend(self.refresh_comments());
+        } else if update {
+            self.detail = DetailPanel::default();
+            self.comments = CommentsPanel::default();
         }
         effects
     }
@@ -1839,14 +1856,15 @@ impl State {
         });
         self.error = None;
         self.focus = Focus::Issues;
-        let mut effects = vec![Effect::FetchIssues {
+        // 選択中の課題がなくなるので、詳細とコメントを空にする（取得はしない）。
+        self.opened = None;
+        self.detail = DetailPanel::default();
+        self.comments = CommentsPanel::default();
+        vec![Effect::FetchIssues {
             target,
             query,
             with_count: true,
-        }];
-        // 選択中の課題がなくなるので、詳細とコメントを空にする。
-        effects.extend(self.sync_selected_issue());
-        effects
+        }]
     }
 
     /// フォーカスのあるパネルの選択を動かす。詳細のパネルでは本文をスクロールする。
@@ -1879,32 +1897,40 @@ impl State {
             return Vec::new();
         }
         *cursor = cursor.saturating_add_signed(delta).min(len - 1);
-        if self.focus == Focus::Issues {
-            self.sync_selected_issue()
-        } else {
-            Vec::new()
-        }
+        Vec::new()
     }
 
-    /// 課題一覧で選択中の課題のキー。
-    fn selected_issue_key(&self) -> Option<&str> {
+    /// 課題一覧で選択中の課題。
+    fn selected_issue(&self) -> Option<&IssueRow> {
         let page = self.issue_list.as_ref()?.current()?;
-        page.issues.get(page.selected).map(|i| i.key.as_str())
+        page.issues.get(page.selected)
     }
 
-    /// 詳細とコメントのパネルを、課題一覧で選択中の課題に合わせる。
-    fn sync_selected_issue(&mut self) -> Vec<Effect> {
-        let mut effects = self.sync_detail();
-        effects.extend(self.sync_comments());
+    /// 操作の対象の課題のキー。詳細の画面では開いている課題、それ以外では課題一覧で選択中の課題。
+    fn target_issue_key(&self) -> Option<&str> {
+        let issue = if self.focus.on_detail_screen() {
+            self.opened.as_ref()
+        } else {
+            self.selected_issue()
+        };
+        issue.map(|i| i.key.as_str())
+    }
+
+    /// 選択中の課題を詳細の画面で開き、詳細とコメントを合わせる。
+    fn open_selected_issue(&mut self) -> Vec<Effect> {
+        let Some(issue) = self.selected_issue().cloned() else {
+            return Vec::new();
+        };
+        let key = issue.key.clone();
+        self.opened = Some(issue);
+        self.focus = Focus::Detail;
+        let mut effects = self.sync_detail(&key);
+        effects.extend(self.sync_comments(key));
         effects
     }
 
-    /// コメントのパネルを、選択中の課題に合わせる。別の課題なら表示を消して、最新のページを取得する。
-    fn sync_comments(&mut self) -> Option<Effect> {
-        let Some(key) = self.selected_issue_key().map(str::to_string) else {
-            self.comments = CommentsPanel::default();
-            return None;
-        };
+    /// コメントのパネルを課題 `key` に合わせる。別の課題なら表示を消して、最新のページを取得する。
+    fn sync_comments(&mut self, key: String) -> Option<Effect> {
         let current = match &self.comments.pending {
             Some(pending) => Some(&pending.target.key),
             None => self.comments.shown.as_ref().map(|w| &w.key),
@@ -1928,26 +1954,22 @@ impl State {
         Effect::FetchComments { target, fetch }
     }
 
-    /// 詳細のパネルを、課題一覧で選択中の課題に合わせる。別の課題なら表示を消して取得する。
-    fn sync_detail(&mut self) -> Vec<Effect> {
-        let Some(key) = self.selected_issue_key().map(str::to_string) else {
-            self.detail = DetailPanel::default();
-            return Vec::new();
-        };
+    /// 詳細のパネルを課題 `key` に合わせる。別の課題なら表示を消して取得する。
+    fn sync_detail(&mut self, key: &str) -> Vec<Effect> {
         let current = match &self.detail.pending {
             Some(pending) => Some(&pending.key),
             None => self.detail.shown.as_ref().map(|d| &d.key),
         };
-        if current == Some(&key) {
+        if current.is_some_and(|k| k == key) {
             return Vec::new();
         }
         self.detail = DetailPanel::default();
-        vec![self.fetch_detail(key)]
+        vec![self.fetch_detail(key.to_string())]
     }
 
-    /// コメントの最新のページを取得し直して、窓を置き換える。失敗したら表示中の窓と表示位置を保つ。
+    /// 開いている課題のコメントの最新のページを取得し直して、窓を置き換える。失敗したら表示中の窓と表示位置を保つ。
     fn refresh_comments(&mut self) -> Vec<Effect> {
-        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+        let Some(key) = self.opened.as_ref().map(|i| i.key.clone()) else {
             return Vec::new();
         };
         self.error = None;
@@ -2036,9 +2058,9 @@ impl State {
         vec![self.fetch_comments(key, CommentFetch::Newest)]
     }
 
-    /// 詳細を取得し直す。失敗したら表示中の詳細を保つ。
+    /// 開いている課題の詳細を取得し直す。失敗したら表示中の詳細を保つ。
     fn refresh_detail(&mut self) -> Vec<Effect> {
-        let Some(key) = self.selected_issue_key().map(str::to_string) else {
+        let Some(key) = self.opened.as_ref().map(|i| i.key.clone()) else {
             return Vec::new();
         };
         self.error = None;
@@ -2070,6 +2092,7 @@ impl State {
         let generation = self.generation();
         self.error = None;
         self.focus = Focus::Issues;
+        self.opened = None;
         self.detail = DetailPanel::default();
         self.comments = CommentsPanel::default();
         self.issue_list = Some(IssueList {
@@ -2140,7 +2163,7 @@ impl State {
         // 訪問済みのページは取得し直さず、選択位置ごと戻る。
         if list.pages.contains_key(&page) {
             list.page = page;
-            return self.sync_selected_issue();
+            return Vec::new();
         }
         let target = IssueTarget {
             generation: list.generation,
@@ -2510,8 +2533,8 @@ mod tests {
         let mut state = started();
         let old = target_of(&open_selected(&mut state));
 
-        // 応答が届く前に、別のプロジェクトへ切り替える。
-        state.update(key(KeyCode::Esc));
+        // 応答が届く前に、ポップアップで別のプロジェクトへ切り替える。
+        state.update(char_key('P'));
         state.update(key(KeyCode::Down));
         let new = target_of(&open_selected(&mut state));
 
@@ -2536,7 +2559,69 @@ mod tests {
         assert_eq!(shown_keys(&state), vec!["BBB-0", "BBB-1"]);
     }
 
-    /// 課題一覧の取得を含むか。選択の課題が変わると詳細の取得は出るので、それとは分けて見る。
+    #[test]
+    fn startup_opens_project_popup_without_project_and_list_with_project() {
+        let (state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
+        assert_eq!(state.focus, Focus::Projects);
+        assert!(matches!(
+            effects.as_slice(),
+            [Effect::FetchProjects { .. }, Effect::FetchMyself]
+        ));
+
+        let (state, effects) = State::new(
+            Some("AAA".to_string()),
+            Vec::new(),
+            IssueCreateSettings::default(),
+        );
+        assert_eq!(state.focus, Focus::Issues);
+        assert!(
+            matches!(
+                effects.as_slice(),
+                [
+                    Effect::FetchProjects { .. },
+                    Effect::FetchMyself,
+                    Effect::ResolveProject { .. }
+                ]
+            ),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn project_popup_switches_project_or_closes_for_the_shown_one() {
+        let mut state = with_issue_list();
+        // P でポップアップを開くと、表示中のプロジェクトに合わせて開く。Esc で閉じる。
+        state.update(char_key('P'));
+        assert_eq!((state.focus, state.project_cursor), (Focus::Projects, 0));
+        assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+        assert_eq!(state.focus, Focus::Issues);
+        // 表示中のプロジェクトを確定しても、取得し直さずに閉じる。
+        state.update(char_key('P'));
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert_eq!(state.focus, Focus::Issues);
+        assert_eq!(shown_keys(&state)[0], "P0-0");
+        // ポップアップの r はプロジェクト一覧を取り直す。
+        state.update(char_key('P'));
+        assert!(matches!(
+            state.update(char_key('r')).as_slice(),
+            [Effect::FetchProjects { .. }]
+        ));
+        // 別のプロジェクトを確定すると、その課題一覧を取得する。
+        state.update(key(KeyCode::Down));
+        let effects = state.update(key(KeyCode::Enter));
+        let [Effect::ResolveProject { project, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(project, "BBB");
+        assert_eq!(state.focus, Focus::Issues);
+        // 詳細の画面では P で開かない。
+        let mut state = with_issue_list();
+        state.update(key(KeyCode::Enter));
+        state.update(char_key('P'));
+        assert_eq!(state.focus, Focus::Detail);
+    }
+
+    /// 課題一覧の取得を含むか。
     fn fetches_issues(effects: &[Effect]) -> bool {
         effects
             .iter()
@@ -2657,8 +2742,8 @@ mod tests {
         let mut state = started();
         let old = resolve_generation(&mut state);
 
-        // 名前の解決の結果が届く前に、別のプロジェクトへ切り替える。
-        state.update(key(KeyCode::Esc));
+        // 名前の解決の結果が届く前に、ポップアップで別のプロジェクトへ切り替える。
+        state.update(char_key('P'));
         state.update(key(KeyCode::Down));
         let new = resolve_generation(&mut state);
 
@@ -2719,23 +2804,36 @@ mod tests {
         state.detail.shown.as_ref().map(|d| d.key.clone())
     }
 
-    #[test]
-    fn detail_response_for_previous_issue_is_discarded_after_moving_selection() {
+    /// 課題一覧（AAA-0〜AAA-2）が届いた状態。
+    fn with_three_issues() -> State {
         let mut state = started();
         let first = target_of(&open_selected(&mut state));
-        // 課題一覧が届くと、選択中の先頭の課題の詳細を要求する。
-        let effects = state.update(Msg::IssuesLoaded {
+        state.update(Msg::IssuesLoaded {
             target: first,
             result: Ok(IssuePage {
                 issues: rows("AAA", 3),
                 total: Some(3),
             }),
         });
-        let old = detail_target_of(&effects);
+        state
+    }
+
+    /// 詳細の画面から一覧へ戻り、ひとつ下の課題を開く。
+    fn open_next_issue(state: &mut State) -> Vec<Effect> {
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Enter))
+    }
+
+    #[test]
+    fn detail_response_for_previous_issue_is_discarded_after_opening_another_issue() {
+        let mut state = with_three_issues();
+        // Enter で開くと、選択中の先頭の課題の詳細を要求する。
+        let old = detail_target_of(&state.update(key(KeyCode::Enter)));
         assert_eq!(old.key, "AAA-0");
 
-        // 応答が届く前に、別の課題へ選択を移す。
-        let effects = state.update(key(KeyCode::Down));
+        // 応答が届く前に、一覧へ戻って別の課題を開く。
+        let effects = open_next_issue(&mut state);
         let new = detail_target_of(&effects);
         assert_eq!(new.key, "AAA-1");
 
@@ -2756,22 +2854,14 @@ mod tests {
 
     #[test]
     fn failed_detail_refresh_keeps_shown_detail() {
-        let mut state = started();
-        let first = target_of(&open_selected(&mut state));
-        let effects = state.update(Msg::IssuesLoaded {
-            target: first,
-            result: Ok(IssuePage {
-                issues: rows("AAA", 3),
-                total: Some(3),
-            }),
-        });
+        let mut state = with_three_issues();
+        let effects = state.update(key(KeyCode::Enter));
         state.update(Msg::IssueDetailLoaded {
             target: detail_target_of(&effects),
             result: Ok(detail("AAA-0")),
         });
 
-        // 詳細のパネルへ移り、r で取得し直す。失敗したら元の詳細を保ち、エラーを出す。
-        state.update(key(KeyCode::Tab));
+        // 詳細のパネルで r で取得し直す。失敗したら元の詳細を保ち、エラーを出す。
         assert_eq!(state.focus, Focus::Detail);
         let effects = state.update(key(KeyCode::Char('r')));
         let refresh = detail_target_of(&effects);
@@ -2797,17 +2887,9 @@ mod tests {
 
     #[test]
     fn detail_scroll_stays_within_limit_and_resets_on_another_issue() {
-        let mut state = started();
-        let first = target_of(&open_selected(&mut state));
-        state.update(Msg::IssuesLoaded {
-            target: first,
-            result: Ok(IssuePage {
-                issues: rows("AAA", 3),
-                total: Some(3),
-            }),
-        });
+        let mut state = with_three_issues();
+        state.update(key(KeyCode::Enter));
         state.update(Msg::DetailScrollLimit { max: 12 });
-        state.update(key(KeyCode::Tab));
         state.update(key(KeyCode::Down));
         assert_eq!(state.detail.scroll, 1);
         state.update(key(KeyCode::PageDown));
@@ -2816,10 +2898,9 @@ mod tests {
         state.update(key(KeyCode::PageUp));
         assert_eq!(state.detail.scroll, 2);
 
-        // 課題一覧で別の課題を選ぶと、本文の先頭から出す。
-        state.update(key(KeyCode::BackTab));
-        assert_eq!(state.focus, Focus::Issues);
-        state.update(key(KeyCode::Down));
+        // 一覧へ戻って別の課題を開くと、本文の先頭から出す。
+        open_next_issue(&mut state);
+        assert_eq!(state.focus, Focus::Detail);
         assert_eq!(state.detail.scroll, 0);
     }
 
@@ -2871,22 +2952,14 @@ mod tests {
     }
 
     #[test]
-    fn comments_response_for_previous_issue_is_discarded_after_moving_selection() {
-        let mut state = started();
-        let first = target_of(&open_selected(&mut state));
-        // 課題一覧が届くと、選択中の先頭の課題のコメントも要求する。
-        let effects = state.update(Msg::IssuesLoaded {
-            target: first,
-            result: Ok(IssuePage {
-                issues: rows("AAA", 3),
-                total: Some(3),
-            }),
-        });
-        let (old, _) = comments_request_of(&effects);
+    fn comments_response_for_previous_issue_is_discarded_after_opening_another_issue() {
+        let mut state = with_three_issues();
+        // Enter で開くと、選択中の先頭の課題のコメントも要求する。
+        let (old, _) = comments_request_of(&state.update(key(KeyCode::Enter)));
         assert_eq!(old.key, "AAA-0");
 
-        // 応答が届く前に、別の課題へ選択を移す。
-        let effects = state.update(key(KeyCode::Down));
+        // 応答が届く前に、一覧へ戻って別の課題を開く。
+        let effects = open_next_issue(&mut state);
         let (new, _) = comments_request_of(&effects);
         assert_eq!(new.key, "AAA-1");
 
@@ -2905,26 +2978,17 @@ mod tests {
         assert_eq!(shown_comments_key(&state), Some("AAA-1".to_string()));
     }
 
-    /// 課題一覧が届き、先頭の課題のコメントの最新のページ（ID `first..=last` の降順）が届いて、
+    /// 課題一覧が届き、先頭の課題を開いてコメントの最新のページ（ID `first..=last` の降順）が届いて、
     /// コメントのパネルにフォーカスがある状態。
     fn with_newest_comments(first: u64, last: u64) -> State {
-        let mut state = started();
-        let target = target_of(&open_selected(&mut state));
-        let effects = state.update(Msg::IssuesLoaded {
-            target,
-            result: Ok(IssuePage {
-                issues: rows("AAA", 3),
-                total: Some(3),
-            }),
-        });
-        let (target, fetch) = comments_request_of(&effects);
+        let mut state = with_three_issues();
+        let (target, fetch) = comments_request_of(&state.update(key(KeyCode::Enter)));
         assert_eq!(fetch, CommentFetch::Newest);
         state.update(Msg::CommentsLoaded {
             target,
             result: Ok((first..=last).rev().map(comment).collect()),
         });
-        // 課題一覧 → 詳細 → コメント。
-        state.update(key(KeyCode::Tab));
+        // 詳細 → コメント。
         state.update(key(KeyCode::Tab));
         assert_eq!(state.focus, Focus::Comments);
         state
@@ -3107,6 +3171,204 @@ mod tests {
         state
     }
 
+    #[test]
+    fn moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once() {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        // 課題一覧が届いても、詳細とコメントは取得しない。
+        let effects = state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("P0", 20),
+                total: Some(25),
+            }),
+        });
+        assert_eq!(effects, Vec::new());
+        // 選択の移動でも取得しない。
+        for code in [
+            KeyCode::Down,
+            KeyCode::Down,
+            KeyCode::Char('j'),
+            KeyCode::Up,
+        ] {
+            assert_eq!(state.update(key(code)), Vec::new());
+        }
+        assert_eq!(selected(&state), 2);
+        assert_eq!(state.focus, Focus::Issues);
+
+        // Enter で詳細の画面へ移り、選んだ課題の詳細とコメントを1回ずつ取得する。
+        let effects = state.update(key(KeyCode::Enter));
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(effects.len(), 2, "{effects:?}");
+        assert_eq!(detail_target_of(&effects).key, "P0-2");
+        let (target, fetch) = comments_request_of(&effects);
+        assert_eq!((target.key.as_str(), fetch), ("P0-2", CommentFetch::Newest));
+    }
+
+    #[test]
+    fn esc_returns_to_list_with_selection_and_page_kept() {
+        let mut state = with_issue_list();
+        let effects = state.update(char_key('n'));
+        state.update(Msg::IssuesLoaded {
+            target: target_of(&effects[0]),
+            result: Ok(IssuePage {
+                issues: rows("P1", 5),
+                total: None,
+            }),
+        });
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Enter));
+        state.update(key(KeyCode::Tab));
+        assert_eq!(state.focus, Focus::Comments);
+
+        assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+        assert_eq!(state.focus, Focus::Issues);
+        assert_eq!(state.issue_list.as_ref().unwrap().page, 1);
+        assert_eq!(shown_keys(&state)[0], "P1-0");
+        assert_eq!(selected(&state), 1);
+        // 一覧での Esc は何もしない。
+        assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+        assert_eq!(state.focus, Focus::Issues);
+        assert_eq!(selected(&state), 1);
+    }
+
+    #[test]
+    fn reopening_the_same_issue_does_not_fetch_again() {
+        let mut state = with_issue_list();
+        let effects = state.update(key(KeyCode::Enter));
+        let (comments_target, _) = comments_request_of(&effects);
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("P0-0")),
+        });
+        state.update(key(KeyCode::Esc));
+        // 表示中の課題を開き直しても取得しない。
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(shown_detail_key(&state), Some("P0-0".to_string()));
+        // 取得中のコメントも要求し直さず、その応答を使う。
+        state.update(Msg::CommentsLoaded {
+            target: comments_target,
+            result: Ok(vec![comment(1)]),
+        });
+        assert_eq!(shown_comments_key(&state), Some("P0-0".to_string()));
+
+        // 別の課題を開くと取得する。
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Down));
+        let effects = state.update(key(KeyCode::Enter));
+        assert_eq!(detail_target_of(&effects).key, "P0-1");
+        assert_eq!(comments_request_of(&effects).0.key, "P0-1");
+    }
+
+    /// 更新のフォームで件名を変えて送り、送信の要求の世代と対象のキーを返す。
+    fn send_summary_change(state: &mut State) -> (u64, String) {
+        let effects = state.update(char_key('u'));
+        let [Effect::FetchUpdateOptions { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let generation = *generation;
+        load_update_values(state, generation);
+        type_text(state, "2");
+        state.update(key(KeyCode::Enter));
+        let effects = state.update(char_key('y'));
+        let [
+            Effect::UpdateIssue {
+                generation, key, ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        (*generation, key.clone())
+    }
+
+    #[test]
+    fn write_success_on_list_screen_refreshes_only_the_list_and_drops_cached_detail() {
+        let mut state = with_issue_list();
+        // 詳細とコメントを表示してから一覧へ戻る。
+        let effects = state.update(key(KeyCode::Enter));
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("P0-0")),
+        });
+        state.update(Msg::CommentsLoaded {
+            target: comments_request_of(&effects).0,
+            result: Ok(vec![comment(1)]),
+        });
+        state.update(key(KeyCode::Esc));
+
+        let (generation, key_sent) = send_summary_change(&mut state);
+        assert_eq!(key_sent, "P0-0");
+        let effects = state.update(Msg::IssueUpdated {
+            generation,
+            result: Ok("P0-0".to_string()),
+        });
+        // 一覧だけを取り直す。
+        let [Effect::FetchIssues { .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        // 保持していた詳細とコメントは捨て、次に開いたときに取り直す。
+        assert_eq!(shown_detail_key(&state), None);
+        assert_eq!(shown_comments_key(&state), None);
+        state.update(key(KeyCode::Esc));
+        let effects = state.update(key(KeyCode::Enter));
+        assert_eq!(detail_target_of(&effects).key, "P0-0");
+        assert_eq!(comments_request_of(&effects).0.key, "P0-0");
+    }
+
+    #[test]
+    fn write_success_on_detail_screen_refreshes_list_detail_and_comments_of_opened_issue() {
+        let mut state = with_issue_list();
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Enter));
+        let (generation, key_sent) = send_summary_change(&mut state);
+        assert_eq!(key_sent, "P0-1");
+        let effects = state.update(Msg::IssueUpdated {
+            generation,
+            result: Ok("P0-1".to_string()),
+        });
+        // 一覧と、開いている課題の詳細とコメントを取り直す。
+        let (target, _, _) = query_of(&effects);
+        assert_eq!(detail_target_of(&effects).key, "P0-1");
+        assert_eq!(comments_request_of(&effects).0.key, "P0-1");
+        assert_eq!(effects.len(), 3, "{effects:?}");
+
+        // 取り直した一覧で開いた課題が末尾に移っても、その行を選択したまま。
+        let mut issues = rows("P0", 20);
+        issues.rotate_left(2);
+        state.update(Msg::IssuesLoaded {
+            target,
+            result: Ok(IssuePage {
+                issues,
+                total: Some(25),
+            }),
+        });
+        assert_eq!(selected(&state), 19);
+        // 詳細の画面の操作は開いた課題を指す。
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(detail_target_of(&state.update(char_key('r'))).key, "P0-1");
+        assert_eq!(
+            state.update(char_key('o')),
+            vec![Effect::OpenInBrowser {
+                key: "P0-1".to_string()
+            }]
+        );
+        let effects = state.update(char_key('a'));
+        let [Effect::FetchUpdateOptions { key: sent, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(sent, "P0-1");
+
+        // Esc で一覧の画面に戻ると、開いた課題の行が選択されている。
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Issues);
+        assert_eq!(selected(&state), 19);
+        assert_eq!(state.selected_issue().unwrap().key, "P0-1");
+    }
+
     fn candidate(id: u64, name: &str) -> Candidate {
         Candidate {
             id,
@@ -3228,6 +3490,34 @@ mod tests {
         assert_eq!(dialog.keyword.value(), "検索");
         assert_eq!(dialog.draft.status_ids, vec![11, 13]);
         assert_eq!(dialog.draft.myself, Some(21));
+    }
+
+    #[test]
+    fn search_from_detail_screen_returns_to_issue_list_and_clears_opened_issue() {
+        let mut state = with_issue_list();
+        let effects = state.update(key(KeyCode::Enter));
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("P0-0")),
+        });
+        state.update(Msg::CommentsLoaded {
+            target: comments_request_of(&effects).0,
+            result: Ok(vec![comment(1)]),
+        });
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(shown_detail_key(&state), Some("P0-0".to_string()));
+        assert_eq!(shown_comments_key(&state), Some("P0-0".to_string()));
+
+        open_search_with_candidates(&mut state);
+        let effects = state.update(key(KeyCode::Enter));
+        // 一覧だけを取り直し、詳細とコメントは取得しない。
+        let [Effect::FetchIssues { .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(state.focus, Focus::Issues);
+        assert!(state.opened.is_none());
+        assert_eq!(shown_detail_key(&state), None);
+        assert_eq!(shown_comments_key(&state), None);
     }
 
     #[test]
@@ -3451,7 +3741,7 @@ mod tests {
         open_search_with_candidates(&mut state);
         type_text(&mut state, "x");
         state.update(key(KeyCode::Enter));
-        state.update(key(KeyCode::Esc));
+        state.update(char_key('P'));
         state.update(key(KeyCode::Down));
         let (_, query, _) = query_of(&[open_selected(&mut state)]);
         assert_eq!(
@@ -4092,21 +4382,14 @@ mod tests {
         ] {
             assert_eq!(updates(&state.update(k)), 0);
         }
-        // 成功で課題一覧と、その課題の詳細とコメントを取り直す。
+        // 成功で課題一覧を取り直す（一覧の画面なので詳細とコメントは取得しない）。
         let effects = state.update(Msg::IssueUpdated {
             generation,
             result: Ok("P0-0".to_string()),
         });
-        assert!(fetches_issues(&effects), "{effects:?}");
         assert!(
-            effects
-                .iter()
-                .any(|e| matches!(e, Effect::FetchIssueDetail { target } if target.key == "P0-0"))
-        );
-        assert!(
-            effects
-                .iter()
-                .any(|e| matches!(e, Effect::FetchComments { target, .. } if target.key == "P0-0"))
+            matches!(effects.as_slice(), [Effect::FetchIssues { .. }]),
+            "{effects:?}"
         );
         assert_eq!(
             state.create.as_ref().unwrap().stage,
@@ -4326,16 +4609,14 @@ mod tests {
             (key.as_str(), content.as_str()),
             ("P0-0", "日本語のコメント\n")
         );
-        // 成功で課題一覧、詳細、コメントを取り直す。
+        // 成功で課題一覧を取り直す（一覧の画面なので詳細とコメントは取得しない）。
         let effects = state.update(Msg::CommentWritten {
             generation,
             result: Ok("P0-0".to_string()),
         });
-        assert!(fetches_issues(&effects), "{effects:?}");
         assert!(
-            effects
-                .iter()
-                .any(|e| matches!(e, Effect::FetchComments { target, .. } if target.key == "P0-0"))
+            matches!(effects.as_slice(), [Effect::FetchIssues { .. }]),
+            "{effects:?}"
         );
         assert_eq!(
             state.create.as_ref().unwrap().stage,

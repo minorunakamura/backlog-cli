@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）。
-- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）。
+- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
@@ -529,19 +529,19 @@ hc send "$TT" "export XDG_CONFIG_HOME=$T/xdg; cd $T; PS1='%% '; stty size; [ -n 
 hc read "$TT" --lines 0      # KEY_SET と、stty size（行 桁）が出ていること
 ```
 
-`$T` には作業ディレクトリの設定がない（T1〜T9 は設定なしで行う）。操作は `hc send "$TT" '<シェルの1行>'`（貼付けと Enter）、`hc keys "$TT" <キー名>...`（`enter`、`down`、`esc`、`tab`、`ctrl+c`、`q`、`n`、`p`、`r`）、画面は `"$S" "$EV" <ケース名> "$TT"`。キーを送ったら、取得を待つときは2〜4秒あけてから画面を読む。
+`$T` には作業ディレクトリの設定がない（T1〜T9 は設定なしで行う）。操作は `hc send "$TT" '<シェルの1行>'`（貼付けと Enter）、`hc keys "$TT" <キー名>...`（`enter`、`down`、`esc`、`tab`、`ctrl+c`、`q`、`n`、`p`、`shift+p`、`r`）、画面は `"$S" "$EV" <ケース名> "$TT"`。キーを送ったら、取得を待つときは2〜4秒あけてから画面を読む。
 
 ### T. 操作と期待結果
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| T1 起動 | `hc send "$TT" "clear; $BLT"`、3秒後に `"$S" "$EV" t1-start "$TT"` | 1行目に ` bl ` とスペース名。左のパネル「プロジェクト」に `$P` とプロジェクト名、先頭に `> `。右のパネル「課題」に「プロジェクトを選んで Enter」。最下行にキーの案内 | 画面のテキスト（`grep -F "$P"`）。スペース名は `"$BL"` にないので、画面に出ていることだけを見る |
-| T2 プロジェクトの選択 | `hc keys "$TT" enter`、3秒後に `t2-issues` | 右のパネルのタイトルが `課題 $P  ページ 1/N（M件）`（M は `"$BL" issue list -p "$P" --status all --json` の `total`、N は M/20 の切上げ）。見出し `キー 状態 担当者 更新日時 件名` と、20件（M<20 なら M 件）の行。並びは `"$BL" issue list -p "$P" --status all --json` の `.items[].issueKey` と同じ（更新日時の降順）。先頭行に `> ` | 画面の行のキーと `jq -r '.items[].issueKey'` の比較、タイトルの件数 |
+| T1 起動 | `hc send "$TT" "clear; $BLT"`、3秒後に `"$S" "$EV" t1-start "$TT"` | 1行目に ` bl `、スペース名、`プロジェクト: 未選択`、`（JST）`。本文の領域の中央に「プロジェクト」のポップアップが開いていて、`$P` とプロジェクト名、先頭に `> `。その下の「課題」の枠に「プロジェクトを選んでください」。最下行にポップアップのキーの案内（`Enter開く`） | 画面のテキスト（`grep -F "$P"`）。スペース名は `"$BL"` にないので、画面に出ていることだけを見る |
+| T2 プロジェクトの選択 | `hc keys "$TT" enter`、3秒後に `t2-issues` | ポップアップが閉じ、ヘッダーに `プロジェクト: $P <名前>`。課題一覧が本文の領域を全部使い、タイトルが `課題 $P  ページ 1/N（M件）`（M は `"$BL" issue list -p "$P" --status all --json` の `total`、N は M/20 の切上げ）。見出し `キー 状態 担当者 更新日時 件名` と、20件（M<20 なら M 件）の行。並びは `"$BL" issue list -p "$P" --status all --json` の `.items[].issueKey` と同じ（更新日時の降順）。更新日時の列は JST の `YYYY-MM-DD HH:MM`。先頭行に `> ` | 画面の行のキーと `jq -r '.items[].issueKey'` の比較、タイトルの件数 |
 | T3 ページの前後 | `hc keys "$TT" down down down`（4行目を選ぶ。`t3a-selected`）。5秒後に `hc keys "$TT" n`、3秒後に `t3b-next`。`hc keys "$TT" p`、すぐに `t3c-prev`。`hc keys "$TT" n`、すぐに `t3d-next-again` | t3b: タイトルが `ページ 2/N`、行は `--offset 20` の結果（`"$BL" issue list -p "$P" --status all --offset 20 --json`）。t3c: `ページ 1/N`、選択（`> `）が t3a と同じ4行目の課題。待たずに表示される。t3d: 2ページ目がすぐ表示される | 画面の `> ` の行のキー、タイトル。取得し直さないこと（要求の数）は画面では観測しにくいので、自動テスト `tui::state::tests::returning_to_visited_page_keeps_selection_without_fetching` が保証する。ここでは「`取得中` を経ずに即座に切り替わり、選択位置が残る」ことを見る |
-| T4 再取得 | 5秒あけて `hc keys "$TT" r`、すぐに `t4a-refreshing`、3秒後に `t4b-refreshed`。続けて `hc keys "$TT" esc r`、すぐに `t4c-projects-refreshing`、3秒後に `t4d-projects-refreshed` | t4a: 課題のパネルのタイトルに `取得中`、表示中の行は残る。t4b: `取得中` が消え、同じページの行。最下行はキーの案内（エラーなし）。t4c/t4d: プロジェクトのパネルのタイトルに一瞬 `（取得中）`（速いと見えない）、その後スペース名とプロジェクト一覧が出たまま | 画面のタイトル、最下行。再取得の失敗で元の表示を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages` が保証する |
-| T5 再取得で保持を捨てる | 2ページ目を表示した状態で（`n`、5秒あける）`hc keys "$TT" r`、3秒後に `t5a-refreshed-page2`。`hc keys "$TT" esc tab p`、すぐに `t5b-prev-refetching`、3秒後に `t5c-after-refresh` | 2ページ目で再取得した後でも、前のページへ移動すると1ページ目が出る（取り直した内容）。保持を捨てたため取得し直すが、取得が速いと `取得中` は画面に見えず、保持からの表示と区別できない | 画面のタイトルと行。保持を捨てること自体は上の自動テストが保証する。`取得中` が見えなかったときは record に「画面では区別できず」と書く |
-| T6 通信中のキー操作 | 5秒あけて、`hc keys "$TT" tab p down down n p tab up down tab`（取得中に続けて送る）。すぐに `t6a-keys-during-fetch`、3秒後に `t6b-after-fetch` | 罫線、タイトル、行、最下行が崩れない（表示の行が欠けたり重なったりしない）。取得中のページ移動は無視される。最終的にどちらかのページの一覧と案内の行が出ている | 画面の行数が `stty size` の行と同じ、1行目が ` bl `、最下行がキーの案内 |
-| T7 小さい端末と復帰 | `HA do pane.resize --direction right --pane "$PANE" --px 400`（幅が 60 桁未満になるまで px を増やすか繰り返す）、1秒後に `t7a-small`。`--direction left` で同じだけ戻し、`t7b-restored`。続けて、5秒あけて `hc keys "$TT" r` の直後に `--direction right --px 200` で縮め（60桁以上のまま）、3秒後に `t7c-resized-during-fetch`、`--direction left --px 200` で戻して `t7d-restored` | t7a: 画面に `端末が小さすぎます`、`60x12 以上に広げてください`、`現在 <桁>x<行>`、`q で終了` の4行だけ（罫線やパネルなし）。t7b、t7d: 元のパネルと一覧が崩れずに出る。t7c: 狭い幅で列が詰まっても罫線、タイトル、最下行が崩れない | `grep -v '^ *$' t7a-small.screen` が4行、`現在` の桁が 60 未満。t7b/t7d は T6 と同じ観測 |
+| T4 再取得 | 5秒あけて `hc keys "$TT" r`、すぐに `t4a-refreshing`、3秒後に `t4b-refreshed`。続けて `hc keys "$TT" shift+p r`（ポップアップを開いて再取得）、すぐに `t4c-projects-refreshing`、3秒後に `t4d-projects-refreshed`、`hc keys "$TT" esc`（閉じる） | t4a: 課題のパネルのタイトルに `取得中`、表示中の行は残る。t4b: `取得中` が消え、同じページの行。最下行はキーの案内（エラーなし）。t4c/t4d: ポップアップのタイトルに一瞬 `（取得中）`（速いと見えない）、その後スペース名とプロジェクト一覧が出たまま | 画面のタイトル、最下行。再取得の失敗で元の表示を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages` が保証する |
+| T5 再取得で保持を捨てる | 2ページ目を表示した状態で（`n`、5秒あける）`hc keys "$TT" r`、3秒後に `t5a-refreshed-page2`。`hc keys "$TT" p`、すぐに `t5b-prev-refetching`、3秒後に `t5c-after-refresh` | 2ページ目で再取得した後でも、前のページへ移動すると1ページ目が出る（取り直した内容）。保持を捨てたため取得し直すが、取得が速いと `取得中` は画面に見えず、保持からの表示と区別できない | 画面のタイトルと行。保持を捨てること自体は上の自動テストが保証する。`取得中` が見えなかったときは record に「画面では区別できず」と書く |
+| T6 通信中のキー操作 | 5秒あけて、`hc keys "$TT" r p down down n p up down`（取得中に続けて送る）。すぐに `t6a-keys-during-fetch`、3秒後に `t6b-after-fetch` | 罫線、タイトル、行、最下行が崩れない（表示の行が欠けたり重なったりしない）。取得中のページ移動は無視される。最終的にどちらかのページの一覧と案内の行が出ている | 画面の行数が `stty size` の行と同じ、1行目が ` bl `、最下行がキーの案内 |
+| T7 小さい端末と復帰 | `HA do pane.resize --direction right --pane "$PANE" --px 400`（幅が 100 桁未満になるまで px を増やすか繰り返す）、1秒後に `t7a-small`。`--direction left` で同じだけ戻し、`t7b-restored`。続けて、5秒あけて `hc keys "$TT" r` の直後に `--direction right --px 50` で縮め（100桁以上のまま。足りなければ省いて record に書く）、3秒後に `t7c-resized-during-fetch`、`--direction left --px 50` で戻して `t7d-restored` | t7a: 画面に `端末が小さすぎます`、`100x25 以上に広げてください`、`現在 <桁>x<行>`、`q で終了` の4行だけ（罫線やパネルなし）。t7b、t7d: 元のパネルと一覧が崩れずに出る。t7c: 狭い幅で列が詰まっても罫線、タイトル、最下行が崩れない | `grep -v '^ *$' t7a-small.screen` が4行、`現在` の桁が 100 未満。t7b/t7d は T6 と同じ観測 |
 | T8 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`t8-after-q` | 同じ pane に shell のプロンプトが戻る。`bl exit=0`、`SHELL_OK`、`icanon isig echo`（`-icanon`、`-echo` ではない。raw mode でない） | 画面の最後の数行 |
 | T9 Ctrl+C で終了 | `hc send "$TT" "clear; $BLT"`、3秒後に `t9a-before-ctrlc`、`hc keys "$TT" ctrl+c`、T8 と同じ確認で `t9b-after-ctrlc` | T8 と同じ（終了コード 0、`SHELL_OK`、`icanon isig echo`） | 同上 |
 | T10 作業ディレクトリの設定 | 期待の一覧: `"$BL" issue list -p "$P" --status "$ST2N" --json \| jq -r '"total \(.total)", .items[].issueKey' > "$EV/t10-expected.txt"`。5秒あけて `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `t10a-workdir`。`hc keys "$TT" q`。`hc send "$TT" "clear; cd $T/work-bad && $BLT"`、4秒後に `t10b-bad-status`、`hc keys "$TT" q` | t10a: Enter を押さずに、`project` の `$P` が選択済みで課題一覧が出る。タイトルの件数と行が t10-expected.txt と同じで、状態の列がすべて `$ST2N`。t10b: 右のパネルは空で、最下行に `入力エラー: issue.list.status の "all" に完全一致する状態がありません`（設定の `all` は状態の名前として扱い、条件を外さない） | 画面の行のキーと t10-expected.txt の比較、状態の列、最下行 |
@@ -566,7 +566,7 @@ HA ls | jq -r --arg p "$PANE" '[.. | objects | select(.pane?==$p)] | length'   #
 
 - `seed-pages.sh` が作るのは、足りない件数の `[bl-verify] blverifypages` の課題だけ。2回目以降は総数が足りていれば作らない。
 - 課題の総数が変わると（他の検証で課題を作るなど）、T2、T3 の期待の並びも変わる。期待は毎回その場で `"$BL"` から取る。
-- 自動テストが担う保証: 古い応答を捨てる（`response_for_previous_project_is_discarded_after_switching`）、訪問済みのページで取得しない（`returning_to_visited_page_keeps_selection_without_fetching`）、再取得の失敗で元の表示を保つ（`failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages`）、小さい端末の案内（`tui::view::tests::small_terminal_shows_only_the_guide`）。この節の実操作は、それらを実端末で置き換えない。
+- 自動テストが担う保証: 古い応答を捨てる（`response_for_previous_project_is_discarded_after_switching`）、訪問済みのページで取得しない（`returning_to_visited_page_keeps_selection_without_fetching`）、再取得の失敗で元の表示を保つ（`failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages`）、小さい端末の案内（`tui::view::tests::terminal_narrower_than_100_columns_shows_only_the_guide_until_widened`）。この節の実操作は、それらを実端末で置き換えない。
 
 ## Work Item #7: 課題の詳細
 
@@ -575,8 +575,8 @@ HA ls | jq -r --arg p "$PANE" '[.. | objects | select(.pane?==$p)] | length'   #
 - 書込み: 準備の `scripts/seed-detail.sh` だけが、検証用の課題（件名 `[bl-verify] blverifydetail D1 <U+009B>31m`、Markdown の本文）がプロジェクトの新しい100件になければ1件作る。あれば作らず、件名か本文が期待と違うときだけその課題を更新する。削除はできないので課題は残る。
 - 制御文字: Backlog は保存時に ESC などの C0 の制御文字と DEL を落とし、U+0085、U+009B などの C1 の制御文字は残す（2026-12-02 に確認）。実 Backlog で無害化を確かめるのは C1 の U+009B（8bit の CSI）。ESC の無害化は自動テスト（`sanitize` と `tui::view::tests::markdown_project_body_is_formatted`）が保証する。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（開発用スペースの設定。Agent はプロジェクトの設定を変えない）。
-- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。詳細の取得（`GET /issues/:key`）は検索 API ではないが、選択の移動ごとに1回出るので、キーは連打しない。
-- 詳細は課題一覧の下のパネルに出る。フォーカスは `Tab` で プロジェクト → 課題 → 詳細 の順。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。詳細の取得（`GET /issues/:key`）は検索 API ではない。`Enter` で課題を開くたびに1回出る（表示中の課題を開き直したときは出ない）ので、キーは連打しない。
+- 詳細は、課題一覧で `Enter` を押して移る詳細の画面の上のパネルに出る（下はコメント）。開いた直後は詳細にフォーカスがある。`Esc` で一覧へ戻る（選択位置とページはそのまま）。
 
 ### 準備
 
@@ -596,12 +596,12 @@ SHIM=$(mktemp -d -t bl-open); printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > %s/
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| D1 詳細が出る | `hc send "$TT" "clear; PATH=$SHIM:\$PATH $BLT"`、3秒後に `hc keys "$TT" enter`、4秒後に `d1a-list`。課題一覧で `$D1` の行まで `down` を送り（行の位置は d1a の画面から数える）、3秒後に `d1b-detail` | 課題一覧の下に「詳細 $D1」のパネル。件名、`種別 … 状態 … 優先度 … 担当者 …`、`作成者 …  作成 …  更新 …（JST）`、区切り線、本文 | 画面のテキスト |
+| D1 詳細が出る | `hc send "$TT" "clear; PATH=$SHIM:\$PATH $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップでプロジェクトを開く）、4秒後に `d1a-list`。課題一覧で `$D1` の行まで `down` を送り（行の位置は d1a の画面から数える）、`enter`、3秒後に `d1b-detail` | 詳細の画面の上に「詳細 $D1」のパネル。件名、`種別 … 状態 … 優先度 … 担当者 …`、`作成者 …  作成 …  更新 …（JST）`、区切り線、本文 | 画面のテキスト |
 | D2 Markdown の整形 | d1b の画面 | 見出しが `## 概要`、`### リスト` の形。リストが `- 項目その1` と入れ子、番号つき。表が罫線（`┌`、`│`、`┼`）で囲まれ、`\| --- \|` の行が出ない。コードブロックが ```` ```rust ```` と `fn main() {` の行。日本語の幅がずれず、右の罫線が揃う | 画面のテキスト（表とコードブロックが画面に入らなければ D6 のスクロール後の画面で見る） |
 | D3 制御文字 | d1b の画面 | 件名が `[bl-verify] blverifydetail D1 \u{9b}31m`、本文の行が `ここに CSI があります: \u{9b}2J 終わり`（D6 の画面）。課題一覧の件名の列も `\u{9b}31m`。画面の色が変わったり消えたりしない | 画面のテキスト。d1-view.json に U+009B があること（`jq '[.summary, .description \| explode[] \| select(. == 155)] \| length'` が 2） |
 | D4 JST | d1b の画面 | `作成 <created+9h>  更新 <updated+9h>（JST）`（`YYYY-MM-DD HH:MM`）。期待は d1-view.json の `.created`、`.updated` を9時間進めた値 | 期待を `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'` で作り、画面と比べる |
-| D5 別の課題へ移る | `hc keys "$TT" down`、3秒後に `d5a-next`。`hc keys "$TT" up`、3秒後に `d5b-back` | d5a: 詳細のタイトルと件名が、課題一覧で選んだ次の課題に変わる（d1b と違う）。d5b: `$D1` の詳細に戻る | 画面の `> ` の行のキーと、詳細のタイトルのキーが一致。前の課題の内容が残らないこと。別の課題へ移った後の応答を捨てることは、自動テスト `tui::state::tests::detail_response_for_previous_issue_is_discarded_after_moving_selection` が保証する（画面では応答の順を作れない） |
-| D6 本文のスクロール | `hc keys "$TT" tab`（詳細へ）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`PgUp/PgDn スクロール`、`o ブラウザで開く`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `## 概要` に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
+| D5 別の課題へ移る | `hc keys "$TT" esc down enter`、3秒後に `d5a-next`。`hc keys "$TT" esc up enter`、3秒後に `d5b-back` | d5a: 詳細のタイトルと件名が、一覧で選んだ次の課題に変わる（d1b と違う）。d5b: `$D1` の詳細に戻る | 詳細のタイトルのキー。前の課題の内容が残らないこと。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::detail_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する（画面では応答の順を作れない） |
+| D6 本文のスクロール | 詳細の画面を開いたまま（フォーカスは詳細）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`↑↓スクロール`、`oブラウザ`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `## 概要` に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
 | D7 詳細の再取得 | 詳細にフォーカスがある状態で `hc keys "$TT" r`、すぐに `d7a-refreshing`、3秒後に `d7b-refreshed` | d7a: 詳細のタイトルに `取得中`（速いと見えない）。表示中の詳細は残る。d7b: 同じ課題の詳細。最下行にエラーがない | 画面のタイトル、最下行。再取得の失敗で元の詳細を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_detail_refresh_keeps_shown_detail` が保証する |
 | D8 ブラウザで開く | `hc keys "$TT" o`、1秒後に `d8-open`。証拠には host を伏せて残す: `sed -E 's#^https://[^/]+/#https://<host>/#' "$SHIM/argv.txt" > "$EV/d8-argv.txt"`（`$SHIM/argv.txt` を `$EV` に写さない） | `argv.txt` の1行目が `1`（引数が1つ）、2行目が `https://<spaceUrl の host>/view/$D1`。host が隔離設定の `spaceUrl` と同じ（比べるだけで表示しない）。画面の最下行にエラーがない | `U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); [ "$(sed -n 2p "$SHIM/argv.txt")" = "${U%/}/view/$D1" ] && echo URL_MATCH`（値は表示しない。`bl` は `spaceUrl` の末尾の `/` を除いて使うので、期待も除く）。shell を介さないことはコード（`Command::new("open").arg(url)`）で確かめる |
 | D9 Backlog 記法の原文表示 | 実 Backlog では行わない（開発用スペースのプロジェクトは Markdown だけで、Agent はプロジェクトの設定を変えない） | Backlog 記法のプロジェクトの本文が、変換されずに原文のまま出る（`* 見出し`、`\|列A\|列B\|h`、`{code}` がそのまま。Markdown の表の記法も整形しない） | 自動テスト `tui::view::tests::backlog_notation_project_body_is_shown_as_is`（`TestBackend`）。record には「実 Backlog では未確認、自動テストで保証」と書く |
@@ -621,7 +621,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 
 - `seed-detail.sh` は件名と本文に U+009B を含む課題を作る。件名と本文を端末にそのまま出さない（`"$BL"` の固定表示は無害化するが、`jq -r .summary` は制御文字をそのまま出す）。`d1-view.json` の `.summary` と `.description` を `jq -r` で出さない。
 - 課題一覧の並びは更新日時の降順。他の検証で課題が増えると `$D1` の行の位置が変わるので、毎回 d1a の画面から数える。`$D1` が1ページ目になければ `n` で移る。
-- 自動テストが担う保証: 別の課題へ移った後の応答を捨てる（`detail_response_for_previous_issue_is_discarded_after_moving_selection`）、再取得の失敗で元の詳細を保つ（`failed_detail_refresh_keeps_shown_detail`）、スクロールの上限（`detail_scroll_stays_within_limit_and_resets_on_another_issue`）、`o` の対象（`open_in_browser_targets_selected_issue`）、Markdown の整形と制御文字と JST（`tui::view::tests::markdown_project_body_is_formatted`、`jst_adds_nine_hours_to_api_time`）、Backlog 記法の原文（`backlog_notation_project_body_is_shown_as_is`）。
+- 自動テストが担う保証: 別の課題を開いた後の応答を捨てる（`detail_response_for_previous_issue_is_discarded_after_opening_another_issue`）、再取得の失敗で元の詳細を保つ（`failed_detail_refresh_keeps_shown_detail`）、スクロールの上限（`detail_scroll_stays_within_limit_and_resets_on_another_issue`）、`o` の対象（`open_in_browser_targets_selected_issue`）、Markdown の整形と制御文字と JST（`tui::view::tests::markdown_project_body_is_formatted`、`jst_adds_nine_hours_to_api_time`）、Backlog 記法の原文（`backlog_notation_project_body_is_shown_as_is`）。
 
 ## Work Item #8: コメントと変更履歴
 
@@ -629,8 +629,8 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 入口: `bl`（`target/debug/bl`）を、herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。製品は GET だけ。
 - 書込み: 準備の `scripts/seed-comments.sh` だけが、検証用の課題（件名 `[bl-verify] blverifycomments C1`）がプロジェクトの新しい100件になければ1件作り、その課題のコメントが24件に足りないときだけ、足りない分の手順（本文だけ20件、状態だけの変更、期限日だけの変更、本文と状態の変更、課題の本文の更新）を行う。足りていれば何もしない。変更するのはこの課題だけ。削除はできないので課題とコメントは残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上ある。
-- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。コメント一覧（`GET /issues/:key/comments`）は検索 API ではないが、課題の選択の移動ごとに1回出るので、キーは連打しない。
-- コメントは課題の詳細の下のパネルに出る。フォーカスは `Tab` で プロジェクト → 課題 → 詳細 → コメント の順。コメントのパネルでは `←`/`p` がひとつ古い、`→`/`n` がひとつ新しい、`Home`/`g` が最古、`End`/`G` が最新、`↑↓`/`PgUp`/`PgDn` がスクロール、`r` が最新の20件の取り直し。1回の取得は20件。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。コメント一覧（`GET /issues/:key/comments`）は検索 API ではない。`Enter` で課題を開くたびに1回出る（表示中の課題を開き直したときは出ない）ので、キーは連打しない。
+- コメントは詳細の画面（課題一覧で `Enter`）の下のパネルに出る。`Tab` で詳細とコメントのフォーカスを切り替える。`Esc` で一覧へ戻る。コメントのパネルでは `←`/`p` がひとつ古い、`→`/`n` がひとつ新しい、`Home`/`g` が最古、`End`/`G` が最新、`↑↓`/`PgUp`/`PgDn` がスクロール、`r` が最新の20件の取り直し。1回の取得は20件。
 
 ### 準備
 
@@ -651,15 +651,15 @@ jq -e '.items | length == 24' "$EV/c-all.stdout"
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| C1 最新のコメント | `hc send "$TT" "clear; $BLT"`、3秒後に `hc keys "$TT" enter`、4秒後に `c1a-list`。`$C` の行まで `down`（d1a と同じく画面から数える。更新が最新なら先頭）、3秒後に `c1b-newest` | 詳細の下に「コメント $C（最新）」のパネル。1行目が `<作成者>  <作成日時 JST>（JST）  ID $ID24`、続いて `description:` と差分の行 | 画面のテキスト。課題一覧の `> ` の行が `$C` |
-| C2 本文の差分 | `hc keys "$TT" tab tab`（コメントへ）、`c2a-diff`。`hc keys "$TT" pagedown pagedown`、`c2b-diff-scrolled` | 差分の行は先頭が ` `（変わらない行）、`-`（版1の行）、`+`（版2の行）。c2a に ` 行 0001: 長い本文…` から並び、`-行 0010: 長い本文の差分の確認に使う行です。…` と `+行 0010: 版2で書き換えた行です。` が続く。c2b は20行進む。最下行がコメントのキーの案内（`←→/p n 古い・新しい`）でエラーがない | 画面のテキスト |
+| C1 最新のコメント | `hc send "$TT" "clear; $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップでプロジェクトを開く）、4秒後に `c1a-list`。`$C` の行まで `down`（d1a と同じく画面から数える。更新が最新なら先頭）、`enter`、3秒後に `c1b-newest` | 詳細の画面の下に「コメント $C（最新）」のパネル。1行目が `<作成者>  <作成日時 JST>（JST）  ID $ID24`、続いて `description:` と差分の行 | 画面のテキスト。課題一覧の `> ` の行が `$C` |
+| C2 本文の差分 | `hc keys "$TT" tab`（コメントへ）、`c2a-diff`。`hc keys "$TT" pagedown pagedown`、`c2b-diff-scrolled` | 差分の行は先頭が ` `（変わらない行）、`-`（版1の行）、`+`（版2の行）。c2a に ` 行 0001: 長い本文…` から並び、`-行 0010: 長い本文の差分の確認に使う行です。…` と `+行 0010: 版2で書き換えた行です。` が続く。c2b は20行進む。最下行がコメントのキーの案内（`←→前後`）でエラーがない | 画面のテキスト |
 | C3 差分の速さ | C2 の各キーの直後（1秒以内）に画面を読む: `hc keys "$TT" pagedown; sleep 0.3; "$S" "$EV" c3a-fast "$TT"`。`hc keys "$TT" pagedown pagedown`（差分の途中へ）、1秒後に `hc keys "$TT" left right` を送って 0.3 秒後に `c3b-back` | c3a が c2b からさらに10行進んだ画面。c3b が再び `ID $ID24` の差分の先頭（`description:` の行。取得し直さずに窓から出し、スクロールは先頭に戻る）。いずれも `取得中` が出ず、キーの後 0.3 秒で反映している | 画面のテキスト。描画1回と差分の計算の時間は「注意」の計測で確かめ、record に書く |
 | C4 本文と変更履歴の両方 | `hc keys "$TT" left`、1秒後に `c4-both` | `ID $ID23`。`status: <状態1以外> -> <状態1>` の行と、空行の後に本文 `wi8 本文と状態の変更` | 画面のテキストと c-all.txt の23行目 |
 | C5 変更履歴だけ | `hc keys "$TT" left`、1秒後に `c5a-due`。`hc keys "$TT" left`、1秒後に `c5b-status` | c5a: `ID $ID22`、`limitDate:  -> 2026-12-31`（変更前が空なら `: ` の後に空白2つ）の行だけで本文なし。c5b: `ID $ID21`、`status: <状態1> -> <状態2>` の行だけ | 画面のテキスト |
 | C6 本文だけ | `hc keys "$TT" left`、1秒後に `c6-body` | `ID $ID20`、変更履歴の行がなく、本文 `wi8 本文だけ #20` | 画面のテキスト |
 | C7 窓の端を越える | `hc keys "$TT"` に `left` を15回（`#05` へ。最新の20件の窓の最古）、2秒後に `c7a-window-oldest`。`hc keys "$TT" left`、すぐに `c7b-fetching`、3秒後に `c7c-older` | c7a: `wi8 本文だけ #05`、タイトルに `（最古）` がない。c7b: タイトルに `取得中`（速いと見えない）。c7c: `wi8 本文だけ #04`（`maxId=$ID5` の続きの4件を窓の前に足した）。続けて `hc keys "$TT" left left left`、1秒後に `c7d-oldest-by-steps`: `wi8 本文だけ #01 最古のコメント` とタイトル `（最古）`。さらに `left` を送っても変わらない（`c7e-stay`） | 画面のテキスト。要求の引数（`maxId` つきの降順）は自動テスト `tui::state::tests::moving_past_oldest_in_window_fetches_older_page_with_max_id` が保証する |
 | C8 最新・最古へ直接 | `hc keys "$TT" r`、3秒後に `c8a-refreshed`。`hc keys "$TT" home`、すぐに `c8b-fetching-oldest`、3秒後に `c8c-oldest`。`hc keys "$TT" end`、3秒後に `c8d-newest`。`hc keys "$TT" g`、3秒後に `c8e-oldest-again`。`hc keys "$TT" shift+g`（`G`。`hc keys "$TT" G` は小文字の `g` として届くので使わない）、3秒後に `c8f-newest-shift-g` | c8a: `r` で最新の20件に置き換わり、`ID $ID24`（最新）、エラーなし。c8c: 1件ずつたどらずに `ID $ID1`、`wi8 本文だけ #01 最古のコメント`、タイトル `（最古）`。c8d: `ID $ID24`、`（最新）`。c8e: `ID $ID1`。c8f: `ID $ID24` | 画面のテキスト。全件を取得しないこと（`order=asc` の1ページだけ）は自動テスト `tui::state::tests::jumping_to_oldest_outside_window_fetches_only_the_oldest_page` が保証する。画面では、c8c が1回の取得（3秒以内）で出ることを見る |
-| C9 別の課題へ移る | `hc keys "$TT" shift+tab shift+tab`（課題一覧へ。最下行が課題一覧の案内 `←→/p n ページ` になる）、`hc keys "$TT" down`、3秒後に `c9a-other`。`hc keys "$TT" up`、3秒後に `c9b-back` | c9a: コメントのパネルのタイトルが選んだ課題のキーに変わり、`$C` のコメントが残らない（コメントがない課題は `コメントはありません`）。c9b: `$C` の最新 `ID $ID24`（`（最新）`）に戻る | 画面の `> ` の行のキーと、コメントのパネルのタイトルのキーが一致。別の課題へ移った後の応答を捨てることは、自動テスト `tui::state::tests::comments_response_for_previous_issue_is_discarded_after_moving_selection` が保証する |
+| C9 別の課題へ移る | `hc keys "$TT" esc`（課題一覧へ。最下行が課題一覧の案内 `←→ページ` になる）、`hc keys "$TT" down enter`、3秒後に `c9a-other`。`hc keys "$TT" esc up enter`、3秒後に `c9b-back` | c9a: コメントのパネルのタイトルが開いた課題のキーに変わり、`$C` のコメントが残らない（コメントがない課題は `コメントはありません`）。c9b: `$C` の最新 `ID $ID24`（`（最新）`）に戻る（`$C` のコメントは C8 の後の表示ではなく、開き直しで取り直した最新） | 詳細とコメントのパネルのタイトルのキー。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::comments_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する |
 | C10 再取得の失敗 | 実 Backlog では起こさない（意図的な障害は禁止） | 再取得の失敗で、元の窓と表示位置を保ち、最下行にエラーを出す | 自動テスト `tui::state::tests::failed_comments_refresh_keeps_window_and_position`。record には「実 Backlog では未確認、自動テストで保証」と書く |
 | C11 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題を選んでコメントを読み、古い方・新しい方、最古・最新へ移る。本文の変更の差分の色（削除が赤、追加が緑。`NO_COLOR=1` では色なし）を見る | 1件ずつ読めて、差分の色が出る | ユーザーの目視 |
 
@@ -679,7 +679,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 実 Backlog の変更履歴の `description` の `originalValue` と `newValue` は、それぞれ先頭の 10,000 文字までになる（2026-12-02 に確認。`jq '.items[23].changeLog[0] | [(.originalValue|length), (.newValue|length)]' c-all.stdout` が `[10000,10000]`）。画面の差分も、その範囲（変更前は版1の 0223 行目の途中まで、変更後は版2の 0235 行目の途中まで。`jq -r '.items[23].changeLog[0].originalValue' c-all.stdout | tail -1` が `行 0223: 長い`、`newValue` が `行 0235: 長い本文の差分の確認に使う行`）で終わる。両者の切れる位置が違うので、差分の末尾（版1の 0223 行目の途中から版2の 0235 行目の途中まで）は、実際には変わっていない行も切り詰めのせいで `+`/`-` に見える。
 - seed の課題の更新日時は seed を実行した時刻なので、通常は課題一覧の先頭にある。他の検証で課題が増えたら、行の位置を画面から数える。
 - `seed-comments.sh` はコメントの件数で進み具合を決める。この課題に別のコメントを足さない。
-- 自動テストが担う保証: 別の課題へ移った後の応答を捨てる（`comments_response_for_previous_issue_is_discarded_after_moving_selection`）、再取得の失敗で元の窓と表示位置を保つ（`failed_comments_refresh_keeps_window_and_position`）、最古への移動で全件を取得しない（`jumping_to_oldest_outside_window_fetches_only_the_oldest_page`）、窓の端を越えると `maxId` つきで取得する（`moving_past_oldest_in_window_fetches_older_page_with_max_id`）、差分の行（`description_diff_marks_removed_and_added_lines`）、描画（`tui::view::tests::comment_shows_heading_changes_diff_and_body_one_at_a_time`）。
+- 自動テストが担う保証: 別の課題を開いた後の応答を捨てる（`comments_response_for_previous_issue_is_discarded_after_opening_another_issue`）、再取得の失敗で元の窓と表示位置を保つ（`failed_comments_refresh_keeps_window_and_position`）、最古への移動で全件を取得しない（`jumping_to_oldest_outside_window_fetches_only_the_oldest_page`）、窓の端を越えると `maxId` つきで取得する（`moving_past_oldest_in_window_fetches_older_page_with_max_id`）、差分の行（`description_diff_marks_removed_and_added_lines`）、描画（`tui::view::tests::comment_shows_heading_changes_diff_and_body_one_at_a_time`）。
 
 ## Work Item #9: 検索
 
@@ -708,7 +708,7 @@ Work Item #3 の節の準備（`$P`、`seed.txt`、`$S1`〜`$S3`、状態とマ�
 
 各期待を `RS "$EV" <ケース> "$BL" ...` で実行し、`jq '.total, [.items[].issueKey]'` を `expected.txt` に残す。画面の候補の並びは `status list`、`user list`、`milestone list` の並びと同じ（1番目が状態1、マイルストーン A）。
 
-`hc send "$TT" "clear; $BLT"`、3秒後に `hc keys "$TT" enter` でプロジェクトを開き、課題一覧が出るのを待つ（`$T` に作業ディレクトリの設定はない）。
+`hc send "$TT" "clear; $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップ）でプロジェクトを開き、課題一覧が出るのを待つ（`$T` に作業ディレクトリの設定はない）。
 
 ### Q. 操作と期待結果
 
@@ -724,7 +724,7 @@ Work Item #3 の節の準備（`$P`、`seed.txt`、`$S1`〜`$S3`、状態とマ�
 | Q8 横断（キーワードだけ） | `/`、`tab up space`（状態2を外す）、`shift+tab shift+tab`（全プロジェクト）、`space`、`q8a-select`、`enter`、`q8b-result` | q8a: `全プロジェクト: [x]`、状態とマイルストーンのタイトルに `（無効）`、その候補と自分以外の担当者が `[-]`（マイルストーン A は選んだままでも `[-]`）。下の行に `全プロジェクトでは…無効`。q8b: タイトルが `課題 全プロジェクト 「$W」`、x-all-keyword と同じ（マイルストーンの条件を使えば S2 が出ない） | 同上 |
 | Q9 横断（条件なしはエラー） | `/`、`ctrl+u`（キーワードを消す）、`enter`、`q9-error` | ダイアログが開いたまま、下の行に `入力エラー: 全プロジェクトの検索には、キーワードか担当者「自分」が必要です`。課題一覧は Q8 のまま | 画面のテキスト。要求を出さないことは自動テスト `all_projects_search_without_keyword_or_myself_is_not_sent` が保証する |
 | Q10 横断（自分だけ） | Q9 のダイアログのまま `tab tab space`（自分）、`enter`、`q10-result` | タイトルが `課題 全プロジェクト 絞り込み中`、件数と行が x-all-mine と同じ | 同上 |
-| Q11 やり直しで保持を捨てる | `/`、`ctrl+u` でキーワードを消し、全プロジェクトを外し、状態・担当者・マイルストーンの `[x]` をすべて外す（前の条件が初期値に残っているので、画面を見ながら `Space` で外す。`[x]` がないことを `q11-select` で確かめる）。`enter`（条件なし）、`q11a-page1`。`tab`（課題一覧）、`n`、3秒後に `q11b-page2`。5秒あけて `/`、`ctrl+u`、`enter`（同じ条件のやり直し）、`q11c-redo`。5秒あけて `n`、すぐに `q11d-refetching`、3秒後に `q11e-page2` | q11a: x-noconds の1ページ目、`ページ 1/2`。q11b: `ページ 2/2`。q11c: 1ページ目。q11d/e: 2ページ目を取得し直す（`取得中` が見えれば取得し直した証拠。速いと見えない） | 画面。保持を捨てること自体は自動テスト `new_search_discards_kept_pages_and_previous_responses` が保証する。`取得中` が見えなければ record に「画面では区別できず」と書く |
+| Q11 やり直しで保持を捨てる | `/`、`ctrl+u` でキーワードを消し、全プロジェクトを外し、状態・担当者・マイルストーンの `[x]` をすべて外す（前の条件が初期値に残っているので、画面を見ながら `Space` で外す。`[x]` がないことを `q11-select` で確かめる）。`enter`（条件なし。課題一覧の画面へ戻る）、`q11a-page1`。`n`、3秒後に `q11b-page2`。5秒あけて `/`、`ctrl+u`、`enter`（同じ条件のやり直し）、`q11c-redo`。5秒あけて `n`、すぐに `q11d-refetching`、3秒後に `q11e-page2` | q11a: x-noconds の1ページ目、`ページ 1/2`。q11b: `ページ 2/2`。q11c: 1ページ目。q11d/e: 2ページ目を取得し直す（`取得中` が見えれば取得し直した証拠。速いと見えない） | 画面。保持を捨てること自体は自動テスト `new_search_discards_kept_pages_and_previous_responses` が保証する。`取得中` が見えなければ record に「画面では区別できず」と書く |
 | Q12 入力の編集と取消、小さい端末 | 下の「Q12 の手順」 | 日本語・結合文字・絵文字が入り、`Backspace` で1文字ずつ消える。入力中の `q` などで終了・移動しない。`Esc` で条件が変わらない。小さい端末でダイアログが崩れない | 画面 |
 | Q13 日本語 IME（ユーザー） | ユーザーが自分の端末（herdr ではなく普段の端末）で `bl` を起動し、課題一覧で `/`、日本語 IME で `検証` などを変換し、確定の Enter を押す。もう一度 Enter を押す | 確定の Enter では検索が走らず（ダイアログが開いたまま、キーワードに確定した文字が入る）、次の Enter で1回だけ検索が走る。Backspace で1文字ずつ消える | ユーザーの目視。Agent が herdr で文字列を送ることは、この確認の代わりにならない |
 | Q14 利用者の端末（ユーザー） | ユーザーが自分の端末で、状態や担当者を複数選んで検索し、全プロジェクトに切り替え、`Esc` で取り消す。小さい端末でダイアログを開く | 結果が条件どおりで、ダイアログが崩れない | ユーザーの目視 |
@@ -737,7 +737,7 @@ Work Item #3 の節の準備（`$P`、`seed.txt`、`$S1`〜`$S3`、状態とマ�
 2. 5秒あけて `/`、`q12b-open`: キーワードに同じ文字列。`backspace`、`q12c-bs1`: 絵文字（ZWJ 列）が1回で消える。`backspace`、`q12d-bs2`: `か゛`（結合文字）が1回で消える。`backspace`、`q12e-bs3`: `本` が消え `日` が残る。
 3. `hc keys "$TT" q j k r n p o`、`q12f-keys`: キーワードが `日qjkrnpo`、bl は終了せず、課題一覧は動かない。
 4. `esc`、`q12g-cancel`: ダイアログが閉じ、課題一覧のタイトルは手順1の条件のまま（取り消しで条件を変えない）。
-5. 小さい端末: `/` を開いたまま、`HA do pane.resize --direction right --pane "$PANE" --px <n>` で `端末が小さすぎます` が出るまで縮め（`q12i-too-small`。`現在 <桁>x<行>` の桁が 60 未満）、`--direction left --px 25` を案内が消えるまで繰り返して 60 桁付近に戻す。`q12h-small`: ダイアログの枠、キーワード、全プロジェクト、3つの一覧、最下行の案内が崩れずに出る。60 桁未満では `端末が小さすぎます` の案内だけ。元に戻して `esc`。
+5. 小さい端末: `/` を開いたまま、`HA do pane.resize --direction right --pane "$PANE" --px <n>` で `端末が小さすぎます` が出るまで縮め（`q12i-too-small`。`現在 <桁>x<行>` の桁が 100 未満）、`--direction left --px 25` を案内が消えるまで繰り返して 100 桁付近に戻す。`q12h-small`: ダイアログの枠、キーワード、全プロジェクト、3つの一覧、最下行の案内が崩れずに出る。100 桁未満では `端末が小さすぎます` の案内だけ。元に戻して `esc`。
 6. 幅を戻して `esc`（`q12j-restored`、崩れない）。終了: `hc keys "$TT" ctrl+c` の後、Work Item #6 の T8 と同じ確認（`q12k-after-ctrlc`）: `bl exit=0`、`SHELL_OK`、`icanon isig echo`。
 
 ### 後始末
@@ -751,7 +751,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 ### 注意
 
 - 期待の集合は Work Item #3 の節と同じく、目印語 `blverifysearch` の課題が S1〜S3 だけであることに依存する。
-- 全プロジェクトの結果が複数のプロジェクトにまたがることは、開発用スペースのプロジェクトが1つなので観測しない（対象外）。課題ごとのプロジェクトで本文の書式を決めることは、自動テスト `tui::view::tests::body_format_follows_the_project_of_the_selected_issue` が保証する。
+- 全プロジェクトの結果が複数のプロジェクトにまたがることは、開発用スペースのプロジェクトが1つなので観測しない（対象外）。課題ごとのプロジェクトで本文の書式を決めることは、自動テスト `tui::view::tests::body_format_follows_the_project_of_the_opened_issue` が保証する。
 - 自動テストが担う保証: 条件の OR と AND と query（`search_with_multiple_candidates_sends_or_within_and_across_fields`）、横断の条件（`all_projects_search_uses_only_keyword_and_myself`、`all_projects_search_without_keyword_or_myself_is_not_sent`）、やり直しで保持と古い応答を捨てる（`new_search_discards_kept_pages_and_previous_responses`）、1文字ずつの削除と入力中の `q`、`Esc`、Ctrl+C（`keyword_input_deletes_one_grapheme_at_a_time_and_keeps_command_keys_as_text`）、閉じたダイアログの候補を捨てる（`candidates_for_closed_dialog_are_discarded`）、プロジェクトの切替で条件を戻す（`switching_project_resets_search_conditions`）、ダイアログの描画と小さい端末（`tui::view::tests::search_dialog_shows_fields_and_disabled_conditions_for_all_projects`、`search_dialog_fits_the_smallest_terminal`）。
 
 ## Work Item #10: 課題の作成
@@ -764,7 +764,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - editor の隔離: 検証用の設定は `"editor": ["nvim"]`（Work Item の指定どおり。`--clean` は付けない）。nvim は設定を `$XDG_CONFIG_HOME/nvim`、plugin（`site/pack`）を `$XDG_DATA_HOME/nvim/site`、shada と swap を `$XDG_STATE_HOME/nvim` から読み書きするので、pane のシェルで `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_STATE_HOME`、`XDG_CACHE_HOME` をすべて `$T` の下へ向ける。`XDG_CONFIG_HOME` だけでは、利用者の `~/.local/share/nvim/site/pack` の plugin と shada が読まれる（2026-12-03 に `nvim --headless` の `stdpath()` と `packpath` で確認）。開発機の `/etc/xdg/nvim`、`/opt/homebrew/etc/xdg/nvim`、`/opt/homebrew/share/nvim/site` などは存在しない（あれば record に書く）。
 - フォーム: 課題一覧を出した後に `c`。項目は 件名 → 種別 → 優先度 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 の順に `Tab`。候補は `↑↓`/`jk` と `Space`、本文は `e` で editor、`Enter` で確認画面、確認画面の `y` で送信、`n`/`Esc` で戻る。`Esc` の取消は、変更があれば破棄の確認（`y` 破棄、`n` 戻る）。
 - `hc` の制約: `hc send` は貼付けの後に Enter を押す（フォームでは確認画面へ進む。送信はしない）。`hc keys` に `:` のキー名はない。nvim の保存して終了は `hc keys "$TT" shift+z shift+z`（`ZZ`）、異常終了は `hc keys "$TT" g shift+q`（`gQ` で Ex mode）の後に `hc send "$TT" cq`。normal mode の nvim に `hc send` で `:wq` を貼り付けると、コマンドではなく本文の挿入になる（`u` で戻す）。
-- 端末の大きさ: `HA do pane.resize` は、その pane が画面に出ていない（利用者が別の space を見ている）と `that pane isn't on screen` で失敗する。そのときは bl を起動する前に pane のシェルで `stty rows 12 cols 60` として大きさを変え、終了後に `stty rows <元の行> cols <元の桁>` で戻す（record にどちらで行ったか書く）。
+- 端末の大きさ: `HA do pane.resize` は、その pane が画面に出ていない（利用者が別の space を見ている）と `that pane isn't on screen` で失敗する。そのときは bl を起動する前に pane のシェルで `stty rows 25 cols 100` として大きさを変え、終了後に `stty rows <元の行> cols <元の桁>` で戻す（record にどちらで行ったか書く）。
 
 ### 準備
 
@@ -799,7 +799,7 @@ hc send "$TT" "export XDG_CONFIG_HOME=$T/xdg XDG_DATA_HOME=$T/data XDG_STATE_HOM
 | E8 確認画面から1回だけ作成 | `hc keys "$TT" enter`、`e8a-confirm`。`hc keys "$TT" y`、続けてすぐ `hc keys "$TT" y enter y`、`e8b-sending`、3秒後に `e8c-result`。`hc keys "$TT" enter`、`e8d-enter-keeps-result`。`hc keys "$TT" esc`、`e8e-esc-closes`。`$R "$EV" view-created "$BL" issue view <作成したキー> --json`。2分以上あけて `$R "$EV" tag-count "$BL" issue list -p "$P" "wi10 $(echo "$TAG" \| awk '{print $3}')" --status all --json` | e8a: プロジェクト、件名、`種別: $TYN  優先度: $PRN  担当者: 自分`、マイルストーン2つ、日付、本文2行、`y で送信`。e8c: `作成しました: <キー>`、課題一覧のタイトルの件数が1つ増え、先頭がその課題（取り直した）。view-created: 件名 `$TAG 日本語の件名`、種別、優先度、担当者が自分（`.assignee.id==.createdUser.id`）、期限日 `2026-12-20`、マイルストーン2つ、本文が nvim で書いた2行（末尾の改行つき）。tag-count の `.total` が 1（重ねた `y` で二重に作られない）。e8d: 送信直後の `Enter` では結果の画面が閉じない（最下行 `Esc 閉じる  Ctrl+C 終了`）。e8e: `Esc` で閉じて課題一覧に戻る | 画面、`jq -e`（Work Item #4 の M1 と同じ形）。開始日は Work Item #4 の節と同じく、チャートが無効なら null（未確認として record に書く） |
 | E9 未実施の表示 | 5秒以上あけて `hc keys "$TT" c`、件名 `x`、期限日に `2026-13-40`、`enter`、`y`、3秒後に `e9-not-performed` | Backlog が 400 で拒否。入力を残してフォームへ戻り、下の行に `API エラー: …（HTTP 400）…（書込み: 未実施）`（2行に折り返して切れない）。課題は作られない | 画面のテキスト。最後に総数が `total-before.txt` + 1 |
 | E10 `issue.create` の名前の誤りと editor 未設定 | `esc y q` で終了し、`hc send "$TT" "clear; cd $T/work-bad && XDG_CONFIG_HOME=$T/xdg-noeditor $BLT"`、4秒後に `c`、3秒後に `e10a-bad-default`。`tab` を7回（本文へ）、`e`、`e10b-no-editor` | e10a: 種別はどれも `[ ]`、優先度と担当者は初期値。下の行に `入力エラー: issue.create.issueType の "nosuch-blverify" に完全一致する種別がありません`。e10b: `設定エラー: 共通設定に editor がありません`。画面は切り替わらない | 画面のテキスト |
-| E11 小さい端末 | `esc esc q` で終了し、`hc send "$TT" "clear; cd $T/work && stty rows 12 cols 60 && $BLT"`、4秒後に `c`、`e11a-small-form`。`hc send "$TT" "小さい端末"`、`e11b-small-confirm`。`n esc`、`e11c-small-discard`。`y q` の後、`stty rows 12 cols 59` で同じく起動して `c`、`e11d-too-small` | e11a〜c: 12行。1行目 ` bl `、枠、項目、確認画面の全項目と `y で送信`、破棄の確認、最下行の案内が崩れない。e11d: `端末が小さすぎます` の案内だけ（`現在 59x12`） | 画面のテキスト（pane.resize が使えるならそれで縮めてよい） |
+| E11 小さい端末 | `esc esc q` で終了し、`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `c`、`e11a-small-form`。`hc send "$TT" "小さい端末"`、`e11b-small-confirm`。`n esc`、`e11c-small-discard`。`y q` の後、`stty rows 25 cols 99` で同じく起動して `c`、`e11d-too-small` | e11a〜c: 25行。1行目 ` bl `、枠、項目、確認画面の全項目と `y で送信`、破棄の確認、最下行の案内が崩れない。e11d: `端末が小さすぎます` の案内だけ（`現在 99x25`） | 画面のテキスト（pane.resize が使えるならそれで縮めてよい） |
 | E12 終了後の端末 | `hc keys "$TT" q`、`hc send "$TT" "clear; stty rows <元> cols <元>; echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`e12-after-q` | `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面の最後の数行 |
 | E13 自分の nvim 設定と日本語 IME（ユーザー） | ユーザーが自分の端末で、自分の共通設定に `"editor": ["nvim"]` を足して `bl` を起動し、`c` でフォームを開く。件名を日本語 IME で入れ（確定の Enter で確認画面へ進まないこと）、本文を自分の nvim 設定で日本語で書いて保存終了し、確認画面から作成する | 確定の Enter で確認画面へ進まず、確定した文字が件名に入る。nvim から戻った後、追加のキーなしで画面が正しく出る。作成した課題の件名と本文が入力どおり | ユーザーの目視。結果は Root がユーザーに確かめて、基本設計の「確認済みの事実」に書く |
 | E14 利用者の端末（ユーザー） | ユーザーが自分の端末で、変更ありの取消、`:cq` での異常終了、小さい端末を試す | 入力が残り、画面が崩れない | ユーザーの目視 |
@@ -826,8 +826,8 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と、結果の照合は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
 - 書込み: 準備で `bl-cli issue create` で課題 A を1件だけ作る（件名の先頭 `[bl-verify] wi11 <日時>`）。`bl` の更新は U3、U4、U5 の3回だけ、A に対して行う。U6 は Backlog が 400 で拒否する。他の課題とコメントは変更しない。削除はできないので課題は残る。
 - 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに種別、優先度、状態が2つ以上、マイルストーンが2つ以上、完了理由が2つ以上ある。
-- 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`）、端末の大きさは Work Item #6 と #10 の節と同じ。更新の成功の後に課題一覧の取り直し（検索 API 2回）と詳細・コメントの取り直しが出るので、送信どうしは5秒以上あける。429 はそのケースだけ60秒待ってやり直す。フォームを開くたびに課題（`GET /issues/:key`）と候補を取得するが、検索 API ではない。
-- フォーム: 課題一覧、詳細、コメントのパネルで `u`。対象は選択中の課題。項目は 件名 → 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 の順に `Tab`。候補の選択位置は開くたびに先頭に戻る。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`）、端末の大きさは Work Item #6 と #10 の節と同じ。更新の成功の後に課題一覧の取り直し（検索 API 2回）が出る（詳細の画面にいれば詳細・コメントも）ので、送信どうしは5秒以上あける。429 はそのケースだけ60秒待ってやり直す。フォームを開くたびに課題（`GET /issues/:key`）と候補を取得するが、検索 API ではない。
+- フォーム: 課題一覧の画面（対象は選択中の課題）か詳細の画面（対象は開いている課題）で `u`。この節は課題一覧の画面から行う。項目は 件名 → 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 の順に `Tab`。候補の選択位置は開くたびに先頭に戻る。
 
 ### 準備
 
@@ -861,7 +861,7 @@ A の状態は作成時の既定（`$ST1` の想定。違えば record に書き
 | U4 完了理由の設定 | 5秒あけて `u`、`tab`×4（完了理由へ）、`j space`、`enter`、`u4a-confirm`、`y`、3秒後に `u4b-result`、`esc`。`view a-2` | u4a: `完了理由: なし -> $RS1N` の1行だけ。a-2: 完了理由が `$RS1`、他は a-1 と同じ | `jq -e --argjson r $RS1 '.resolution.id==$r'`、`same a-1 a-2 'del(.resolution)'` |
 | U5 6項目の解除 | 5秒あけて `u`、`tab`×4、`j space`（完了理由を外す）、`tab space`（担当者の `自分` を外す）、`tab space j space`（マイルストーン2つを外す）、`tab` と `backspace`×10（開始日）、`tab` と `backspace`×10（期限日）、`tab e`（nvim）、2秒後に `hc keys "$TT" g g d shift+g`、`shift+z shift+z`、1秒後に `u5a-form-cleared`。`enter`、`u5b-confirm`、`y`、3秒後に `u5c-result`、`esc`。`view a-3` | u5a: `本文: なし`、日付が空、一覧の `[x]` は種別・優先度・状態だけ。u5b: `完了理由: $RS1N -> （解除）`、`担当者: … -> （解除）`、`マイルストーン: … -> （解除）`、`開始日: 2026-12-10 -> （解除）`、`期限日: 2026-12-20 -> （解除）`、`本文: 1行 wi11 本文 -> （解除）`（開始日はチャート無効なら a-2 で null なので行が出ない）。a-3: 担当者・完了理由・開始日・期限日が null、マイルストーン `[]`、本文が空。件名・種別・優先度・状態は a-2 と同じ | `jq -e '.assignee==null and .resolution==null and .startDate==null and .dueDate==null and .milestone==[] and ((.description//"")=="")' a-3.stdout`、`same a-2 a-3 '{summary,issueType,priority,status}'` |
 | U6 未実施 | 5秒あけて `u`、`tab`×8（期限日へ）、`2026-13-40` を1文字ずつ `hc keys`、`enter y`、3秒後に `u6-not-performed`。`esc y`。`view a-4` | Backlog が 400。フォームに戻り、`期限日: 2026-13-40` が残り、下の行に `API エラー: …（HTTP 400）…（書込み: 未実施）`。a-4 の `updated` が a-3 と同じ | 画面、`updated` の比較 |
-| U7 小さい端末 | `q` で終了し、`hc send "$TT" "clear; stty rows 12 cols 60 && $BLT"`、4秒後に `u`、3秒後に `u7a-small-form`。`hc keys "$TT" x enter`、`u7b-small-confirm`。`n esc`、`u7c-small-discard`、`y` | 12行。1行目 ` bl `、枠のタイトル、件名・日付・本文の行、6つの一覧（名前は切れてよい）、最下行の案内。u7b: `件名: … -> …x` と `y で送信`、最下行 `y 送信`。u7c: 破棄の確認。送信しない | 画面（`hc read` の行数が12） |
+| U7 小さい端末 | `q` で終了し、`hc send "$TT" "clear; stty rows 25 cols 100 && $BLT"`、4秒後に `u`、3秒後に `u7a-small-form`。`hc keys "$TT" x enter`、`u7b-small-confirm`。`n esc`、`u7c-small-discard`、`y` | 25行。1行目 ` bl `、枠のタイトル、件名・日付・本文の行、6つの一覧（名前は切れてよい）、最下行の案内。u7b: `件名: … -> …x` と `y で送信`、最下行 `y 送信`。u7c: 破棄の確認。送信しない | 画面（`hc read` の行数が25） |
 | U8 終了後の端末 | `stty rows <元> cols <元>` で戻し、`hc send "$TT" "clear; $BLT"`、4秒後に `q`、`hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`（`$?` が bl の終了コードになるよう、先頭に他のコマンドを置かない）、`u8-after-q` | `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面 |
 | U9 利用者の端末（ユーザー） | ユーザーが自分の端末と nvim 設定で、`u` から本文を編集して更新する | 変えた項目だけが変わる | ユーザーの目視 |
 
@@ -879,7 +879,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 開始日は Work Item #4 の節の注意と同じ。チャートが無効なら a-0 の `startDate` が null で、U1 の `開始日: 2026-12-10` と U5 の開始日の解除は観測できない。record に「開始日は未確認」と書き、成功扱いにしない。
 - 作る課題は A の1件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
-- 自動テストが担う保証: 変えた項目だけを送る・成功で一覧と詳細とコメントを取り直す・送信中に重ねて送らない（`tui::state::tests::update_sends_only_changed_fields_once_and_refreshes_issue`）、6項目の解除が空の値・未実施で入力を保つ・必須の件名は外せない（`update_clears_six_fields_with_empty_values_and_keeps_input_when_not_performed`）、変更なしで確認画面へ進まない・マイルストーンの順の違いは変更でない（`update_form_without_changes_is_not_confirmed_or_sent`）、取得前に進まない・古い応答を捨てる（`update_form_is_not_confirmed_before_values_arrive_and_drops_old_values`）、日付と完了理由 0 の読み方（`parse_issue_values_takes_dates_and_keeps_resolution_zero`）、確認画面の変更と解除・小さい端末（`tui::view::tests::update_confirm_screen_shows_only_changes_and_clears_and_fits_the_smallest_terminal`）。確認画面を経ずに送らないことと結果不明・実施済みの扱いは、作成と同じ処理（Work Item #10 の節の自動テスト）。
+- 自動テストが担う保証: 変えた項目だけを送る・成功で一覧を取り直す・送信中に重ねて送らない（`tui::state::tests::update_sends_only_changed_fields_once_and_refreshes_issue`）、成功の後の取り直しが画面で分かれる（`write_success_on_list_screen_refreshes_only_the_list_and_drops_cached_detail`、`write_success_on_detail_screen_refreshes_list_detail_and_comments_of_opened_issue`）、6項目の解除が空の値・未実施で入力を保つ・必須の件名は外せない（`update_clears_six_fields_with_empty_values_and_keeps_input_when_not_performed`）、変更なしで確認画面へ進まない・マイルストーンの順の違いは変更でない（`update_form_without_changes_is_not_confirmed_or_sent`）、取得前に進まない・古い応答を捨てる（`update_form_is_not_confirmed_before_values_arrive_and_drops_old_values`）、日付と完了理由 0 の読み方（`parse_issue_values_takes_dates_and_keeps_resolution_zero`）、確認画面の変更と解除・小さい端末（`tui::view::tests::update_confirm_screen_shows_only_changes_and_clears_and_fits_the_smallest_terminal`）。確認画面を経ずに送らないことと結果不明・実施済みの扱いは、作成と同じ処理（Work Item #10 の節の自動テスト）。
 
 ## Work Item #12: コメントの追加と編集、設定ファイルの編集
 
@@ -887,9 +887,9 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と、結果の照合は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
 - 書込み: 準備で `bl-cli issue create` で課題 I を1件だけ作る（件名の先頭 `[bl-verify] wi12 <日時>`）。`bl` の書込みは K1、K2、K3 のコメントの追加（I に対して）と、K4 の、K1 で自分が追加したコメントの本文の編集の4回だけ。他の課題とコメントは変更しない。削除はできないので課題とコメントは残る。設定ファイルの編集は隔離した `$T/xdg/backlog/config.json` だけで行う（利用者の共通設定は読むだけ）。
 - 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上、完了理由が2つ以上ある。
-- 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`、`gQ` の Ex mode）、端末の大きさは Work Item #6 と #10 の節と同じ。書込みの成功の後に課題一覧の取り直し（検索 API 2回）と詳細・コメントの取り直しが出るので、送信どうしは5秒以上あける。429 はそのケースだけ60秒待ってやり直す。コメントの追加のフォームを開くたびに課題（`GET /issues/:key`）と候補を取得するが、検索 API ではない。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`、`gQ` の Ex mode）、端末の大きさは Work Item #6 と #10 の節と同じ。書込みの成功の後に課題一覧の取り直し（検索 API 2回）が出る（詳細の画面にいれば詳細・コメントも）ので、送信どうしは5秒以上あける。429 はそのケースだけ60秒待ってやり直す。コメントの追加のフォームを開くたびに課題（`GET /issues/:key`）と候補を取得するが、検索 API ではない。
 - 他人のコメントの編集の拒否は実 Backlog では確かめない（Plan の対象外。開発用スペースに他人のコメントを作らない）。自動テストが保証する（「注意」）。
-- 操作: 課題一覧、詳細、コメントのパネルで `a` がコメントの追加（選択中の課題）。項目は 本文 → 状態 → 完了理由 → 担当者 の順に `Tab`、本文は `e` で editor。コメントのパネルで `e` が表示中のコメントの本文の編集。フォームとダイアログを開いていないときの `s` が設定ファイルを editor で開く。候補の選択位置は開くたびに先頭に戻る。
+- 操作: 課題一覧の画面（選択中の課題）か詳細の画面（開いている課題）で `a` がコメントの追加。詳細の画面は課題一覧の `Enter` で開き、`Tab` で詳細とコメントを切り替える。項目は 本文 → 状態 → 完了理由 → 担当者 の順に `Tab`、本文は `e` で editor。コメントのパネルで `e` が表示中のコメントの本文の編集。フォームとダイアログを開いていないときの `s` が設定ファイルを editor で開く。候補の選択位置は開くたびに先頭に戻る。
 
 ### 準備
 
@@ -921,13 +921,13 @@ $R "$EV" k7-before "$BLT" --profile verify2   # 設定の編集の前: 終了 1�
 | --- | --- | --- | --- |
 | K1 本文だけの追加（nvim で日本語） | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `k1a-list`（先頭が `$I`）。`hc keys "$TT" a`、3秒後に `k1b-form`。`hc keys "$TT" e`、2秒後に `k1c-nvim` と `pgrep -fl 'nvim /'`。`hc keys "$TT" i`、`hc send "$TT" "wi12 本文だけのコメント 日本語"`、`hc send "$TT" "二行目 か゛と絵文字 👍"`、`hc keys "$TT" esc`、`hc keys "$TT" shift+g d d`（最後の空行を消す）、`hc keys "$TT" shift+z shift+z`、1秒後に `k1d-after-nvim`。`hc keys "$TT" enter`、`k1e-confirm`。`hc keys "$TT" y`、すぐに `hc keys "$TT" y enter y`、`k1f-sending`、3秒後に `k1g-result`。`esc`。`n1=$(cl l1)`、`C1=$(jq '.items[-1].id' "$EV/l1.stdout")` | k1b: 「コメントの追加 $I」の枠、`本文: なし`、状態・完了理由・担当者の3つの一覧で、状態 `$ST1N` と担当者 `自分` が `[x]`、完了理由は `[x]` なし。最下行が `e editor で編集`。k1c: nvim が `bl-body-*.md` を開く（引数は一時ファイルだけ）。k1d: 追加のキーなしで画面が正しく出て `本文: 2行 wi12 本文だけのコメント 日本語`。k1e: 「コメントの追加の確認 $I」、`本文: 2行 …` の1行だけ（変更の行なし）、`y で送信`。k1g: `コメントを追加しました: $I`。件数が `n0+1`（重ねた `y` で二重に追加されない）で、最新1件の本文が nvim で書いた2行（末尾の改行つき）、変更履歴なし | 画面、`[ $n1 = $((n0+1)) ]`、`cmp <(jq -j '.items[-1].content' "$EV/l1.stdout") <(printf 'wi12 本文だけのコメント 日本語\n二行目 か\343\202\233と絵文字 👍\n')`（`か゛` は か + U+309B（単独の濁点）。hc send で入力した文字のまま保存される）、`last l1` の `fields` が `[]` |
 | K2 変更つきの追加（`PATCH issue` の1回） | 5秒あけて `a`、3秒後に `e`、`i`、`hc send "$TT" "wi12 変更つき"`、`esc`、`shift+g d d`、`shift+z shift+z`。`tab`（状態）`j space`（`$ST2N`）、`tab`（完了理由）`j space`（`$RS1N`）、`tab`（担当者）`space`（`自分` を外す）、`k2a-form`。`enter`、`k2b-confirm`。`y`、3秒後に `k2c-result`、`esc`。`view i2`、`n2=$(cl l2)` | k2b: `本文: 1行 wi12 変更つき`、`状態: $ST1N -> $ST2N`、`完了理由: なし -> $RS1N`、`担当者: <自分の名前> -> （解除）` の4行。k2c: `コメントを追加しました: $I`。i2: 状態 `$ST2`、完了理由 `$RS1`、担当者 null。件数が `n1+1`（POST が別に出ていない）で、最新1件に本文と `assigner`、`resolution`、`status` の3つの変更履歴が同じ1件にある | 画面。`jq -e --argjson s $ST2 --argjson r $RS1 '.status.id==$s and .resolution.id==$r and .assignee==null' i2.stdout`、`[ $n2 = $((n1+1)) ]`、`last l2` が `{"content":"wi12 変更つき\n","fields":["assigner","resolution","status"]}` |
-| K3 変更履歴だけの追加と、その項目の編集の拒否 | 5秒あけて `a`、3秒後に `tab space`（状態を候補の先頭 `$ST1N` に）、`enter`、`k3a-confirm`、`y`、3秒後に `k3b-result`、`esc`。`n3=$(cl l3)`。`hc keys "$TT" tab tab`（コメントのパネルへ）、2秒後に `k3c-comments`。`hc keys "$TT" e`、`k3d-refused` | k3a: `本文: なし` と `状態: $ST2N -> $ST1N` の2行。件数が `n2+1`、最新1件は本文が空（null か `""`）で `status` の変更履歴1つ。k3c: コメントのパネルに最新の1件（`status: … -> …` の行だけ、`（最新）`）。k3d: フォームを開かず、最下行に `入力エラー: 本文のない変更履歴だけの項目は編集できません` | 画面。`[ $n3 = $((n2+1)) ]`、`jq -e '.items[-1]\|((.content//"")=="") and ([.changeLog[].field]==["status"])' l3.stdout` |
+| K3 変更履歴だけの追加と、その項目の編集の拒否 | 5秒あけて `a`、3秒後に `tab space`（状態を候補の先頭 `$ST1N` に）、`enter`、`k3a-confirm`、`y`、3秒後に `k3b-result`、`esc`。`n3=$(cl l3)`。`hc keys "$TT" enter tab`（詳細の画面を開いてコメントのパネルへ）、2秒後に `k3c-comments`。`hc keys "$TT" e`、`k3d-refused` | k3a: `本文: なし` と `状態: $ST2N -> $ST1N` の2行。件数が `n2+1`、最新1件は本文が空（null か `""`）で `status` の変更履歴1つ。k3c: コメントのパネルに最新の1件（`status: … -> …` の行だけ、`（最新）`）。k3d: フォームを開かず、最下行に `入力エラー: 本文のない変更履歴だけの項目は編集できません` | 画面。`[ $n3 = $((n2+1)) ]`、`jq -e '.items[-1]\|((.content//"")=="") and ([.changeLog[].field]==["status"])' l3.stdout` |
 | K4 自分のコメントの本文の編集 | コメントのパネルで `left left`（`ID $C1` を出す）、`k4a-c1`。`e`、`k4b-form`。`enter`、`k4c-no-change`。`e`、2秒後に `shift+g o`、`hc send "$TT" "三行目 編集で追加"`、`esc`、`d d`、`shift+z shift+z`、1秒後に `k4d-form-edited`。`enter`、`k4e-confirm`。`y`、すぐに `y enter y`、3秒後に `k4f-result`、`esc`。`$R "$EV" c1-after "$BL" issue comment view "$I" "$C1" --json`、`n4=$(cl l4)` | k4b: 「コメントの編集 $I ID $C1」、`本文: 2行 wi12 本文だけのコメント 日本語`、一覧なし。k4c: 確認画面へ進まず `入力エラー: 変更がありません（送信しません）`。k4e: `本文: 2行 … -> 3行 …`。k4f: `コメントを編集しました: $I`。c1-after の本文が K1 の2行に `三行目 編集で追加\n` を足した3行。件数は `n3` のまま（編集で増えない） | 画面。`cmp <(jq -j .content c1-after.stdout) <(printf 'wi12 本文だけのコメント 日本語\n二行目 か\343\202\233と絵文字 👍\n三行目 編集で追加\n')`、`[ $n4 = $n3 ]` |
 | K5 空の本文の拒否 | コメントのパネルで `left left`（`ID $C1`）、`e`、`e`、2秒後に `g g d shift+g`、`shift+z shift+z`、`k5a-empty-form`。`enter`、`k5b-refused`。`esc`、`k5c-discard`、`y`。`$R "$EV" c1-after-k5 "$BL" issue comment view "$I" "$C1" --json` | k5a: `本文: なし`。k5b: 確認画面へ進まず `入力エラー: 本文が空です（送信しません）`。k5c: 破棄の確認。c1-after-k5 の `content` と `updated` が c1-after と同じ | 画面、`diff <(jq -S '{content,updated}' c1-after.stdout) <(jq -S '{content,updated}' c1-after-k5.stdout)` |
 | K6 本文も変更もない追加の拒否 | `view i5`。`a`、3秒後に `enter`、`k6a-refused`。`esc`、`k6b-closed`。`view i6`、`n6=$(cl l6)` | k6a: 確認画面へ進まず `入力エラー: 本文も変更もありません（送信しません）`。k6b: 破棄の確認なしで閉じる。件数は `n4` のまま、i6 の `updated` が i5 と同じ | 画面、`[ $n6 = $n4 ]`、`[ "$(jq -r .updated "$EV/i5.stdout")" = "$(jq -r .updated "$EV/i6.stdout")" ]` |
 | K7 設定ファイルの編集（次回の起動から反映） | `k7-before`（準備）が終了 1。bl の主画面（フォームなし）で `hc keys "$TT" s`、2秒後に `k7a-nvim` と `pgrep -fl 'nvim /'`。`hc keys "$TT" g shift+q`（Ex mode）、`hc send "$TT" "%!$JQ '.profiles.verify2 = .profiles.default'"`、`hc send "$TT" "wq"`、1秒後に `k7b-after-nvim`。`jq -e '.profiles.verify2 == .profiles.default' "$T/xdg/backlog/config.json"`。`hc keys "$TT" r`、2秒後に `k7c-still-running`。`q`、`hc send "$TT" "clear; $BLT --profile verify2"`、4秒後に `k7d-next-start`、`q` | k7-before: 標準エラーに `設定エラー:` と `verify2`。k7a: nvim が `$T/xdg/backlog/config.json` を直接開く（pgrep の引数がそのパスだけ。一時ファイルではない）。k7b: 追加のキーなしで画面が正しく出て、最下行に `設定ファイルの変更は次回の起動から反映します`。k7c: 起動中の bl はそのまま動く（取得し直してもエラーなし）。k7d: 編集前は起動できなかった `--profile verify2` で起動し、スペース名とプロジェクト一覧が出る | `.exit`、`.stderr`、画面、pgrep、`jq -e` |
 | K8 設定ファイルの editor の異常終了 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `s`、2秒後に `hc keys "$TT" o`、`hc send "$TT" "壊す行"`、`esc`、`g shift+q`、`hc send "$TT" cq`、1秒後に `k8-after-cq`。`jq -e . "$T/xdg/backlog/config.json"` | 最下行に `editor（nvim）が失敗しました（exit status: 1）`。設定ファイルは JSON のまま（`壊す行` を含まない） | 画面、`jq -e`、`grep -c 壊す行` が 0 |
-| K9 小さい端末 | `q` で終了し、`hc send "$TT" "clear; cd $T/work && stty rows 12 cols 60 && $BLT"`、4秒後に `a`、3秒後に `k9a-small-form`。`tab j space enter`、`k9b-small-confirm`。`n esc`、`k9c-small-discard`、`y`。`tab tab`（コメントへ）、`left`（K2 のコメント）、`e`、`k9d-small-edit-form`、`esc` | 12行。1行目 ` bl `、枠のタイトル、`本文:` の行、3つの一覧（名前は切れてよい）、最下行の案内。k9b: `状態: … -> …` と `y で送信`、最下行 `y 送信`。k9c: 破棄の確認。k9d: 「コメントの編集 $I ID …」と `本文: 1行 wi12 変更つき`。送信しない | 画面（行数が12）。最後に `n9=$(cl l9)` が `n6` のまま |
+| K9 小さい端末 | `q` で終了し、`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `a`、3秒後に `k9a-small-form`。`tab j space enter`、`k9b-small-confirm`。`n esc`、`k9c-small-discard`、`y`。`enter tab`（詳細の画面を開いてコメントへ）、`left`（K2 のコメント）、`e`、`k9d-small-edit-form`、`esc` | 25行。1行目 ` bl `、枠のタイトル、`本文:` の行、3つの一覧（名前は切れてよい）、最下行の案内。k9b: `状態: … -> …` と `y で送信`、最下行 `y 送信`。k9c: 破棄の確認。k9d: 「コメントの編集 $I ID …」と `本文: 1行 wi12 変更つき`。送信しない | 画面（行数が25）。最後に `n9=$(cl l9)` が `n6` のまま |
 | K10 終了後の端末 | `stty rows <元> cols <元>` で戻し、`hc send "$TT" "clear; $BLT"`、4秒後に `q`、`hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`k10-after-q` | `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面 |
 | K11 他人のコメント | 実 Backlog では行わない | 他人のコメントでは編集のフォームを開かず、最下行にエラーを出し、送信しない | 自動テスト `tui::state::tests::comment_edit_refuses_others_comments_and_change_log_only_items`。record に「実 Backlog では未確認、自動テストで保証」と書く |
 | K12 日本語 IME と自分の nvim 設定（ユーザー） | ユーザーが自分の端末で、自分の共通設定に `"editor": ["nvim"]` を足して `bl` を起動する。`[bl-verify]` の課題で `a` からコメントを日本語で書いて追加し（変更つきも）、コメントのパネルの `e` で自分のコメントの本文を編集する。`s` で設定ファイルを開き、保存して戻る | nvim から戻った後、追加のキーなしで画面が正しく出る。追加と編集の本文が入力どおり。設定ファイルの変更は次回の起動から反映する | ユーザーの目視。結果は Root がユーザーに確かめて、基本設計の「確認済みの事実」に書く |
@@ -949,3 +949,65 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 変更つきの追加が1回の要求であることは、コメント一覧で本文と変更履歴が同じ1件にあり、件数が1だけ増えることで確かめる（Work Item #5 の節と同じ）。
 - 担当者の変更は `自分` を外すことだけで行う（他人を担当者にしない）。
 - 自動テストが担う保証: 本文だけの追加は確認画面の `y` で POST が1回・成功で取り直す（`tui::state::tests::comment_add_with_body_only_posts_once_after_the_confirm_screen`）、変更つきは `comment` と変えた項目だけの PATCH が1回・解除は空文字（`comment_add_with_changes_patches_the_issue_once_with_comment_and_changed_fields`）、本文も変更もないと送らない・状態は外せない・値の取得前は進まない（`comment_add_without_body_or_changes_is_not_sent_and_status_cannot_be_cleared`）、他人のコメントと変更履歴だけの項目は開かない・自分の ID が分かる前は開かない（`comment_edit_refuses_others_comments_and_change_log_only_items`）、自分のコメントは確認画面の後に PATCH が1回・空と変更なしは送らない・送信中に重ねて送らない（`comment_edit_patches_own_comment_once_and_refuses_empty_or_unchanged_body`）、確認画面の変更と解除・小さい端末（`tui::view::tests::comment_add_form_and_confirm_screen_show_body_and_changes_and_fit_the_smallest_terminal`）。結果不明と実施済みの扱いは課題の作成と同じ処理（Work Item #10 の節の自動テスト）。
+
+## Work Item #29: 画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ）
+
+- 担当: L1〜L12 は Agent（Worker が実行し、Root が自分で再実行して照合する）。L13（新しい画面の使い勝手、日本語 IME、truecolor、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と結果の照合は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: 準備で `bl-cli issue create` で課題 L を1件だけ作る（件名の先頭 `[bl-verify] wi29 <日時>`）。`bl` の書込みは L8 の作成1件（件名の先頭 `[bl-verify] wi29 <日時>`）、L9 の L への更新1回とコメントの追加1回、L10 の L への更新1回とコメントの追加1回と、L10 で自分が追加したコメントの本文の編集1回だけ。他の課題とコメントは変更しない。削除はできないので課題とコメントは残る。
+- 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上ある。pane は 100 桁 x 25 行以上（`stty size` で確かめる。足りなければ `HA do pane.resize` で広げる）。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`）は Work Item #6 と #10 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ（書込みの成功の後に一覧の取り直しで検索 API 2回。送信どうしは5秒以上あける）。
+- 画面: 上端のヘッダーにスペース名、`プロジェクト: <キー> <名前>`（未選択なら `未選択`）、`（JST）`。課題一覧の画面は一覧だけ、詳細の画面は詳細（上）とコメント（下）。プロジェクトは課題一覧の画面の `P`（`hc keys "$TT" shift+p`）でポップアップ。
+
+### 準備
+
+Work Item #10 の節の準備のうち、`$BL`、`$BLT`、`$P`、editor の追加、`mkdir`（`$T/data` など）、pane、FIFO、XDG の4つを向けるシェルの設定を行う（`work-bad`、`xdg-noeditor`、`issue.create` の設定は要らない）。続けて:
+
+```sh
+for c in issue-type status; do $R "$EV" $c-json "$BL" $c list -p "$P" --json; done
+$R "$EV" priority-json "$BL" priority list --json
+v() { jq -r ".items[$2].$3" "$EV/$1-json.stdout"; }
+ST2N=$(v status 1 name)
+TAG="[bl-verify] wi29 $(date +%Y%m%d-%H%M%S)"
+$R "$EV" create-l "$BL" issue create -p "$P" --title "$TAG L" --issue-type "$(v issue-type 0 name)" --priority "$(v priority 0 name)" --body "wi29 本文" --json
+L=$(jq -r .issueKey "$EV/create-l.stdout")
+view() { $R "$EV" "$1" "$BL" issue view "$L" --json; }
+cl() { $R "$EV" "$1" "$BL" issue comment list "$L" --order asc --limit 100 --json >/dev/null; jq '.items|length' "$EV/$1.stdout"; }
+$R "$EV" list-expected "$BL" issue list -p "$P" --status all --json
+jq -r '.items[] | "\(.issueKey) \(.updated)"' "$EV/list-expected.stdout" > "$EV/list-expected.txt"   # 期待の並びと API の更新日時（UTC）
+```
+
+L は作ったばかりなので課題一覧（更新日時の降順）の先頭にある。期待の JST は `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <updated> '+%Y-%m-%d %H:%M'`。
+
+### L. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| L1 `project` なしの起動はポップアップ | `hc send "$TT" "clear; cd $T && $BLT"`（`$T` に作業ディレクトリの設定はない）、3秒後に `l1-popup` | ヘッダーに ` bl `、スペース名、`プロジェクト: 未選択`、`（JST）`（1回だけ）。中央に「プロジェクト」のポップアップと `$P`、先頭に `> `。最下行 `↑↓選択 Enter開く r再取得 s設定 q終了` | 画面のテキスト、`grep -o '（JST）' \| wc -l` が 1 |
+| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーが `プロジェクト: $P <名前>`。一覧が本文の領域を全部使い、20件（総数が20未満ならその数）がすべて見える。詳細とコメントのパネルはない。行の並びは list-expected.txt と同じ、先頭が `$L`。更新日時の列は JST の `YYYY-MM-DD HH:MM`（list-expected.txt の UTC を9時間進めた値）。最下行が `↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了` | 画面の行のキーと list-expected.txt、先頭行の更新日時と `date` で作った期待 |
+| L3 選択の移動では詳細が出ない | `hc keys "$TT" down down down`、2秒後に `l3a-moved`、`hc keys "$TT" up`、2秒後に `l3b-moved` | どちらも一覧の画面のまま（`詳細` と `コメント` の枠がない）で、`> ` が4行目、3行目。最下行にエラーなし | 画面のテキスト。要求が出ないことは自動テスト `tui::state::tests::moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once` が保証する |
+| L4 `Enter` で詳細の画面 | `hc keys "$TT" enter`、3秒後に `l4a-detail`。`hc keys "$TT" tab`、`l4b-comments-focus`。`hc keys "$TT" shift+tab`、`l4c-detail-focus` | l4a: 「詳細 <3行目のキー>」のパネル（上）と「コメント」のパネル（下）が高さ 2:1 程度（詳細の枠の行数がコメントの約2倍）。最下行が詳細の案内（`Tabコメント Esc一覧`）。l4b: コメントの枠がフォーカスの表示、最下行がコメントの案内（`←→前後`）。l4c: 詳細に戻る | 画面のテキスト、枠の行数 |
+| L5 `Esc` で同じ位置の一覧 | `hc keys "$TT" esc`、`l5a-back`。`hc keys "$TT" esc`、`l5b-esc-on-list` | l5a: 一覧の画面で `> ` が3行目（L3 の位置）、ページも同じ。l5b: 何も変わらない | 画面のテキスト |
+| L6 ページを跨いだ戻り | 総数が21件以上のとき: 5秒あけて `hc keys "$TT" n`、3秒後に `down enter`、3秒後に `l6a-page2-detail`、`esc`、`l6b-page2-back` | l6a: 2ページ目の2行目の課題の詳細。l6b: `ページ 2/N`、`> ` が2行目。`hc keys "$TT" p` で1ページ目に戻す（取得し直さない） | 画面。20件以下なら「未確認（ページが1つ）」と record に書く |
+| L7 プロジェクトのポップアップ | `hc keys "$TT" shift+p`、`l7a-popup`。`hc keys "$TT" esc`、`l7b-closed`。`hc keys "$TT" shift+p enter`、2秒後に `l7c-same-project` | l7a: ポップアップが開き、`> ` が表示中の `$P`。最下行に `Esc閉じる`。l7b: 一覧の画面に戻る（選択位置は同じ）。l7c: 同じプロジェクトの確定で閉じるだけで、タイトルに `取得中` が出ず、選択位置が残る（取得し直さない）。開発用スペースにプロジェクトが2つ以上あれば、`shift+p down enter` で別のプロジェクトの一覧に切り替わり、ヘッダーのプロジェクトが変わることも見る（1つなら「未確認」と record に書く） | 画面のテキスト。切替の要求と古い応答の破棄は自動テスト `project_popup_switches_project_or_closes_for_the_shown_one`、`response_for_previous_project_is_discarded_after_switching` が保証する |
+| L8 一覧の画面からの作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `hc send "$TT" "$TAG 作成"`（種別がないので確認画面へ進まず、下の行に `種別を選んでください`）、`tab space tab space`（種別、優先度の先頭）、`enter`、`l8a-confirm`、`y`、3秒後に `l8b-result`、`esc`、`l8c-list` | l8b: `作成しました: <キー>`。l8c: 一覧の画面で、先頭が作った課題（取り直した） | 画面。`$R "$EV" view-created "$BL" issue view <キー> --json` の件名が `$TAG 作成` |
+| L9 一覧の画面での書込み | `$L` の行を選び（画面から数える）、`l9a-selected`。5秒あけて `u`、3秒後に `backspace`（件名の末尾 `L` を消す）、`hc send "$TT" "L1"`（確認画面へ）、`y`、3秒後に `l9b-updated`、`esc`、`l9c-list`。5秒あけて `$L` の行を選び直し、`a`、3秒後に `e`、`i`、`hc send "$TT" "wi29 一覧から追加"`、`esc`、`shift+g d d`、`shift+z shift+z`、`enter y`、3秒後に `l9d-commented`、`esc`、`l9e-list`。`$L` の行を選んで `enter`、3秒後に `l9f-opened` | l9b: `更新しました: $L`。l9c、l9e: 一覧の画面のまま、取り直した一覧（`$L` の件名が `$TAG L1`）。l9f: 詳細の画面に `$TAG L1` と、コメントの最新1件に `wi29 一覧から追加`（書込みの後に開いたので取り直した内容。古い表示が残らない） | 画面。`view l-9` の件名、`cl c9` の件数が 2（件名の更新の変更履歴と、追加したコメント） |
+| L10 詳細の画面での書込み | L9 の詳細の画面のまま、5秒あけて `u`、3秒後に `backspace`、`hc send "$TT" "2"`（件名を `$TAG L2` に）、`y`、3秒後に `l10a-updated`、`esc`、`l10b-detail` | l10b: 詳細の画面のまま、詳細の件名が `$TAG L2`（取り直した）。続けて5秒あけて `a`、本文 `wi29 詳細から追加`（L9 と同じ手順）、`enter y`、3秒後に `esc`、`l10c-detail`: コメントのパネルの最新1件が `wi29 詳細から追加`。続けて `tab`（コメント）、`e`、`e`、`shift+g o`、`hc send "$TT" "編集した行"`、`esc d d shift+z shift+z`、`enter y`、3秒後に `esc`、`l10d-edited`: 最新1件に `編集した行` が足されている。`esc`、`l10e-list`: 一覧の画面に戻り、`$L` の件名が `$TAG L2`（一覧も取り直した）。l10e: `> ` が `$L` の行（選択位置が残る） | 画面。`view l-10` の件名、`cl c10` の件数が 4（L9 の2件と、件名の更新の変更履歴、追加したコメント）、最新1件の本文が `wi29 詳細から追加\n編集した行\n`（Markdown のプロジェクトでは、画面では2行が1行に続けて出る） |
+| L11 検索 | 5秒あけて `hc keys "$TT" /`、`hc send "$TT" "wi29"`、4秒後に `l11a-result`。`hc keys "$TT" enter`、3秒後に `l11b-detail`、`esc` | l11a: 一覧の画面で、タイトルに `「wi29」`、L と L8 の課題（目印語 `wi29` の課題）。l11b: 選んだ課題の詳細の画面 | 画面 |
+| L12 端末の大きさと終了 | `HA do pane.resize --direction right --pane "$PANE" --px <n>` で 100 桁未満にし（bl の起動中に縮めて広げる）、`l12a-small`（`端末が小さすぎます`、`100x25 以上に広げてください`、`現在 <桁>x<行>`、`q で終了` だけ）。`--direction left` で戻し、`l12b-restored`（元の画面）。`hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`l12c-after-q` | l12c: `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面。pane.resize が `that pane isn't on screen` で使えなければ `stty rows 25 cols 99` で起動して確かめ、record に書く。最小の大きさ（`stty rows 25 cols 100` で起動）で一覧の20件、ヘッダー、最下行がすべて出ることも見る（`hc read` は pane の実際の行数を返すので、先頭の25行を見る） |
+| L13 利用者の端末（ユーザー） | ユーザーが自分の端末で、新しい画面で課題を探して開き、書き込み、プロジェクトを切り替える。日本語 IME の確定の Enter で検索や確認画面へ進まないこと。truecolor の端末での見た目 | 使いやすく、崩れない | ユーザーの目視。Agent の確認で代替しない |
+
+終了: `hc keys "$TT" q`。最後に `view l-end` の件名が `$TAG L2`、`cl c-end` が 4。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`create-l.*`、`list-expected.*`、`view-*.*`、`l-*.*`、`c*.*`、`*-json.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー L と L8 で作ったキー、各ケースの期待と観測（ヘッダー、一覧の行と JST、詳細とコメントの枠の行数、選択位置とページ、書込みの後の表示）、429 の有無、未確認の範囲（L6 のページ、L7 の別プロジェクト、L13、要求の回数）を書く。
+
+### 注意
+
+- 要求の回数（選択の移動で取得しない、`Enter` で1回ずつ、同じ課題で取り直さない、書込みの後の取り直しの分岐）は画面では数えにくいので、自動テストが保証する: `moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once`、`reopening_the_same_issue_does_not_fetch_again`、`esc_returns_to_list_with_selection_and_page_kept`、`write_success_on_list_screen_refreshes_only_the_list_and_drops_cached_detail`、`write_success_on_detail_screen_refreshes_list_detail_and_comments_of_opened_issue`、`startup_opens_project_popup_without_project_and_list_with_project`、描画は `tui::view::tests::list_screen_fits_a_full_page_with_header_and_jst_in_the_smallest_terminal`、`project_popup_lists_projects_over_the_list_screen`、`terminal_narrower_than_100_columns_shows_only_the_guide_until_widened`。
+- 作る課題は L と L8 の2件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
