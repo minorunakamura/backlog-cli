@@ -19,6 +19,7 @@ use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, Write, config};
 use clap::Parser;
 use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind};
+use ratatui::buffer::CellDiffOption;
 use serde_json::Value;
 
 /// Backlog の TUI。
@@ -144,9 +145,18 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
         )
     };
     dispatch(terminal, effects)?;
+    let mut redraw_all = false;
     while !state.quit {
         let mut limits = view::ScrollLimits::default();
-        terminal.draw(|frame| limits = view::draw(frame, &state, color))?;
+        terminal.draw(|frame| {
+            limits = view::draw(frame, &state, color);
+            if redraw_all {
+                for cell in &mut frame.buffer_mut().content {
+                    cell.diff_option = CellDiffOption::AlwaysUpdate;
+                }
+            }
+        })?;
+        redraw_all = false;
         state.update(Msg::DetailScrollLimit { max: limits.detail });
         state.update(Msg::CommentsScrollLimit {
             max: limits.comments,
@@ -155,7 +165,15 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
             // 大きさの変更は、次の描画で反映する。
             match event::read()? {
                 Event::Key(key) if key.kind == KeyEventKind::Press => {
-                    dispatch(terminal, state.update(Msg::Key(key)))?;
+                    let list_columns = state.list_columns;
+                    let effects = state.update(Msg::Key(key));
+                    if state.list_columns != list_columns {
+                        // 列の位置がずれ、全角の文字の右半分が端末で背景色付きで消されることがある。
+                        // ratatui の差分はその桁を書き直さないので、次の描画で全セルを差分に関係なく
+                        // 書き直す（画面を消さないので、ちらつかない）。
+                        redraw_all = true;
+                    }
+                    dispatch(terminal, effects)?;
                 }
                 Event::Paste(text) => dispatch(terminal, state.update(Msg::Paste(text)))?,
                 _ => {}

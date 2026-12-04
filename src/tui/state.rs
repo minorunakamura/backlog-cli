@@ -49,6 +49,54 @@ pub struct IssueRow {
     /// API の値のまま。
     pub updated: String,
     pub summary: String,
+    /// カテゴリーの名前（応答の順）。
+    pub categories: Vec<String>,
+    /// マイルストーンの名前（応答の順）。
+    pub milestones: Vec<String>,
+    /// 開始日。API の値のまま、ないときは空文字。
+    pub start_date: String,
+    /// 期限日。API の値のまま、ないときは空文字。
+    pub due_date: String,
+    /// 登録者の名前。
+    pub created_user: String,
+    /// 登録日時。API の値のまま。
+    pub created: String,
+}
+
+/// 課題一覧の右端の2列の組。`]` で次、`[` で前の組へ巡回する。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ListColumns {
+    /// 優先度と更新日（起動時）。
+    #[default]
+    PriorityUpdated,
+    /// カテゴリーとマイルストーン。
+    CategoryMilestone,
+    /// 開始日と期限日。
+    StartDue,
+    /// 登録者と登録日。
+    CreatedUserCreated,
+}
+
+impl ListColumns {
+    const ORDER: [ListColumns; 4] = [
+        ListColumns::PriorityUpdated,
+        ListColumns::CategoryMilestone,
+        ListColumns::StartDue,
+        ListColumns::CreatedUserCreated,
+    ];
+
+    fn shifted(self, delta: usize) -> ListColumns {
+        let index = Self::ORDER.iter().position(|&c| c == self).unwrap_or(0);
+        Self::ORDER[(index + delta) % Self::ORDER.len()]
+    }
+
+    pub fn next(self) -> ListColumns {
+        self.shifted(1)
+    }
+
+    pub fn previous(self) -> ListColumns {
+        self.shifted(Self::ORDER.len() - 1)
+    }
 }
 
 /// 課題一覧の取得に使う、ID に解決したプロジェクトと状態の条件。
@@ -1124,6 +1172,8 @@ pub struct State {
     pub projects_pending: Option<u64>,
     pub focus: Focus,
     pub issue_list: Option<IssueList>,
+    /// 課題一覧の右端の2列の組。ページの移動、検索、再取得、プロジェクトの切替でも保つ（保存はしない）。
+    pub list_columns: ListColumns,
     /// 詳細の画面で開いている課題（`Enter` で開いたときの行）。詳細の画面の操作はこの課題を対象にする。
     pub opened: Option<IssueRow>,
     pub detail: DetailPanel,
@@ -1159,6 +1209,7 @@ impl State {
             projects_pending: None,
             focus: Focus::Projects,
             issue_list: None,
+            list_columns: ListColumns::default(),
             opened: None,
             detail: DetailPanel::default(),
             comments: CommentsPanel::default(),
@@ -1490,6 +1541,14 @@ impl State {
                     self.project_cursor = index;
                 }
                 self.focus = Focus::Projects;
+                Vec::new()
+            }
+            KeyCode::Char(']') if self.focus == Focus::Issues => {
+                self.list_columns = self.list_columns.next();
+                Vec::new()
+            }
+            KeyCode::Char('[') if self.focus == Focus::Issues => {
+                self.list_columns = self.list_columns.previous();
                 Vec::new()
             }
             KeyCode::Down | KeyCode::Char('j') => self.move_cursor(1),
@@ -2379,10 +2438,6 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
     issue.as_object()?;
     let id = |key: &str| issue.get(key)?.get("id")?.as_u64();
     let color = |key: &str| issue.get(key).map(|v| text(v, "color")).unwrap_or_default();
-    let names = |key: &str| match issue.get(key) {
-        Some(Value::Array(items)) => items.iter().map(|item| text(item, "name")).collect(),
-        _ => Vec::new(),
-    };
     let number = |key: &str| match issue.get(key) {
         Some(Value::Number(n)) => n.to_string(),
         _ => String::new(),
@@ -2397,8 +2452,8 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
         priority: name(issue, "priority"),
         priority_id: id("priority"),
         assignee: name(issue, "assignee"),
-        categories: names("category"),
-        milestones: names("milestone"),
+        categories: names(issue, "category"),
+        milestones: names(issue, "milestone"),
         resolution: name(issue, "resolution"),
         estimated_hours: number("estimatedHours"),
         actual_hours: number("actualHours"),
@@ -2461,6 +2516,12 @@ pub fn parse_issues(value: &Value) -> Option<Vec<IssueRow>> {
                 assignee: name(issue, "assignee"),
                 updated: text(issue, "updated"),
                 summary: text(issue, "summary"),
+                categories: names(issue, "category"),
+                milestones: names(issue, "milestone"),
+                start_date: text(issue, "startDate"),
+                due_date: text(issue, "dueDate"),
+                created_user: name(issue, "createdUser"),
+                created: text(issue, "created"),
             })
         })
         .collect()
@@ -2481,6 +2542,14 @@ fn name(v: &Value, key: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string()
+}
+
+/// `v[key]` の配列の各要素の `name`（`name` がない要素は空文字）。配列でないときは空。
+fn names(v: &Value, key: &str) -> Vec<String> {
+    match v.get(key) {
+        Some(Value::Array(items)) => items.iter().map(|item| text(item, "name")).collect(),
+        _ => Vec::new(),
+    }
 }
 
 #[cfg(test)]
@@ -2514,6 +2583,12 @@ mod tests {
                 assignee: String::new(),
                 updated: "2026-12-01T00:00:00Z".to_string(),
                 summary: format!("件名 {i}"),
+                categories: Vec::new(),
+                milestones: Vec::new(),
+                start_date: String::new(),
+                due_date: String::new(),
+                created_user: String::new(),
+                created: String::new(),
             })
             .collect()
     }
@@ -2673,6 +2748,109 @@ mod tests {
         state.update(key(KeyCode::Enter));
         state.update(char_key('P'));
         assert_eq!(state.focus, Focus::Detail);
+    }
+
+    #[test]
+    fn list_columns_cycle_with_brackets_only_on_the_issue_list_and_stay_across_reloads() {
+        let mut state = with_issue_list();
+        assert_eq!(state.list_columns, ListColumns::PriorityUpdated);
+        // `]` で 1 → 2 → 3 → 4 → 1。取得はしない。
+        for expected in [
+            ListColumns::CategoryMilestone,
+            ListColumns::StartDue,
+            ListColumns::CreatedUserCreated,
+            ListColumns::PriorityUpdated,
+        ] {
+            assert_eq!(state.update(char_key(']')), Vec::new());
+            assert_eq!(state.list_columns, expected);
+        }
+        // `[` で逆。1 の前は 4。
+        for expected in [
+            ListColumns::CreatedUserCreated,
+            ListColumns::StartDue,
+            ListColumns::CategoryMilestone,
+            ListColumns::PriorityUpdated,
+        ] {
+            assert_eq!(state.update(char_key('[')), Vec::new());
+            assert_eq!(state.list_columns, expected);
+        }
+
+        // 課題一覧のフォーカス以外（ポップアップ、詳細、コメント）では効かない。
+        state.update(char_key('P'));
+        assert_eq!(state.focus, Focus::Projects);
+        state.update(char_key(']'));
+        state.update(char_key('['));
+        state.update(char_key(']'));
+        assert_eq!(state.list_columns, ListColumns::PriorityUpdated);
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Enter));
+        for focus in [Focus::Detail, Focus::Comments] {
+            assert_eq!(state.focus, focus);
+            state.update(char_key(']'));
+            assert_eq!(state.list_columns, ListColumns::PriorityUpdated);
+            state.update(key(KeyCode::Tab));
+        }
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Issues);
+
+        // 組3 にして、ページの移動、再取得、検索、プロジェクトの切替でも保つ。
+        state.update(char_key(']'));
+        state.update(char_key(']'));
+        assert_eq!(state.list_columns, ListColumns::StartDue);
+        let effects = state.update(char_key('n'));
+        let [next] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::IssuesLoaded {
+            target: target_of(next),
+            result: Ok(IssuePage {
+                issues: rows("P1", 5),
+                total: None,
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "P1-0");
+        state.update(char_key('p'));
+        assert_eq!(state.list_columns, ListColumns::StartDue);
+
+        let effects = state.update(char_key('r'));
+        let (target, _, _) = query_of(&effects);
+        state.update(Msg::IssuesLoaded {
+            target,
+            result: Ok(IssuePage {
+                issues: rows("R0", 3),
+                total: Some(3),
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "R0-0");
+        assert_eq!(state.list_columns, ListColumns::StartDue);
+
+        // 検索のダイアログでは `]` はキーワードの入力になり、組は変わらない。
+        open_search_with_candidates(&mut state);
+        type_text(&mut state, "]");
+        assert_eq!(keyword_value(&state), "]");
+        let (target, _, _) = query_of(&state.update(key(KeyCode::Enter)));
+        state.update(Msg::IssuesLoaded {
+            target,
+            result: Ok(IssuePage {
+                issues: rows("S0", 2),
+                total: Some(2),
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "S0-0");
+        assert_eq!(state.list_columns, ListColumns::StartDue);
+
+        state.update(char_key('P'));
+        state.update(key(KeyCode::Down));
+        let effect = open_selected(&mut state);
+        state.update(Msg::IssuesLoaded {
+            target: target_of(&effect),
+            result: Ok(IssuePage {
+                issues: rows("BBB", 2),
+                total: Some(2),
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "BBB-0");
+        assert_eq!(state.list_columns, ListColumns::StartDue);
     }
 
     /// 課題一覧の取得を含むか。
@@ -4744,6 +4922,38 @@ mod tests {
         assert_eq!(rows[1].status_color, "");
         assert_eq!(rows[1].priority, "");
         assert_eq!(rows[1].priority_id, None);
+    }
+
+    #[test]
+    fn parse_issues_takes_categories_milestones_dates_and_created_user_or_leaves_them_empty() {
+        let issues = serde_json::json!([
+            {
+                "issueKey": "AAA-1", "projectId": 1,
+                "category": [{"id": 1, "name": "画面"}, {"id": 2, "name": "API"}],
+                "milestone": [{"id": 31, "name": "v1"}, {"id": 32, "name": "v2"}],
+                "startDate": "2026-12-10T00:00:00Z", "dueDate": "2026-12-20T00:00:00Z",
+                "createdUser": {"id": 21, "name": "登録した人"},
+                "created": "2026-11-30T15:30:00Z"
+            },
+            {
+                "issueKey": "AAA-2", "projectId": 1, "category": [], "milestone": [],
+                "startDate": null, "dueDate": null
+            }
+        ]);
+        let rows = parse_issues(&issues).unwrap();
+        assert_eq!(rows[0].categories, vec!["画面", "API"]);
+        assert_eq!(rows[0].milestones, vec!["v1", "v2"]);
+        assert_eq!(rows[0].start_date, "2026-12-10T00:00:00Z");
+        assert_eq!(rows[0].due_date, "2026-12-20T00:00:00Z");
+        assert_eq!(rows[0].created_user, "登録した人");
+        assert_eq!(rows[0].created, "2026-11-30T15:30:00Z");
+        // 空の配列、null、項目なしは空。
+        assert!(rows[1].categories.is_empty());
+        assert!(rows[1].milestones.is_empty());
+        assert_eq!(rows[1].start_date, "");
+        assert_eq!(rows[1].due_date, "");
+        assert_eq!(rows[1].created_user, "");
+        assert_eq!(rows[1].created, "");
     }
 
     #[test]

@@ -13,8 +13,8 @@ use time::format_description::well_known::Rfc3339;
 
 use super::state::{
     Candidate, ChangeTag, Comment, CommentChange, CommentWindow, CreateCandidates, CreateField,
-    CreateForm, CreateResult, CreateStage, Focus, FormTarget, IssueDetail, NewIssue, SearchDialog,
-    SearchField, State,
+    CreateForm, CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, ListColumns,
+    NewIssue, SearchDialog, SearchField, State,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -941,6 +941,49 @@ const ASSIGNEE_WIDTH: u16 = 10;
 const STATUS_WIDTH: u16 = 10;
 const PRIORITY_WIDTH: u16 = 6;
 const UPDATED_WIDTH: u16 = 10;
+/// 右端の2列の組（`]` `[`）の幅。見出しが入る幅以上。
+const CATEGORY_WIDTH: u16 = 10;
+const MILESTONE_WIDTH: u16 = 14;
+const DATE_WIDTH: u16 = 10;
+const CREATED_USER_WIDTH: u16 = 10;
+
+/// 右端の2列の見出しと幅。
+fn list_columns_layout(columns: ListColumns) -> [(&'static str, u16); 2] {
+    match columns {
+        ListColumns::PriorityUpdated => [("優先度", PRIORITY_WIDTH), ("更新日", UPDATED_WIDTH)],
+        ListColumns::CategoryMilestone => [
+            ("カテゴリー", CATEGORY_WIDTH),
+            ("マイルストーン", MILESTONE_WIDTH),
+        ],
+        ListColumns::StartDue => [("開始日", DATE_WIDTH), ("期限日", DATE_WIDTH)],
+        ListColumns::CreatedUserCreated => [("登録者", CREATED_USER_WIDTH), ("登録日", DATE_WIDTH)],
+    }
+}
+
+/// 右端の2列の値。日付は JST の日付だけ、カテゴリーとマイルストーンは名前を `, ` でつなぐ。空の値は空欄。
+fn list_columns_cells(columns: ListColumns, issue: &IssueRow, color: bool) -> [Cell<'static>; 2] {
+    match columns {
+        ListColumns::PriorityUpdated => {
+            // 優先度は列の中央に矢印だけ。矢印がない優先度は名前を左寄せで出す。
+            let priority = priority_arrow(issue.priority_id, color)
+                .map(|arrow| Cell::from(Line::from(arrow).centered()))
+                .unwrap_or_else(|| Cell::from(one_line(&issue.priority)));
+            [priority, Cell::from(jst_date(&issue.updated))]
+        }
+        ListColumns::CategoryMilestone => [
+            Cell::from(one_line(&issue.categories.join(", "))),
+            Cell::from(one_line(&issue.milestones.join(", "))),
+        ],
+        ListColumns::StartDue => [
+            Cell::from(jst_date(&issue.start_date)),
+            Cell::from(jst_date(&issue.due_date)),
+        ],
+        ListColumns::CreatedUserCreated => [
+            Cell::from(one_line(&issue.created_user)),
+            Cell::from(jst_date(&issue.created)),
+        ],
+    }
+}
 
 fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, color: bool) {
     let focused = state.focus == Focus::Issues;
@@ -999,9 +1042,12 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
         return;
     }
     // 件名だけが幅の変わる列。キーの列は表示中のページで一番長いキーの幅（見出しの 4 桁以上）にし、
-    // 件名に SUMMARY_MIN_WIDTH 桁残る幅で抑える（100 列の端末で、キーは 19 桁まで）。
+    // 件名に SUMMARY_MIN_WIDTH 桁残る幅で抑える（100 列の端末の組1で、キーは 19 桁まで）。
+    // 右端の2列の幅は組で変わるので、固定の列の合計も組で変わる。
+    let [(right_header, right_width), (last_header, last_width)] =
+        list_columns_layout(state.list_columns);
     let fixed = SELECTION_WIDTH + LIST_COLUMN_GAPS + TYPE_WIDTH + ASSIGNEE_WIDTH + STATUS_WIDTH;
-    let fixed = fixed + PRIORITY_WIDTH + UPDATED_WIDTH;
+    let fixed = fixed + right_width + last_width;
     let key_and_summary = area.width.saturating_sub(2).saturating_sub(fixed);
     let longest_key = current
         .issues
@@ -1018,18 +1064,15 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
         .issues
         .iter()
         .map(|i| {
-            // 優先度は矢印だけ。矢印がない優先度は名前を出す。
-            let priority = priority_arrow(i.priority_id, color)
-                .map(Cell::from)
-                .unwrap_or_else(|| Cell::from(one_line(&i.priority)));
+            let [right, last] = list_columns_cells(state.list_columns, i, color);
             Row::new(vec![
                 list_badge(&i.issue_type, &i.issue_type_color, color, TYPE_WIDTH),
                 Cell::from(one_line(&i.key)),
                 Cell::from(ellipsis(&one_line(&i.summary), summary_width)),
                 Cell::from(one_line(&i.assignee)),
                 list_badge(&i.status, &i.status_color, color, STATUS_WIDTH),
-                priority,
-                Cell::from(jst_date(&i.updated)),
+                right,
+                last,
             ])
         })
         .collect();
@@ -1039,8 +1082,8 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
         Constraint::Length(summary_width),
         Constraint::Length(ASSIGNEE_WIDTH),
         Constraint::Length(STATUS_WIDTH),
-        Constraint::Length(PRIORITY_WIDTH),
-        Constraint::Length(UPDATED_WIDTH),
+        Constraint::Length(right_width),
+        Constraint::Length(last_width),
     ];
     let header = Row::new(vec![
         "種別",
@@ -1048,8 +1091,8 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
         "件名",
         "担当者",
         "状態",
-        "優先度",
-        "更新日",
+        right_header,
+        last_header,
     ])
     .style(Style::new().add_modifier(Modifier::BOLD));
     let table = Table::new(rows, widths)
@@ -1681,6 +1724,12 @@ mod tests {
                     assignee: String::new(),
                     updated: "2026-12-01T00:00:00Z".to_string(),
                     summary: "件名".to_string(),
+                    categories: Vec::new(),
+                    milestones: Vec::new(),
+                    start_date: String::new(),
+                    due_date: String::new(),
+                    created_user: String::new(),
+                    created: String::new(),
                 }],
                 total: Some(1),
             }),
@@ -2172,7 +2221,7 @@ mod tests {
         // 1ページ20件がすべて見え、更新日は JST の日付だけ。件名は 25 桁以上読める。
         assert_eq!(
             lines[3],
-            "│>   タスク   AAA-1  件名0123456789012345678901234567890                 未対応   ↑      2026-12-01│",
+            "│>   タスク   AAA-1  件名0123456789012345678901234567890                 未対応     ↑    2026-12-01│",
             "{screen}"
         );
         assert!(lines[6].contains(" 最高   2026-12-01"), "{screen}");
@@ -2209,6 +2258,13 @@ mod tests {
         ] {
             assert_eq!(cell(line, arrow).fg, Some(fg), "{arrow}");
         }
+        // 矢印は 6 桁の優先度のセルの中央（左に 2 桁）。セルの左端は見出しの `優` の位置。
+        let x_of = |line: u16, text: &str| {
+            (0..buffer.area.width)
+                .find(|&x| buffer[(x, line)].symbol() == text)
+                .unwrap_or_else(|| panic!("{text} {screen}"))
+        };
+        assert_eq!(x_of(3, "↑"), x_of(2, "優") + 2, "{screen}");
         // 一覧の画面に詳細とコメントのパネルはない。
         assert!(!screen.contains(" 詳細 "), "{screen}");
         assert!(!screen.contains(" コメント "), "{screen}");
@@ -2223,7 +2279,7 @@ mod tests {
         let plain_lines: Vec<&str> = plain.lines().collect();
         assert_eq!(
             plain_lines[4],
-            "│  [タスク]   AAA-2  件名0123456789012345678901234567890               [未対応]   →      2026-12-01│",
+            "│  [タスク]   AAA-2  件名0123456789012345678901234567890               [未対応]     →    2026-12-01│",
             "{plain}"
         );
         for line in 3..6 {
@@ -2274,7 +2330,7 @@ mod tests {
         let screen = buffer_text(&buffer);
         let lines: Vec<&str> = screen.lines().collect();
         assert!(lines[3].starts_with("│>    Bug     AAA-1 件名"), "{screen}");
-        assert!(lines[3].contains(" とても長い →"), "{screen}");
+        assert!(lines[3].contains(" とても長い   →"), "{screen}");
         // 状態のバッジは名前の先頭（セルの左端）から 10 桁を塗る。
         let x = (0..buffer.area.width)
             .find(|&x| buffer[(x, 3)].symbol() == "と")
@@ -2350,6 +2406,88 @@ mod tests {
             lines[3].contains(&format!(" {long_key} {wide} ")),
             "{screen}"
         );
+    }
+
+    #[test]
+    fn list_right_columns_switch_headers_and_values_and_keep_the_key_and_summary_rule() {
+        let summary = "長い件名の課題です。ここから先は切れるかもしれない文字列が続きます";
+        let long_key = "LONGPROJECT-12345";
+        let mut state = list_with_rows(&[
+            ("タスク", "AAA-1", summary, "未対応"),
+            ("タスク", long_key, summary, "未対応"),
+        ]);
+        let issues = &mut state
+            .issue_list
+            .as_mut()
+            .unwrap()
+            .pages
+            .get_mut(&0)
+            .unwrap()
+            .issues;
+        // 1行目は値あり（複数のカテゴリーとマイルストーン、JST で日付が変わる時刻、制御文字）、2行目は空。
+        issues[0].categories = vec!["画面".to_string(), "API".to_string()];
+        issues[0].milestones = vec!["v1".to_string(), "v2\u{1b}".to_string()];
+        issues[0].start_date = "2026-12-10T00:00:00Z".to_string();
+        issues[0].due_date = "2026-12-20T15:00:00Z".to_string();
+        issues[0].created_user = "登録した人".to_string();
+        issues[0].created = "2026-11-30T15:30:00Z".to_string();
+
+        // 各組の見出しと、1行目の値。100 列の表の内側は 98 桁、選択の記号 2、列の間 6、種別・担当者・状態 30。
+        // キーと件名の幅は 98 − 38 − 右端の2列。キーは一番長いキーの幅で、件名に 25 桁残る幅で抑える。
+        let cases = [
+            // 組1: 右端 16、キーと件名 44。キー 17 桁、件名 27 桁。
+            (
+                ListColumns::PriorityUpdated,
+                "│  種別       キー              件名                        担当者     状態       優先度 更新日    │",
+                "未対応     →    2026-12-01│",
+                (17_u16, 27_u16),
+            ),
+            // 組2: 右端 24、キーと件名 36。キーの上限は 11 桁。
+            (
+                ListColumns::CategoryMilestone,
+                "│  種別       キー        件名                      担当者     状態       カテゴリー マイルストーン│",
+                "   画面, API  v1, v2\\u{1b}  │",
+                (11, 25),
+            ),
+            // 組3: 右端 20、キーと件名 40。キーの上限は 15 桁。
+            (
+                ListColumns::StartDue,
+                "│  種別       キー            件名                      担当者     状態       開始日     期限日    │",
+                "   2026-12-10 2026-12-21│",
+                (15, 25),
+            ),
+            // 組4: 右端 20。登録日は JST の日付。
+            (
+                ListColumns::CreatedUserCreated,
+                "│  種別       キー            件名                      担当者     状態       登録者     登録日    │",
+                "   登録した人 2026-12-01│",
+                (15, 25),
+            ),
+        ];
+        for (columns, header, first_row_end, (key_width, summary_width)) in cases {
+            state.list_columns = columns;
+            let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+            let lines: Vec<&str> = screen.lines().collect();
+            assert_eq!(lines[2], header, "{columns:?} {screen}");
+            assert!(lines[3].ends_with(first_row_end), "{columns:?} {screen}");
+            // 長いキーの行で、キーの列（上限で切れる）と件名の幅（末尾 `…`）。
+            let shown_key: String = long_key.chars().take(usize::from(key_width)).collect();
+            let cut = ellipsis(summary, summary_width);
+            assert_eq!(Line::raw(cut.as_str()).width(), usize::from(summary_width));
+            assert!(
+                lines[4].contains(&format!(" {shown_key} {cut} ")),
+                "{columns:?} {screen}"
+            );
+            // 値のない行の右端の2列は空欄（組1 は優先度の矢印と更新日がある）。
+            if columns != ListColumns::PriorityUpdated {
+                let [(_, right), (_, last)] = list_columns_layout(columns);
+                let blank = " ".repeat(usize::from(1 + right + last));
+                assert!(
+                    lines[4].ends_with(&format!("{blank}│")),
+                    "{columns:?} {screen}"
+                );
+            }
+        }
     }
 
     #[test]
