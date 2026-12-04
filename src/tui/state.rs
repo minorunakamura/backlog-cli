@@ -77,25 +77,58 @@ pub enum ListColumns {
     CreatedUserCreated,
 }
 
+/// 課題一覧の幅（端末の幅）がこれ以上なら、組を2つずつ（1と2、3と4）並べて切り替える。
+pub const PAIRED_LIST_COLUMNS_WIDTH: u16 = 130;
+/// 課題一覧の幅がこれ以上なら、組を切り替えずに全部並べる。
+pub const ALL_LIST_COLUMNS_WIDTH: u16 = 180;
+
 impl ListColumns {
-    const ORDER: [ListColumns; 4] = [
+    pub const ORDER: [ListColumns; 4] = [
         ListColumns::PriorityUpdated,
         ListColumns::CategoryMilestone,
         ListColumns::StartDue,
         ListColumns::CreatedUserCreated,
     ];
 
-    fn shifted(self, delta: usize) -> ListColumns {
-        let index = Self::ORDER.iter().position(|&c| c == self).unwrap_or(0);
-        Self::ORDER[(index + delta) % Self::ORDER.len()]
+    /// 幅 `width` の課題一覧に並べる組（この組を含む）。
+    pub fn shown(&self, width: u16) -> &[ListColumns] {
+        let order: &'static [ListColumns; 4] = &Self::ORDER;
+        if width >= ALL_LIST_COLUMNS_WIDTH {
+            order
+        } else if width >= PAIRED_LIST_COLUMNS_WIDTH {
+            let start = self.index() / 2 * 2;
+            &order[start..start + 2]
+        } else {
+            std::slice::from_ref(self)
+        }
     }
 
-    pub fn next(self) -> ListColumns {
-        self.shifted(1)
+    fn index(self) -> usize {
+        Self::ORDER.iter().position(|&c| c == self).unwrap_or(0)
     }
 
-    pub fn previous(self) -> ListColumns {
-        self.shifted(Self::ORDER.len() - 1)
+    /// 並べている組の数だけずらす。全部並べているときは変えない。
+    fn shifted(self, width: u16, forward: bool) -> ListColumns {
+        let shown = self.shown(width);
+        let len = Self::ORDER.len();
+        if shown.len() == len {
+            return self;
+        }
+        let start = shown[0].index();
+        let delta = if forward {
+            shown.len()
+        } else {
+            len - shown.len()
+        };
+        Self::ORDER[(start + delta) % len]
+    }
+
+    pub fn next(self, width: u16) -> ListColumns {
+        self.shifted(width, true)
+    }
+
+    pub fn previous(self, width: u16) -> ListColumns {
+        self.shifted(width, false)
     }
 }
 
@@ -858,12 +891,36 @@ pub struct CommentWindow {
     pub has_oldest: bool,
     /// 最新のコメントが窓にある（取得した時点で）。
     pub has_newest: bool,
+    /// 課題のコメントの件数（最後に取得した時点で）。
+    pub total: u64,
 }
 
 impl CommentWindow {
     pub fn current(&self) -> Option<&Comment> {
         self.comments.get(self.index)
     }
+
+    /// 表示中のコメントが古い方から何件目か（1 始まり）と、全体の件数。
+    /// 窓は最古か最新のどちらかを必ず含むので、その端から数える。
+    pub fn position(&self) -> (u64, u64) {
+        let index = self.index as u64;
+        let len = self.comments.len() as u64;
+        let position = if self.has_oldest {
+            index + 1
+        } else {
+            // 最新から数える。件数を取った後に増減していても、1 未満にはしない。
+            self.total.saturating_sub(len - 1 - index).max(1)
+        };
+        (position, self.total.max(position))
+    }
+}
+
+/// 取得したコメントの1ページと、課題のコメントの件数。`comments` は要求の `order` のまま。
+/// `total` は件数も取得したときだけある（ないときは窓の件数を保つ）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentPage {
+    pub comments: Vec<Comment>,
+    pub total: Option<u64>,
 }
 
 /// 送信中のコメントの要求。
@@ -889,9 +946,20 @@ pub struct CommentsPanel {
 impl CommentsPanel {
     /// 届いたページを、取り方に合わせて窓へ入れる。`page` は要求の `order` のまま。
     /// 取得した件数が要求より少なければ、その方向の端に達したと記録する。
-    fn apply(&mut self, pending: CommentsPending, mut page: Vec<Comment>) {
+    fn apply(
+        &mut self,
+        pending: CommentsPending,
+        CommentPage {
+            comments: mut page,
+            total,
+        }: CommentPage,
+    ) {
         let reached_end = page.len() < COMMENTS_PAGE_SIZE as usize;
         let key = pending.target.key;
+        // 件数を取得しなかった移動では、前の窓の件数を使う。
+        let total = total
+            .or_else(|| self.shown.as_ref().map(|w| w.total))
+            .unwrap_or(0);
         let window = match (pending.fetch, self.shown.take()) {
             (CommentFetch::OlderThan(_), Some(mut window)) if window.key == key => {
                 page.reverse();
@@ -899,6 +967,7 @@ impl CommentsPanel {
                 page.append(&mut window.comments);
                 window.comments = page;
                 window.has_oldest = reached_end;
+                window.total = total;
                 // 窓の最古から、ひとつ古いコメントへ移る。
                 window.index = added.saturating_sub(1);
                 window
@@ -907,6 +976,7 @@ impl CommentsPanel {
                 let last = window.comments.len();
                 window.comments.append(&mut page);
                 window.has_newest = reached_end;
+                window.total = total;
                 // 窓の最新から、ひとつ新しいコメントへ移る。
                 window.index = last.min(window.comments.len().saturating_sub(1));
                 window
@@ -917,6 +987,7 @@ impl CommentsPanel {
                 index: 0,
                 has_oldest: true,
                 has_newest: reached_end,
+                total,
             },
             // 最新のページ。窓を置き換える（古い方、新しい方の取得で窓がないときも）。
             _ => {
@@ -927,6 +998,7 @@ impl CommentsPanel {
                     comments: page,
                     has_oldest: reached_end,
                     has_newest: true,
+                    total,
                 }
             }
         };
@@ -971,10 +1043,10 @@ pub enum Msg {
         target: DetailTarget,
         result: Result<IssueDetail, String>,
     },
-    /// コメントの1ページ。API の順（要求の `order`）のまま。
+    /// コメントの1ページと件数。コメントは API の順（要求の `order`）のまま。
     CommentsLoaded {
         target: CommentsTarget,
-        result: Result<Vec<Comment>, String>,
+        result: Result<CommentPage, String>,
     },
     /// ブラウザで開く操作の結果。
     BrowserOpened {
@@ -991,6 +1063,10 @@ pub enum Msg {
     /// 描画で分かった、課題一覧に見えている行数。
     IssueListRows {
         rows: u16,
+    },
+    /// 描画で分かった、課題一覧の幅（`]` `[` でずらす組の数が決まる）。
+    IssueListWidth {
+        width: u16,
     },
     SearchCandidatesLoaded {
         generation: u64,
@@ -1060,10 +1136,11 @@ pub enum Effect {
     FetchSearchCandidates { generation: u64, project_id: u64 },
     /// 課題の詳細。
     FetchIssueDetail { target: DetailTarget },
-    /// 課題のコメントの1ページ（`COMMENTS_PAGE_SIZE` 件）。
+    /// 課題のコメントの1ページ（`COMMENTS_PAGE_SIZE` 件）。`with_count` なら件数も取得する。
     FetchComments {
         target: CommentsTarget,
         fetch: CommentFetch,
+        with_count: bool,
     },
     /// 課題をブラウザで開く。通信ではないが、終了を待つので thread で行う。
     OpenInBrowser { key: String },
@@ -1249,6 +1326,8 @@ pub struct State {
     pub list_columns: ListColumns,
     /// 課題一覧に見えている行数（描画で分かる。課題一覧を描かない間は前の値）。
     pub issue_list_rows: u16,
+    /// 課題一覧の幅（描画で分かる。課題一覧を描かない間は前の値）。
+    pub issue_list_width: u16,
     /// 詳細の画面で開いている課題（`Enter` で開いたときの行）。詳細の画面の操作はこの課題を対象にする。
     pub opened: Option<IssueRow>,
     pub detail: DetailPanel,
@@ -1288,6 +1367,7 @@ impl State {
             issue_list: None,
             list_columns: ListColumns::default(),
             issue_list_rows: 0,
+            issue_list_width: 0,
             opened: None,
             detail: DetailPanel::default(),
             comments: CommentsPanel::default(),
@@ -1476,6 +1556,10 @@ impl State {
             Msg::CommentsScrollLimit { max } => {
                 self.comments.max_scroll = max;
                 self.comments.scroll = self.comments.scroll.min(max);
+                Vec::new()
+            }
+            Msg::IssueListWidth { width } => {
+                self.issue_list_width = width;
                 Vec::new()
             }
             Msg::IssueListRows { rows } => {
@@ -1682,11 +1766,11 @@ impl State {
                 vec![self.fetch_projects()]
             }
             KeyCode::Char(']') if self.focus == Focus::Issues => {
-                self.list_columns = self.list_columns.next();
+                self.list_columns = self.list_columns.next(self.issue_list_width);
                 Vec::new()
             }
             KeyCode::Char('[') if self.focus == Focus::Issues => {
-                self.list_columns = self.list_columns.previous();
+                self.list_columns = self.list_columns.previous(self.issue_list_width);
                 Vec::new()
             }
             KeyCode::Down | KeyCode::Char('j') => self.move_cursor(1),
@@ -2226,10 +2310,12 @@ impl State {
             return None;
         }
         self.comments = CommentsPanel::default();
-        Some(self.fetch_comments(key, CommentFetch::Newest))
+        Some(self.fetch_comments(key, CommentFetch::Newest, true))
     }
 
-    fn fetch_comments(&mut self, key: String, fetch: CommentFetch) -> Effect {
+    /// 件数は、窓を置き換えるとき（課題を開く、`r`、書込みの後、窓にない最古・最新へ移る）に取得する。
+    /// 窓に続けるとき（前後）は前の件数を保つ。
+    fn fetch_comments(&mut self, key: String, fetch: CommentFetch, with_count: bool) -> Effect {
         let target = CommentsTarget {
             generation: self.generation(),
             key,
@@ -2238,7 +2324,11 @@ impl State {
             target: target.clone(),
             fetch,
         });
-        Effect::FetchComments { target, fetch }
+        Effect::FetchComments {
+            target,
+            fetch,
+            with_count,
+        }
     }
 
     /// 詳細のパネルを課題 `key` に合わせる。別の課題なら表示を消して取得する。
@@ -2260,7 +2350,7 @@ impl State {
             return Vec::new();
         };
         self.error = None;
-        vec![self.fetch_comments(key, CommentFetch::Newest)]
+        vec![self.fetch_comments(key, CommentFetch::Newest, true)]
     }
 
     /// 表示中の窓。取得中は移動を受け付けないので `None`。
@@ -2297,7 +2387,7 @@ impl State {
         }
         let (key, oldest) = (window.key.clone(), window.comments[0].id);
         self.error = None;
-        vec![self.fetch_comments(key, CommentFetch::OlderThan(oldest))]
+        vec![self.fetch_comments(key, CommentFetch::OlderThan(oldest), false)]
     }
 
     /// ひとつ新しいコメントへ。窓の端を越えるときは、窓の最新より新しいページを取得する。
@@ -2315,7 +2405,7 @@ impl State {
         }
         let (key, newest) = (window.key.clone(), window.comments[last].id);
         self.error = None;
-        vec![self.fetch_comments(key, CommentFetch::NewerThan(newest))]
+        vec![self.fetch_comments(key, CommentFetch::NewerThan(newest), false)]
     }
 
     /// 最古のコメントへ。最古が窓になければ、全件を取得せずに最古のページを取り直して窓を置き換える。
@@ -2328,7 +2418,7 @@ impl State {
         }
         let key = window.key.clone();
         self.error = None;
-        vec![self.fetch_comments(key, CommentFetch::Oldest)]
+        vec![self.fetch_comments(key, CommentFetch::Oldest, true)]
     }
 
     /// 最新のコメントへ。最新が窓になければ、最新のページを取り直して窓を置き換える。
@@ -2342,7 +2432,7 @@ impl State {
         }
         let key = window.key.clone();
         self.error = None;
-        vec![self.fetch_comments(key, CommentFetch::Newest)]
+        vec![self.fetch_comments(key, CommentFetch::Newest, true)]
     }
 
     /// 開いている課題の詳細を取得し直す。失敗したら表示中の詳細を保つ。
@@ -3336,6 +3426,29 @@ mod tests {
     }
 
     #[test]
+    fn list_columns_move_by_two_sets_from_130_columns_and_stay_from_180_columns() {
+        let mut state = with_issue_list();
+        state.update(Msg::IssueListWidth { width: 130 });
+        // 1と2 → 3と4 → 1と2。2 を選んでいても次は 3。
+        state.list_columns = ListColumns::CategoryMilestone;
+        state.update(char_key(']'));
+        assert_eq!(state.list_columns, ListColumns::StartDue);
+        state.update(char_key(']'));
+        assert_eq!(state.list_columns, ListColumns::PriorityUpdated);
+        state.update(char_key('['));
+        assert_eq!(state.list_columns, ListColumns::StartDue);
+        // 180 列以上では全部並べているので変えない。
+        state.update(Msg::IssueListWidth { width: 180 });
+        state.update(char_key(']'));
+        state.update(char_key('['));
+        assert_eq!(state.list_columns, ListColumns::StartDue);
+        // 129 列では1組ずつ。
+        state.update(Msg::IssueListWidth { width: 129 });
+        state.update(char_key(']'));
+        assert_eq!(state.list_columns, ListColumns::CreatedUserCreated);
+    }
+
+    #[test]
     fn list_columns_cycle_with_brackets_only_on_the_issue_list_and_stay_across_reloads() {
         let mut state = with_issue_list();
         assert_eq!(state.list_columns, ListColumns::PriorityUpdated);
@@ -3906,7 +4019,7 @@ mod tests {
     /// 要求の一覧から、コメントの要求の対象と取り方を得る。
     fn comments_request_of(effects: &[Effect]) -> (CommentsTarget, CommentFetch) {
         let mut found = effects.iter().filter_map(|e| match e {
-            Effect::FetchComments { target, fetch } => Some((target.clone(), *fetch)),
+            Effect::FetchComments { target, fetch, .. } => Some((target.clone(), *fetch)),
             _ => None,
         });
         let (Some(request), None) = (found.next(), found.next()) else {
@@ -3945,14 +4058,20 @@ mod tests {
         // 前の課題の応答が後から届いても、表示に反映しない。
         state.update(Msg::CommentsLoaded {
             target: old,
-            result: Ok(vec![comment(2), comment(1)]),
+            result: Ok(CommentPage {
+                comments: vec![comment(2), comment(1)],
+                total: Some(2),
+            }),
         });
         assert_eq!(shown_comments_key(&state), None);
 
         // 選択中の課題の応答は反映する。
         state.update(Msg::CommentsLoaded {
             target: new,
-            result: Ok(vec![comment(5)]),
+            result: Ok(CommentPage {
+                comments: vec![comment(5)],
+                total: Some(1),
+            }),
         });
         assert_eq!(shown_comments_key(&state), Some("AAA-1".to_string()));
     }
@@ -3965,7 +4084,10 @@ mod tests {
         assert_eq!(fetch, CommentFetch::Newest);
         state.update(Msg::CommentsLoaded {
             target,
-            result: Ok((first..=last).rev().map(comment).collect()),
+            result: Ok(CommentPage {
+                comments: (first..=last).rev().map(comment).collect(),
+                total: Some(last),
+            }),
         });
         // 詳細 → コメント。
         state.update(key(KeyCode::Tab));
@@ -4002,7 +4124,10 @@ mod tests {
         // 要求より少なければ最古に達している。窓の前に続け、ひとつ古いコメントを出す。
         state.update(Msg::CommentsLoaded {
             target,
-            result: Ok((1..=10).rev().map(comment).collect()),
+            result: Ok(CommentPage {
+                comments: (1..=10).rev().map(comment).collect(),
+                total: Some(30),
+            }),
         });
         assert_eq!(shown_comment_id(&state), Some(10));
         let window = state.comments.shown.as_ref().unwrap();
@@ -4020,6 +4145,96 @@ mod tests {
         assert_eq!(shown_comment_id(&state), Some(30));
     }
 
+    /// 要求の一覧から、コメントの要求が件数も取得するか。
+    fn comments_with_count(effects: &[Effect]) -> bool {
+        effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::FetchComments { with_count, .. } => Some(*with_count),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{effects:?}"))
+    }
+
+    #[test]
+    fn comment_count_is_fetched_when_the_window_is_replaced_and_kept_when_extended() {
+        // 課題を開いたときは件数も取得する。
+        let mut state = with_three_issues();
+        assert!(comments_with_count(&state.update(key(KeyCode::Enter))));
+        let mut state = with_newest_comments(101, 120);
+        // 窓にない最古へ移ると、窓を置き換えるので件数も取り直す。
+        let effects = state.update(key(KeyCode::Home));
+        assert!(comments_with_count(&effects));
+        state.update(Msg::CommentsLoaded {
+            target: comments_request_of(&effects).0,
+            result: Ok(CommentPage {
+                comments: (1..=20).map(comment).collect(),
+                total: Some(120),
+            }),
+        });
+        // 窓に続ける（新しい方）ときは件数を取得せず、前の件数を保つ。
+        for _ in 0..19 {
+            state.update(key(KeyCode::Right));
+        }
+        let effects = state.update(key(KeyCode::Right));
+        assert!(!comments_with_count(&effects));
+        state.update(Msg::CommentsLoaded {
+            target: comments_request_of(&effects).0,
+            result: Ok(CommentPage {
+                comments: (21..=40).map(comment).collect(),
+                total: None,
+            }),
+        });
+        assert_eq!(state.comments.shown.as_ref().unwrap().position(), (21, 120));
+        // 窓にない最新へ移るときも件数を取り直す。その間に1件増えていれば、新しい件数で数える。
+        let effects = state.update(key(KeyCode::End));
+        assert!(comments_with_count(&effects));
+        state.update(Msg::CommentsLoaded {
+            target: comments_request_of(&effects).0,
+            result: Ok(CommentPage {
+                comments: (102..=121).rev().map(comment).collect(),
+                total: Some(121),
+            }),
+        });
+        assert_eq!(
+            state.comments.shown.as_ref().unwrap().position(),
+            (121, 121)
+        );
+        // r では件数も取り直す。
+        assert!(comments_with_count(&state.update(key(KeyCode::Char('r')))));
+    }
+
+    #[test]
+    fn comment_position_counts_from_the_end_the_window_holds() {
+        // 最新の窓（101〜120、件数 120）: 最新から数える。
+        let mut state = with_newest_comments(101, 120);
+        let window = |state: &State| state.comments.shown.clone().unwrap();
+        assert_eq!(window(&state).position(), (120, 120));
+        state.update(key(KeyCode::Left));
+        assert_eq!(window(&state).position(), (119, 120));
+        // 最古の窓: 最古から数える。
+        let (target, _) = comments_request_of(&state.update(key(KeyCode::Home)));
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Ok(CommentPage {
+                comments: (1..=20).map(comment).collect(),
+                total: Some(120),
+            }),
+        });
+        assert_eq!(window(&state).position(), (1, 120));
+        state.update(key(KeyCode::Right));
+        assert_eq!(window(&state).position(), (2, 120));
+        // 件数が窓より少なく届いても（取得の間に削除）、1 未満や件数を超える位置にしない。
+        let mut w = window(&state);
+        w.has_oldest = false;
+        w.total = 3;
+        w.index = 0;
+        assert_eq!(w.position(), (1, 3));
+        w.has_oldest = true;
+        w.index = 10;
+        assert_eq!(w.position(), (11, 11));
+    }
+
     #[test]
     fn jumping_to_oldest_outside_window_fetches_only_the_oldest_page() {
         let mut state = with_newest_comments(101, 120);
@@ -4029,7 +4244,10 @@ mod tests {
         assert_eq!(fetch, CommentFetch::Oldest);
         state.update(Msg::CommentsLoaded {
             target,
-            result: Ok((1..=20).map(comment).collect()),
+            result: Ok(CommentPage {
+                comments: (1..=20).map(comment).collect(),
+                total: Some(120),
+            }),
         });
         assert_eq!(shown_comment_id(&state), Some(1));
         let window = state.comments.shown.as_ref().unwrap();
@@ -4043,7 +4261,10 @@ mod tests {
         assert_eq!(fetch, CommentFetch::NewerThan(20));
         state.update(Msg::CommentsLoaded {
             target,
-            result: Ok((21..=24).map(comment).collect()),
+            result: Ok(CommentPage {
+                comments: (21..=24).map(comment).collect(),
+                total: Some(24),
+            }),
         });
         assert_eq!(shown_comment_id(&state), Some(21));
         let window = state.comments.shown.as_ref().unwrap();
@@ -4080,7 +4301,10 @@ mod tests {
         let (target, _) = comments_request_of(&state.update(key(KeyCode::Char('r'))));
         state.update(Msg::CommentsLoaded {
             target,
-            result: Ok((1..=6).rev().map(comment).collect()),
+            result: Ok(CommentPage {
+                comments: (1..=6).rev().map(comment).collect(),
+                total: Some(6),
+            }),
         });
         assert_eq!(shown_comment_id(&state), Some(6));
         assert_eq!(state.error, None);
@@ -4230,7 +4454,10 @@ mod tests {
         // 取得中のコメントも要求し直さず、その応答を使う。
         state.update(Msg::CommentsLoaded {
             target: comments_target,
-            result: Ok(vec![comment(1)]),
+            result: Ok(CommentPage {
+                comments: vec![comment(1)],
+                total: Some(1),
+            }),
         });
         assert_eq!(shown_comments_key(&state), Some("P0-0".to_string()));
 
@@ -4275,7 +4502,10 @@ mod tests {
         });
         state.update(Msg::CommentsLoaded {
             target: comments_request_of(&effects).0,
-            result: Ok(vec![comment(1)]),
+            result: Ok(CommentPage {
+                comments: vec![comment(1)],
+                total: Some(1),
+            }),
         });
         state.update(key(KeyCode::Esc));
 
@@ -4485,7 +4715,10 @@ mod tests {
         });
         state.update(Msg::CommentsLoaded {
             target: comments_request_of(&effects).0,
-            result: Ok(vec![comment(1)]),
+            result: Ok(CommentPage {
+                comments: vec![comment(1)],
+                total: Some(1),
+            }),
         });
         assert_eq!(state.focus, Focus::Detail);
         assert_eq!(shown_detail_key(&state), Some("P0-0".to_string()));

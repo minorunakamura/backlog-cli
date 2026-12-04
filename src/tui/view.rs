@@ -12,9 +12,9 @@ use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
 
 use super::state::{
-    Candidate, ChangeTag, Comment, CommentChange, CommentWindow, CreateCandidates, CreateField,
-    CreateForm, CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, ListColumns,
-    NewIssue, Project, SearchDialog, SearchField, State,
+    Candidate, ChangeTag, Comment, CommentChange, CreateCandidates, CreateField, CreateForm,
+    CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, ListColumns, NewIssue,
+    Project, SearchDialog, SearchField, State,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -26,13 +26,14 @@ pub const MIN_HEIGHT: u16 = 25;
 /// 本文のタブを置き換える空白。端末へ出すときにタブは消えるため。
 const TAB: &str = "    ";
 
-/// 描画で分かった、スクロールの上限と課題一覧に見えている行数。`Msg::DetailScrollLimit`、
-/// `Msg::CommentsScrollLimit`、`Msg::IssueListRows` で状態へ戻す。
+/// 描画で分かった、スクロールの上限と課題一覧に見えている行数と幅。`Msg::DetailScrollLimit`、
+/// `Msg::CommentsScrollLimit`、`Msg::IssueListRows`、`Msg::IssueListWidth` で状態へ戻す。
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ScrollLimits {
     pub detail: u16,
     pub comments: u16,
     pub issue_rows: u16,
+    pub issue_width: u16,
 }
 
 /// `color` が偽（`NO_COLOR`）なら色を使わない。
@@ -45,6 +46,7 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
             detail: state.detail.scroll,
             comments: state.comments.scroll,
             issue_rows: state.issue_list_rows,
+            issue_width: state.issue_list_width,
         };
     }
     let style = Styles::new(color);
@@ -55,15 +57,18 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     ])
     .areas(area);
     draw_header(frame, state, title);
-    // 詳細の画面は詳細とコメントを 2:1 で上下に置く。課題一覧の画面は一覧が本文の領域を全部使う。
+    // 詳細の画面は詳細とコメントを上下に置く。コメントにフォーカスがあれば 2:1（本文の 1/3）、
+    // なければ 5:1（その半分）。課題一覧の画面は一覧が本文の領域を全部使う。
     let limits = if state.focus.on_detail_screen() {
+        let detail_share = if state.focus == Focus::Comments { 2 } else { 5 };
         let [detail, comments] =
-            Layout::vertical([Constraint::Fill(2), Constraint::Fill(1)]).areas(body);
+            Layout::vertical([Constraint::Fill(detail_share), Constraint::Fill(1)]).areas(body);
         ScrollLimits {
             detail: draw_detail(frame, state, detail, &style, color),
             comments: draw_comments(frame, state, comments, &style, color),
             // 課題一覧を出していないので、今の値を保つ。
             issue_rows: state.issue_list_rows,
+            issue_width: state.issue_list_width,
         }
     } else {
         draw_issues(frame, state, body, &style, color);
@@ -73,6 +78,7 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
             comments: state.comments.scroll,
             // 罫線（上下）と見出しの行を除いた高さ。
             issue_rows: body.height.saturating_sub(3),
+            issue_width: body.width,
         }
     };
     if state.focus == Focus::Projects {
@@ -88,9 +94,12 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     limits
 }
 
-/// ダイアログとフォームの幅。本文の領域の左右を2桁ずつ空ける。
+/// ダイアログとフォームの最大幅（100 列の端末での幅）。広い端末で間延びさせない。
+const DIALOG_MAX_WIDTH: u16 = MIN_WIDTH - 4;
+
+/// ダイアログとフォームの幅。本文の領域の左右を2桁ずつ空け、DIALOG_MAX_WIDTH で抑える。
 fn dialog_width(body: Rect) -> u16 {
-    body.width.saturating_sub(4)
+    body.width.saturating_sub(4).min(DIALOG_MAX_WIDTH)
 }
 
 /// 検索のダイアログ。本文の領域の中央に重ねる。
@@ -857,7 +866,8 @@ impl Styles {
         let reversed = Style::new().add_modifier(Modifier::REVERSED);
         if color {
             Styles {
-                focused: Style::new().fg(Color::Cyan),
+                // 青緑（`#3cc8b4`）。端末のパレットに左右されないよう truecolor で指定する。
+                focused: Style::new().fg(Color::Rgb(0x3c, 0xc8, 0xb4)),
                 selected: reversed,
                 error: Style::new().fg(Color::Red),
             }
@@ -946,9 +956,8 @@ fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
     frame.render_stateful_widget(list, list_area, &mut list_state);
 }
 
-/// 課題一覧の列の幅。選択の記号（`> `）と、7 列の間の 6 桁も含めて件名の幅を計算する。
+/// 課題一覧の列の幅。選択の記号（`> `）と、列の間（列の数 − 1 桁）も含めて件名の幅を計算する。
 const SELECTION_WIDTH: u16 = 2;
-const LIST_COLUMN_GAPS: u16 = 6;
 const TYPE_WIDTH: u16 = 10;
 const KEY_MIN_WIDTH: u16 = 4;
 const SUMMARY_MIN_WIDTH: u16 = 25;
@@ -1058,11 +1067,13 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     }
     // 件名だけが幅の変わる列。キーの列は表示中のページで一番長いキーの幅（見出しの 4 桁以上）にし、
     // 件名に SUMMARY_MIN_WIDTH 桁残る幅で抑える（100 列の端末の組1で、キーは 19 桁まで）。
-    // 右端の2列の幅は組で変わるので、固定の列の合計も組で変わる。
-    let [(right_header, right_width), (last_header, last_width)] =
-        list_columns_layout(state.list_columns);
-    let fixed = SELECTION_WIDTH + LIST_COLUMN_GAPS + TYPE_WIDTH + ASSIGNEE_WIDTH + STATUS_WIDTH;
-    let fixed = fixed + right_width + last_width;
+    // 右端の列は、端末の幅で選んだ組の2列、選んだ組を含む2組の4列、全部の組の8列のどれか。
+    // 右端の列の幅は組で変わるので、固定の列の合計も組で変わる。
+    let sets = state.list_columns.shown(area.width);
+    let right: Vec<(&str, u16)> = sets.iter().flat_map(|&c| list_columns_layout(c)).collect();
+    let gaps = u16::try_from(5 + right.len() - 1).unwrap_or(u16::MAX);
+    let fixed = SELECTION_WIDTH + gaps + TYPE_WIDTH + ASSIGNEE_WIDTH + STATUS_WIDTH;
+    let fixed = fixed + right.iter().map(|&(_, w)| w).sum::<u16>();
     let key_and_summary = area.width.saturating_sub(2).saturating_sub(fixed);
     let longest_key = current
         .issues
@@ -1078,38 +1089,40 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     let rows: Vec<Row> = current
         .issues
         .iter()
-        .map(|i| {
-            let [right, last] = list_columns_cells(state.list_columns, i, color);
-            Row::new(vec![
-                list_badge(&i.issue_type, &i.issue_type_color, color, TYPE_WIDTH),
+        .enumerate()
+        .map(|(index, i)| {
+            // 選択の行は反転するので、文字の色がそのまま背景になる。反転の帯を揃えるため色を付けない。
+            let highlighted = focused && color && index == current.selected;
+            let badge = |name: &str, backlog_color: &str| {
+                if highlighted {
+                    Cell::from(one_line(name))
+                } else {
+                    list_badge(name, backlog_color, color)
+                }
+            };
+            let mut cells = vec![
+                badge(&i.issue_type, &i.issue_type_color),
                 Cell::from(one_line(&i.key)),
                 Cell::from(ellipsis(&one_line(&i.summary), summary_width)),
                 Cell::from(one_line(&i.assignee)),
-                list_badge(&i.status, &i.status_color, color, STATUS_WIDTH),
-                right,
-                last,
-            ])
+                badge(&i.status, &i.status_color),
+            ];
+            let color = color && !highlighted;
+            cells.extend(sets.iter().flat_map(|&c| list_columns_cells(c, i, color)));
+            Row::new(cells)
         })
         .collect();
-    let widths = [
+    let mut widths = vec![
         Constraint::Length(TYPE_WIDTH),
         Constraint::Length(key_width),
         Constraint::Length(summary_width),
         Constraint::Length(ASSIGNEE_WIDTH),
         Constraint::Length(STATUS_WIDTH),
-        Constraint::Length(right_width),
-        Constraint::Length(last_width),
     ];
-    let header = Row::new(vec![
-        "種別",
-        "キー",
-        "件名",
-        "担当者",
-        "状態",
-        right_header,
-        last_header,
-    ])
-    .style(Style::new().add_modifier(Modifier::BOLD));
+    widths.extend(right.iter().map(|&(_, w)| Constraint::Length(w)));
+    let mut header = vec!["種別", "キー", "件名", "担当者", "状態"];
+    header.extend(right.iter().map(|&(h, _)| h));
+    let header = Row::new(header).style(Style::new().add_modifier(Modifier::BOLD));
     let table = Table::new(rows, widths)
         .header(header)
         .block(block)
@@ -1209,8 +1222,9 @@ fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, c
         frame.render_widget(Paragraph::new("コメントはありません").block(block), area);
         return 0;
     };
+    let (position, total) = window.position();
     let block = panel(
-        format!(" コメント{}{loading} ", comment_position(window)),
+        format!(" コメント {position}/{total}{loading} "),
         focused,
         style,
     );
@@ -1224,18 +1238,6 @@ fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, c
     let body = body.scroll((panel_state.scroll.min(max_scroll), 0));
     frame.render_widget(body, inner);
     max_scroll
-}
-
-/// 表示中のコメントの位置。窓は全件ではないので、全体の件数は出さず、端にいるときだけ示す。
-fn comment_position(window: &CommentWindow) -> &'static str {
-    let oldest = window.index == 0 && window.has_oldest;
-    let newest = window.index + 1 == window.comments.len() && window.has_newest;
-    match (oldest, newest) {
-        (true, true) => "（最古・最新）",
-        (true, false) => "（最古）",
-        (false, true) => "（最新）",
-        (false, false) => "",
-    }
 }
 
 /// コメント1件の表示: 見出し、変更履歴、本文。`content` は無害化済みの本文。
@@ -1417,22 +1419,27 @@ fn badge(name: &str, backlog_color: &str, color: bool) -> Span<'static> {
     }
 }
 
-/// 課題一覧の種別や状態のバッジ。セルの幅いっぱいに Backlog の色を塗り、名前を中央に置く（空きが奇数なら右が1桁多い）。
-/// セルより長い名前は先頭から出して末尾が切れる。`color` が偽（`NO_COLOR`）か、色が読めなければ `[名前]` の文字だけ。
-fn list_badge(name: &str, backlog_color: &str, color: bool, width: u16) -> Cell<'static> {
+/// 課題一覧の種別や状態。名前を Backlog の色の文字で左に寄せる（塗らない。セルより長い名前は末尾が切れる）。
+/// `color` が偽（`NO_COLOR`）か、色が読めなければ `[名前]` の文字だけ。
+fn list_badge(name: &str, backlog_color: &str, color: bool) -> Cell<'static> {
     let name = one_line(name);
     match rgb(backlog_color) {
-        Some(bg) if color => {
-            let line = Line::raw(name);
-            let line = if line.width() <= usize::from(width) {
-                line.centered()
-            } else {
-                line
-            };
-            Cell::from(line).style(Style::new().fg(Color::Rgb(255, 255, 255)).bg(bg))
-        }
+        Some(fg) if color => Cell::from(name).style(Style::new().fg(readable(fg))),
         _ => Cell::from(badge(&name, "", false)),
     }
+}
+
+/// 暗い端末の背景で文字として読めるよう、暗い色（輝度 80 未満。Backlog のバグの `#990000` など）を白へ 40% 寄せる。
+fn readable(color: Color) -> Color {
+    let Color::Rgb(r, g, b) = color else {
+        return color;
+    };
+    let luma = (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000;
+    if luma >= 80 {
+        return color;
+    }
+    let mix = |c: u8| c + ((255 - u16::from(c)) * 2 / 5) as u8;
+    Color::Rgb(mix(r), mix(g), mix(b))
 }
 
 /// 表示の幅が `width` 桁に入らなければ、末尾を `…` にして `width` 桁に収める（全角は 2 桁）。
@@ -1611,8 +1618,8 @@ mod tests {
     use super::*;
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
-        Candidate, CreateCandidates, CreateOptions, DetailTarget, Effect, IssuePage, IssueRow, Msg,
-        NewIssue, Project, Resolved, Startup, UpdateOptions, description_diff,
+        Candidate, CommentPage, CreateCandidates, CreateOptions, DetailTarget, Effect, IssuePage,
+        IssueRow, Msg, NewIssue, Project, Resolved, Startup, UpdateOptions, description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -1828,7 +1835,7 @@ mod tests {
         out
     }
 
-    /// `xs` の各セルの文字と背景の色。全角の文字の後ろの埋めのセルは飛ばす（端末では全角の文字の色が2桁を覆う）。
+    /// `xs` の各セルの文字と背景の色。全角の文字の後ろの埋めのセルは飛ばす。
     fn badge_colors(
         buffer: &ratatui::buffer::Buffer,
         y: u16,
@@ -1979,7 +1986,10 @@ mod tests {
         let target = state.comments.pending.clone().unwrap().target;
         state.update(Msg::CommentsLoaded {
             target,
-            result: Ok(newest_first),
+            result: Ok(CommentPage {
+                total: Some(newest_first.len() as u64),
+                comments: newest_first,
+            }),
         });
         state
     }
@@ -2001,6 +2011,29 @@ mod tests {
             original: original.to_string(),
             new: new.to_string(),
         }
+    }
+
+    #[test]
+    fn comments_panel_is_half_as_tall_without_focus() {
+        // 本文の領域は 40 − 2 = 38 行。フォーカスがあれば 2:1（コメントは枠を含めて 13 行）、なければ 5:1（6 行）。
+        let mut state = with_comments(
+            state_with_detail(true, "本文"),
+            vec![comment(1, "コメント", Vec::new())],
+        );
+        let comments_height = |state: &State| {
+            let screen = sized_screen(state, MIN_WIDTH, 40);
+            let lines: Vec<&str> = screen.lines().collect();
+            let top = lines
+                .iter()
+                .position(|l| l.starts_with("┌ コメント"))
+                .unwrap();
+            lines.len() - 1 - top
+        };
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(comments_height(&state), 6);
+        state.update(Msg::Key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
+        assert_eq!(state.focus, Focus::Comments);
+        assert_eq!(comments_height(&state), 13);
     }
 
     #[test]
@@ -2033,7 +2066,7 @@ mod tests {
         );
         // 最新の1件（本文と変更履歴の両方）だけを出す。見出しは作成者と JST の日時だけ、タイトルに課題キーはない。
         let screen = screen(&state);
-        assert!(screen.contains("┌ コメント（最新） ─"), "{screen}");
+        assert!(screen.contains("┌ コメント 3/3 ─"), "{screen}");
         assert!(!screen.contains("コメント AAA-1"), "{screen}");
         assert!(
             screen.contains("│書いた人\\u{1b}  2026-12-02 00:30 "),
@@ -2054,7 +2087,7 @@ mod tests {
         assert_eq!(state.focus, Focus::Comments);
         state.update(Msg::Key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)));
         let screen = super::tests::screen(&state);
-        assert!(screen.contains("┌ コメント ─"), "{screen}");
+        assert!(screen.contains("┌ コメント 2/3 ─"), "{screen}");
         assert!(screen.contains("│期限日  未設定 → 2026-12-31 "), "{screen}");
         assert!(screen.contains("│開始日  2026-12-01 → 未設定 "), "{screen}");
         let lines: Vec<&str> = screen.lines().collect();
@@ -2070,7 +2103,7 @@ mod tests {
         // 最古へ直接移る（本文だけのコメント）。
         state.update(Msg::Key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)));
         let screen = super::tests::screen(&state);
-        assert!(screen.contains("┌ コメント（最古） ─"), "{screen}");
+        assert!(screen.contains("┌ コメント 1/3 ─"), "{screen}");
         assert!(screen.contains("本文だけのコメント"), "{screen}");
         assert!(!screen.contains("│詳細 "), "{screen}");
     }
@@ -2189,6 +2222,25 @@ mod tests {
     }
 
     #[test]
+    fn dialog_width_stops_growing_at_the_width_in_a_100_column_terminal() {
+        let state = with_search_dialog();
+        // 検索の枠の上端（`─` の連続と、その右端の `┐`）の幅。
+        let width_of = |cols: u16| {
+            let screen = sized_screen(&state, cols, MIN_HEIGHT);
+            let line = screen
+                .lines()
+                .find(|l| l.contains(" 検索 ─"))
+                .unwrap()
+                .to_string();
+            let top = &line[line.find(" 検索 ").unwrap()..];
+            let top = &top[..top.find('┐').unwrap() + '┐'.len_utf8()];
+            Line::raw(top).width() + 1 // 左上の角の1桁
+        };
+        assert_eq!(width_of(MIN_WIDTH), usize::from(MIN_WIDTH - 4));
+        assert_eq!(width_of(250), usize::from(MIN_WIDTH - 4));
+    }
+
+    #[test]
     fn terminal_narrower_than_100_columns_shows_only_the_guide_until_widened() {
         let mut state = state_with_detail(true, "本文");
         let screen = sized_screen(&state, MIN_WIDTH - 1, 40);
@@ -2246,7 +2298,7 @@ mod tests {
         // 1ページ100件のうち20行が見え、更新日は JST の日付だけ。件名は 25 桁以上読める。
         assert_eq!(
             lines[3],
-            "│>   タスク   AAA-1   件名0123456789012345678901234567890                未対応     ↑    2026-12-01│",
+            "│> タスク     AAA-1   件名0123456789012345678901234567890              未対応       ↑    2026-12-01│",
             "{screen}"
         );
         assert!(lines[6].contains(" 最高   2026-12-01"), "{screen}");
@@ -2254,7 +2306,7 @@ mod tests {
         assert!(!screen.contains("AAA-21 "), "{screen}");
         assert!(!screen.contains("09:00"), "{screen}");
         assert!(!screen.contains("2026-12-01T00:00:00Z"), "{screen}");
-        // バッジは Backlog の色の背景に白い文字、矢印は優先度の色。
+        // 種別と状態は Backlog の色の文字（背景は塗らない）、矢印は優先度の色。
         let cell = |line: usize, text: &str| {
             let y = u16::try_from(line).unwrap();
             let x = (0..buffer.area.width)
@@ -2262,23 +2314,16 @@ mod tests {
                 .unwrap_or_else(|| panic!("{text} {screen}"));
             buffer[(x, y)].style()
         };
-        // バッジの色はセルの幅（10 桁）いっぱいに塗られ、列の間には塗らない。
-        let white = Some(Color::Rgb(255, 255, 255));
-        let task = (white, Some(Color::Rgb(0x7e, 0xa8, 0x00)));
-        assert_eq!(badge_colors(&buffer, 4, 3..13), vec![task; 7], "{screen}");
-        let status = (white, Some(Color::Rgb(0xed, 0x80, 0x77)));
+        let task = (Some(Color::Rgb(0x7e, 0xa8, 0x00)), Some(Color::Reset));
+        assert_eq!(badge_colors(&buffer, 4, 3..9), vec![task; 3], "{screen}");
+        let status = (Some(Color::Rgb(0xed, 0x80, 0x77)), Some(Color::Reset));
         assert_eq!(
-            badge_colors(&buffer, 4, 71..81),
-            vec![status; 7],
+            badge_colors(&buffer, 4, 71..77),
+            vec![status; 3],
             "{screen}"
         );
-        for x in [2, 13, 70, 81] {
-            let outside = badge_colors(&buffer, 4, x..x + 1)[0].1;
-            assert_ne!(outside, task.1, "{x} {screen}");
-            assert_ne!(outside, status.1, "{x} {screen}");
-        }
         for (line, arrow, fg) in [
-            (3, "↑", Color::Rgb(0xc4, 0x37, 0x64)),
+            (7, "↑", Color::Rgb(0xc4, 0x37, 0x64)),
             (4, "→", Color::Rgb(0x58, 0x70, 0xd5)),
             (5, "↓", Color::Rgb(0x67, 0x92, 0x7d)),
         ] {
@@ -2407,29 +2452,47 @@ mod tests {
     }
 
     #[test]
-    fn list_badges_fill_the_cell_and_center_the_name_or_cut_a_long_name() {
-        // `Bug` は 10 桁のセルに 7 桁の空き（奇数）で、右が1桁多い。長い名前は先頭から出て末尾が切れる。
-        let state = list_with_rows(&[("Bug", "AAA-1", "件名", "とても長い状態の名前")]);
+    fn list_badges_color_the_name_left_aligned_or_cut_a_long_name() {
+        // 名前は左に寄せ、セルより長い名前は先頭から出て末尾が切れる。2行目（選択していない行）で確かめる。
+        let mut state = list_with_rows(&[
+            ("Bug", "AAA-1", "件名", "とても長い状態の名前"),
+            ("Bug", "AAA-2", "件名", "とても長い状態の名前"),
+        ]);
         let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
         let screen = buffer_text(&buffer);
         let lines: Vec<&str> = screen.lines().collect();
-        assert!(lines[3].starts_with("│>    Bug     AAA-1 件名"), "{screen}");
-        assert!(lines[3].contains(" とても長い   →"), "{screen}");
-        // 状態のバッジは名前の先頭（セルの左端）から 10 桁を塗る。
+        assert!(lines[4].starts_with("│  Bug        AAA-2 件名"), "{screen}");
+        assert!(lines[4].contains(" とても長い   →"), "{screen}");
+        // 文字だけ Backlog の色で、背景は塗らない。
         let x = (0..buffer.area.width)
-            .find(|&x| buffer[(x, 3)].symbol() == "と")
+            .find(|&x| buffer[(x, 4)].symbol() == "と")
             .unwrap();
-        let white = Some(Color::Rgb(255, 255, 255));
-        let bug = (white, Some(Color::Rgb(0x7e, 0xa8, 0x00)));
-        assert_eq!(badge_colors(&buffer, 3, 3..13), vec![bug; 10], "{screen}");
-        let status = (white, Some(Color::Rgb(0xed, 0x80, 0x77)));
+        let bug = (Some(Color::Rgb(0x7e, 0xa8, 0x00)), Some(Color::Reset));
+        assert_eq!(badge_colors(&buffer, 4, 3..6), vec![bug; 3], "{screen}");
+        let status = (Some(Color::Rgb(0xed, 0x80, 0x77)), Some(Color::Reset));
         assert_eq!(
-            badge_colors(&buffer, 3, x..x + 10),
+            badge_colors(&buffer, 4, x..x + 10),
             vec![status; 5],
             "{screen}"
         );
+        for x in 0..buffer.area.width {
+            assert_eq!(buffer[(x, 4)].style().bg, Some(Color::Reset), "{screen}");
+        }
+        // 選択の行は反転するだけで、種別・状態・矢印に色を付けない（反転で色の帯にならない）。
+        // 全角の文字の後ろの埋めのセルは飛ばす。
+        let mut x = 1;
+        while x < buffer.area.width - 1 {
+            let cell = &buffer[(x, 3)];
+            assert_eq!(cell.style().fg, Some(Color::Reset), "{x} {screen}");
+            assert!(cell.modifier.contains(Modifier::REVERSED), "{x} {screen}");
+            x += u16::try_from(Line::raw(cell.symbol()).width().max(1)).unwrap();
+        }
+        // フォーカスが一覧にない（ポップアップを開いている）間は、選択の行も色を付ける。
+        state.focus = Focus::Projects;
+        let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
+        assert_eq!(badge_colors(&buffer, 3, 3..6), vec![bug; 3]);
 
-        // `NO_COLOR` では今のまま `[名前]` を左に寄せ、塗らない。
+        // `NO_COLOR` では `[名前]` を左に寄せ、色なし。
         let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, false);
         let plain = buffer_text(&buffer);
         let plain_lines: Vec<&str> = plain.lines().collect();
@@ -2438,9 +2501,6 @@ mod tests {
             "{plain}"
         );
         assert!(plain_lines[3].contains(" [とても長 "), "{plain}");
-        for x in 0..buffer.area.width {
-            assert_eq!(buffer[(x, 3)].style().bg, Some(Color::Reset), "{plain}");
-        }
     }
 
     #[test]
@@ -2481,11 +2541,11 @@ mod tests {
         );
         assert_eq!(Line::raw("長い件名の課題です。ここ…").width(), 25);
 
-        // 広い端末（140 列）では上限が広がってキーが切れず、件名も長く出る（キー 25 桁、件名 84 − 25 = 59 桁）。
-        let screen = sized_screen(&state, 140, MIN_HEIGHT);
+        // 広い端末（右端が2列のままの 129 列）では上限が広がってキーが切れず、件名も長く出る（キー 25 桁、件名 73 − 25 = 48 桁）。
+        let screen = sized_screen(&state, 129, MIN_HEIGHT);
         let lines: Vec<&str> = screen.lines().collect();
-        let wide = "長い件名の課題です。ここから先は切れるかもしれない文字列が…";
-        assert_eq!(Line::raw(wide).width(), 59);
+        let wide = ellipsis(summary, 48);
+        assert_eq!(wide, "長い件名の課題です。ここから先は切れるかもしれ…");
         assert!(
             lines[3].contains(&format!(" {long_key} {wide} ")),
             "{screen}"
@@ -2523,7 +2583,7 @@ mod tests {
             (
                 ListColumns::PriorityUpdated,
                 "│  種別       キー              件名                        担当者     状態       優先度 更新日    │",
-                "未対応     →    2026-12-01│",
+                "未対応       →    2026-12-01│",
                 (17_u16, 27_u16),
             ),
             // 組2: 右端 24、キーと件名 36。キーの上限は 11 桁。
@@ -2572,6 +2632,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn list_shows_two_sets_from_130_columns_and_all_sets_from_180_columns() {
+        let mut state = list_with_rows(&[("タスク", "AAA-1", "件名", "未対応")]);
+        let all = "優先度 更新日     カテゴリー マイルストーン 開始日     期限日     登録者     登録日    │";
+        for columns in ListColumns::ORDER {
+            state.list_columns = columns;
+            let screen = sized_screen(&state, 180, MIN_HEIGHT);
+            let lines: Vec<&str> = screen.lines().collect();
+            assert!(lines[2].ends_with(all), "{columns:?} {screen}");
+            assert!(
+                lines[2].starts_with("│  種別       キー  件名 "),
+                "{screen}"
+            );
+        }
+        // 130〜179 列では選んだ組を含む2組の4列（1と2、3と4）。129 列では選んだ組の2列だけ。
+        let header = |state: &State, width: u16| {
+            sized_screen(state, width, MIN_HEIGHT)
+                .lines()
+                .nth(2)
+                .unwrap()
+                .to_string()
+        };
+        let first = "優先度 更新日     カテゴリー マイルストーン│";
+        let second = "開始日     期限日     登録者     登録日    │";
+        for (columns, expected) in [
+            (ListColumns::PriorityUpdated, first),
+            (ListColumns::CategoryMilestone, first),
+            (ListColumns::StartDue, second),
+            (ListColumns::CreatedUserCreated, second),
+        ] {
+            state.list_columns = columns;
+            for width in [130, 179] {
+                let line = header(&state, width);
+                assert!(line.ends_with(expected), "{columns:?} {width} {line}");
+                assert!(line.starts_with("│  種別       キー  件名 "), "{line}");
+            }
+        }
+        let line = header(&state, 129);
+        assert!(line.ends_with("登録者     登録日    │"), "{line}");
+        assert!(!line.contains("開始日"), "{line}");
+    }
+
+    #[test]
+    fn readable_lightens_only_dark_colors() {
+        assert_eq!(
+            readable(Color::Rgb(0x99, 0, 0)),
+            Color::Rgb(0xc1, 0x66, 0x66)
+        );
+        assert_eq!(
+            readable(Color::Rgb(0x7e, 0xa8, 0x00)),
+            Color::Rgb(0x7e, 0xa8, 0x00)
+        );
+        assert_eq!(readable(Color::Rgb(0, 0, 0)), Color::Rgb(0x66, 0x66, 0x66));
+        assert_eq!(
+            readable(Color::Rgb(255, 255, 255)),
+            Color::Rgb(255, 255, 255)
+        );
     }
 
     #[test]
