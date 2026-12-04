@@ -37,7 +37,14 @@ pub struct IssueRow {
     pub key: String,
     /// 課題のプロジェクトの ID。全プロジェクトの検索では課題ごとに違いうる。
     pub project_id: u64,
+    pub issue_type: String,
+    /// Backlog の色（`#rrggbb`）。ないときは空文字。
+    pub issue_type_color: String,
     pub status: String,
+    pub status_color: String,
+    pub priority: String,
+    /// 優先度の ID。矢印はこれで決める（名前は言語で変わる）。
+    pub priority_id: Option<u64>,
     pub assignee: String,
     /// API の値のまま。
     pub updated: String,
@@ -2438,10 +2445,19 @@ pub fn parse_issues(value: &Value) -> Option<Vec<IssueRow>> {
         .iter()
         .map(|issue| {
             issue.as_object()?;
+            let color = |key: &str| issue.get(key).map(|v| text(v, "color")).unwrap_or_default();
             Some(IssueRow {
                 key: text(issue, "issueKey"),
                 project_id: issue.get("projectId")?.as_u64()?,
+                issue_type: name(issue, "issueType"),
+                issue_type_color: color("issueType"),
                 status: name(issue, "status"),
+                status_color: color("status"),
+                priority: name(issue, "priority"),
+                priority_id: issue
+                    .get("priority")
+                    .and_then(|v| v.get("id"))
+                    .and_then(Value::as_u64),
                 assignee: name(issue, "assignee"),
                 updated: text(issue, "updated"),
                 summary: text(issue, "summary"),
@@ -2489,7 +2505,12 @@ mod tests {
             .map(|i| IssueRow {
                 key: format!("{prefix}-{i}"),
                 project_id: 1,
+                issue_type: "タスク".to_string(),
+                issue_type_color: "#7ea800".to_string(),
                 status: "未対応".to_string(),
+                status_color: "#ed8077".to_string(),
+                priority: "中".to_string(),
+                priority_id: Some(3),
                 assignee: String::new(),
                 updated: "2026-12-01T00:00:00Z".to_string(),
                 summary: format!("件名 {i}"),
@@ -4695,6 +4716,34 @@ mod tests {
         assert_eq!(detail.issue_type_color, "");
         assert_eq!(detail.priority, "");
         assert_eq!(detail.priority_id, None);
+    }
+
+    #[test]
+    fn parse_issues_takes_type_status_colors_and_priority() {
+        let issues = serde_json::json!([
+            {
+                "issueKey": "AAA-1", "projectId": 1, "summary": "件名",
+                "issueType": {"id": 41, "name": "バグ", "color": "#990000"},
+                "status": {"id": 11, "name": "未対応", "color": "#ed8077"},
+                "priority": {"id": 2, "name": "高"},
+                "assignee": {"name": "担当"}, "updated": "2026-12-01T00:00:00Z"
+            },
+            {"issueKey": "AAA-2", "projectId": 1}
+        ]);
+        let rows = parse_issues(&issues).unwrap();
+        assert_eq!(rows[0].issue_type, "バグ");
+        assert_eq!(rows[0].issue_type_color, "#990000");
+        assert_eq!(rows[0].status, "未対応");
+        assert_eq!(rows[0].status_color, "#ed8077");
+        assert_eq!(rows[0].priority, "高");
+        assert_eq!(rows[0].priority_id, Some(2));
+        assert_eq!(rows[0].assignee, "担当");
+        // 値がないときは空文字と None。
+        assert_eq!(rows[1].issue_type, "");
+        assert_eq!(rows[1].issue_type_color, "");
+        assert_eq!(rows[1].status_color, "");
+        assert_eq!(rows[1].priority, "");
+        assert_eq!(rows[1].priority_id, None);
     }
 
     #[test]
