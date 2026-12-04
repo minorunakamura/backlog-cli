@@ -1257,7 +1257,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: なし。開発用スペースに残っている `[bl-verify] wi37` の課題（優先度 高・中・低。Work Item #36 の節の準備と同じ形で作った課題）を使う。`"$BL" issue list -p "$P" --status all wi37 --json` の `total` が 0 のときだけ、Work Item #36 の節の準備で `TAG="[bl-verify] wi37 $(date +%Y%m%d-%H%M%S)"`、本文 `wi37 優先度 $id` として優先度ごとに1件、最大3件だけ作る（他の課題とプロジェクトの設定は変更しない。削除はできないので課題は残る）。`bl` は GET だけ。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。R1〜R3 は pane のシェルで `stty cols 100` としてから `bl` を起動し、100 列で見る。R4 は pane の実際の幅（`hc get "$TT" | jq .cols`、100 より広いこと）で起動する。`stty cols` は pane の実際の幅より広げない（端末が折り返して画面が崩れる）。pane が 100 桁しかないときは `HA do pane.resize --pane "$PANE" --direction left --px <px>` で広げる（pane が画面に出ていないと `that pane isn't on screen` で失敗する。そのときは別の pane の配置で試し、広げられなければ R4 を「未確認（pane を広げられない）」と record に書く）。
 - 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
-- 一覧の列（設計書「画面構成」の課題一覧の画面）: 見出しは `種別  キー  件名  担当者  状態  優先度  更新日`。幅は 選択の記号 2、種別 10、キー 可変、件名 残り、担当者 10、状態 10、優先度 6、更新日 10、列の間 1 ずつ（6）。キーの列は表示中のページで一番長いキーの幅（4 桁以上）で、上限は件名に 25 桁残る幅（100 列で 19 桁）。件名はセルに入らなければ末尾が `…`（表示幅で数える。全角は2桁）。種別と状態は、色ありでは名前を前後の空白なしで中央に置き（セルの塗りは `hc read` では見えない）、`NO_COLOR` では `[名前]` を左に寄せる。セルより長い名前は切れる（`…` は件名だけ）。優先度は ID 2 `↑`、3 `→`、4 `↓` の矢印だけ（それ以外は名前）。更新日は JST の日付 `YYYY-MM-DD` だけ。
+- 一覧の列（設計書「画面構成」の課題一覧の画面）: 見出しは `種別  キー  件名  担当者  状態  優先度  更新日`。幅は 選択の記号 2、種別 10、キー 可変、件名 残り、担当者 10、状態 10、優先度 6、更新日 10、列の間 1 ずつ（6）。キーの列は表示中のページで一番長いキーの幅（4 桁以上）で、上限は件名に 25 桁残る幅（100 列で 19 桁）。件名はセルに入らなければ末尾が `…`（表示幅で数える。全角は2桁）。種別と状態は、色ありでは名前を前後の空白なしで中央に置き（セルの塗りは `hc read` では見えない）、`NO_COLOR` では `[名前]` を左に寄せる。セルより長い名前は切れる（`…` は件名だけ）。優先度は ID 2 `↑`、3 `→`、4 `↓` の矢印だけを列の中央（6 桁のセルの左に 2 桁）に置く（それ以外は名前を左寄せ）。更新日は JST の日付 `YYYY-MM-DD` だけ。
 
 ### 準備
 
@@ -1305,3 +1305,62 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 開発用スペースに長いキー（上限 19 桁を超える）や 10 桁を超える種別・状態の名前がなければ、それらの切れ方は実データでは確かめられない。record に「未確認（実データにない）」と書き、自動テストに任せる。
 - 自動テストが担う保証: 応答の読み取り（`tui::state::tests::parse_issues_takes_type_status_colors_and_priority`）、見出しと列の順、キーの幅、バッジの全幅の塗りと白い文字、矢印の色、日付だけの更新日、`NO_COLOR` で `[名前]` と色なし、1ページ20件が 100×25 に収まること（`tui::view::tests::list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`）、バッジの中央（空きが奇数なら右が1桁多い）と長い名前が左から出て切れること、`NO_COLOR` の左寄せ（`list_badges_fill_the_cell_and_center_the_name_or_cut_a_long_name`）、キーの幅（短い、長い、上限で切れる）、件名の `…`、100 列で件名 25 桁以上、140 列で件名が長くなる（`list_key_column_fits_the_longest_key_on_the_page_up_to_leaving_25_columns_for_the_summary`）、表示幅での `…`（`ellipsis_cuts_by_display_width_and_ends_with_an_ellipsis`）、矢印と色（`priority_arrow_uses_the_priority_id_and_no_color_without_color`）、詳細のパネルのバッジ（`badge_uses_backlog_color_and_only_brackets_without_color`。変えていない）。
+
+## Work Item #42: 課題一覧の右端の2列の切替
+
+- 担当: C1〜C7 は Agent（Worker が実行し、Root が自分で再実行して照合する）。C8（最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）の `issue list --json`。実 Backlog の `default` profile。
+- 書込み: なし。`bl` は GET だけ。開発用スペースに残っている `[bl-verify] wi37` の課題をそのまま使う（ないときは Work Item #37 の節の「書込み」のとおり作る）。プロジェクトの設定（カテゴリーやマイルストーンの作成）と既存の課題の値は変更しない。1ページ目の課題にカテゴリー、マイルストーン、開始日、期限日が1つもなければ、その組では空欄の確認だけになり、値がある行は「未確認（実データにない）」と record に書く（自動テストに任せる）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。pane のシェルで `stty cols 100` としてから `bl` を起動し、100 列で見る。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。照合の形と `list-rows.sh` は Work Item #37 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- 列の組（設計書「画面構成」の課題一覧の画面）: 右端の2列（優先度と更新日の位置）は課題一覧の画面で `]` を押すと次、`[` で前の組に変わる。組 1 `優先度  更新日`（起動時。6、10 桁）、組 2 `カテゴリー  マイルストーン`（10、14 桁。名前を `, ` でつなぐ）、組 3 `開始日  期限日`（10、10 桁。JST の日付だけ）、組 4 `登録者  登録日`（10、10 桁。登録日は JST の日付だけ）。空の値は空欄。他の列は変わらず、キーと件名の幅は Work Item #37 と同じ規則（件名に 25 桁残す）で、右端の2列の幅の分だけ変わる。`]` `[` は取得しない。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+L=$PWD/.pi/skills/verify-project/scripts/list-rows.sh
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+$R "$EV" wi37-expected "$BL" issue list -p "$P" --status all wi37 --json
+jq -r '.total' "$EV/wi37-expected.stdout"   # 0 なら Work Item #37 の節の「書込み」のとおり作る
+$R "$EV" list-expected "$BL" issue list -p "$P" --status all --json   # 一覧の1ページ目の期待
+# 1ページ目に値がある件数（0 の項目は空欄の確認だけになる）
+jq -r '[.items[:20][]] | "category \(map(select((.category // []) != [])) | length) milestone \(map(select((.milestone // []) != [])) | length) startDate \(map(select(.startDate != null)) | length) dueDate \(map(select(.dueDate != null)) | length)"' "$EV/list-expected.stdout" | tee "$EV/values.txt"
+```
+
+`list-rows.sh <list-json> <桁> <color|no-color> <組>` の4番目の引数で、右端の2列の期待を組ごとに作る（省略時は組 1）。右端の値が空の列は正規表現に入れない（空欄は見出しと値のある行で確かめる）。照合は Work Item #37 の節と同じ形で、`<case>`、`<桁>`=100、`<mode>`=`color` と組を渡す:
+
+```sh
+$L "$EV/list-expected.stdout" 100 color <組> > "$EV/<case>-expected.txt"; head -1 "$EV/<case>-expected.txt"
+tail -n +2 "$EV/<case>-expected.txt" | while IFS="$(printf '\t')" read -r key kind re; do
+  grep -qE "$re" "$EV/<case>.screen" && echo "OK $key $kind" || echo "MISMATCH $key"; done
+```
+
+### C. 操作と期待結果
+
+見出しの確かめ方: `grep -cE '<見出しの正規表現>' "$EV/<case>.screen"` が 1。組 1 は `種別 +キー +件名 +担当者 +状態 +優先度 +更新日`、組 2 は `種別 +キー +件名 +担当者 +状態 +カテゴリー +マイルストーン`、組 3 は `種別 +キー +件名 +担当者 +状態 +開始日 +期限日`、組 4 は `種別 +キー +件名 +担当者 +状態 +登録者 +登録日`。
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| C1 起動時は組 1 | `hc send "$TT" "clear; cd $T/work && stty cols 100 && $BLT"`、4秒後に `c1-set1` | 見出しが組 1。全行が組 1 の照合で `OK`（Work Item #37 の R2 と同じ） | 見出しの grep、`list-rows.sh ... 1` の照合 |
+| C2 `]` で組 2 | `hc keys "$TT" ]`、1秒後に `c2-set2` | 見出しが組 2（`カテゴリー マイルストーン`）。全行が組 2 の照合で `OK`（カテゴリーとマイルストーンの名前を `, ` でつないだもの。空は空欄）。キーと件名の列の並びは同じで、件名の幅が組 1 より 8 桁狭い（`summary_width` の差。キーの上限に当たればキーが切れる）。タイトルに `取得中` が出ない | 見出しの grep、照合、`head -1` の比較、`grep -c 取得中` が 0 |
+| C3 `]` で組 3 | `hc keys "$TT" ]`、1秒後に `c3-set3` | 見出しが組 3（`開始日 期限日`）。全行が組 3 の照合で `OK`（JST の日付 `YYYY-MM-DD`。空は空欄） | 見出しの grep、照合 |
+| C4 `]` で組 4 | `hc keys "$TT" ]`、1秒後に `c4-set4` | 見出しが組 4（`登録者 登録日`）。全行が組 4 の照合で `OK`（登録者の名前と JST の登録日） | 見出しの grep、照合 |
+| C5 `]` で組 1 へ巡回、`[` で逆 | `hc keys "$TT" ]`、1秒後に `c5a-wrap`。`hc keys "$TT" [`、1秒後に `c5b-back4`。`hc keys "$TT" [ [ [`、1秒後に `c5c-back1` | c5a: 組 1 の見出し。c5b: 組 4 の見出し。c5c: 組 1 の見出し（4 → 3 → 2 → 1）。各画面の行は c1、c4 と同じ照合で `OK` | 見出しの grep。c5b は組 4、c5a と c5c は組 1 の照合 |
+| C6 組の保持と他のキー | `hc keys "$TT" ]`（組 2）。5秒あけて `hc keys "$TT" r`、3秒後に `c6a-refreshed`。総数が 21 件以上なら `hc keys "$TT" n`、3秒後に `c6b-next`、`hc keys "$TT" p`、1秒後に `c6c-prev`。続けて `hc keys "$TT" enter`、3秒後に `hc keys "$TT" ]`、`hc keys "$TT" esc`、1秒後に `c6d-after-detail` | c6a: 再取得の後も組 2 の見出し。c6b: 2ページ目でも組 2 の見出し。c6c: 1ページ目に戻って組 2。c6d: 詳細の画面で押した `]` は効かず、一覧に戻ると組 2 のまま | 見出しの grep。総数が 20 件以下なら c6b、c6c は「未確認（ページが1つ）」と record に書く |
+| C7 終了と起動し直し | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`c7a-after-q`。`hc send "$TT" "clear; stty cols 100 && $BLT"`、4秒後に `c7b-restart`、`hc keys "$TT" q` | c7a: `bl exit=0`。c7b: 起動し直すと組 1 の見出し（保存しない） | 画面、見出しの grep |
+| C8 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題一覧で `]` `[` を押す | 右端の2列が組のとおりに変わり、読める | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`*-expected.txt`、`list-expected.*`、`wi37-expected.*`、`values.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの見出しと照合の結果、組ごとの `key_width` と `summary_width`、`values.txt`（値がある件数）、値があって確かめた行の課題キー、429 の有無、未確認の範囲（値が実データにない組の値のある行、2ページ目、C8）を書く。
+
+### 注意
+
+- 検索のダイアログとプロジェクトの切替での組の保持は、自動テストが担う（実操作は再取得とページの移動、詳細の画面から戻ることだけ）。
+- 自動テストが担う保証: `]` で 1 → 2 → 3 → 4 → 1、`[` で逆、課題一覧のフォーカス以外（ポップアップ、詳細、コメント、検索のダイアログの入力）では組が変わらない、取得しない、ページの移動、再取得、検索、プロジェクトの切替で組を保つ（`tui::state::tests::list_columns_cycle_with_brackets_only_on_the_issue_list_and_stay_across_reloads`）、応答の読み取り（複数のカテゴリーとマイルストーン、日付、登録者、値がないときの空）（`tui::state::tests::parse_issues_takes_categories_milestones_dates_and_created_user_or_leaves_them_empty`）、組ごとの見出しと値（`, ` でつなぐ、JST の日付、制御文字の無害化、空欄）とキーと件名の幅の規則（`tui::view::tests::list_right_columns_switch_headers_and_values_and_keep_the_key_and_summary_rule`）。組 1 の列は Work Item #37 の節の自動テストのまま。
