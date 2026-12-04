@@ -14,7 +14,7 @@ use time::format_description::well_known::Rfc3339;
 use super::state::{
     Candidate, ChangeTag, Comment, CommentChange, CommentWindow, CreateCandidates, CreateField,
     CreateForm, CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, ListColumns,
-    NewIssue, SearchDialog, SearchField, State,
+    NewIssue, Project, SearchDialog, SearchField, State,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -54,7 +54,7 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         Constraint::Length(1),
     ])
     .areas(area);
-    draw_header(frame, state, title, &style);
+    draw_header(frame, state, title);
     // 詳細の画面は詳細とコメントを 2:1 で上下に置く。課題一覧の画面は一覧が本文の領域を全部使う。
     let limits = if state.focus.on_detail_screen() {
         let [detail, comments] =
@@ -846,7 +846,6 @@ fn draw_too_small(frame: &mut Frame, area: Rect) {
 }
 
 struct Styles {
-    title: Style,
     focused: Style,
     selected: Style,
     error: Style,
@@ -858,14 +857,12 @@ impl Styles {
         let reversed = Style::new().add_modifier(Modifier::REVERSED);
         if color {
             Styles {
-                title: bold.fg(Color::Black).bg(Color::Cyan),
                 focused: Style::new().fg(Color::Cyan),
                 selected: reversed,
                 error: Style::new().fg(Color::Red),
             }
         } else {
             Styles {
-                title: reversed,
                 focused: bold,
                 selected: reversed,
                 error: bold,
@@ -883,8 +880,13 @@ fn panel<'a>(title: String, focused: bool, style: &Styles) -> Block<'a> {
     }
 }
 
-/// 上端の1行: スペース名、表示中のプロジェクト、日時の注記。
-fn draw_header(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
+/// プロジェクトの表示 `名前 (KEY)`。ヘッダーとポップアップで使う。
+fn project_label(project: &Project) -> String {
+    format!("{} ({})", one_line(&project.name), one_line(&project.key))
+}
+
+/// 上端の1行: 左に表示中のプロジェクト、右端にスペース名。
+fn draw_header(frame: &mut Frame, state: &State, area: Rect) {
     let space = state
         .space_name
         .as_deref()
@@ -892,26 +894,28 @@ fn draw_header(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         .unwrap_or_default();
     let project = match &state.issue_list {
         Some(list) => match &list.resolved {
-            Some(r) => format!("{} {}", one_line(&r.project.key), one_line(&r.project.name)),
+            Some(r) => project_label(&r.project),
             None => one_line(&list.project),
         },
-        None => "未選択".to_string(),
+        None => "プロジェクト未選択".to_string(),
     };
-    frame.render_widget(
-        Line::from(vec![
-            Span::styled(" bl ", style.title),
-            Span::raw(format!(" {space}  プロジェクト: {project}  （JST）")),
-        ]),
-        area,
-    );
+    let space = Line::raw(format!(" {space} ")).right_aligned();
+    let space_width = u16::try_from(space.width()).unwrap_or(u16::MAX);
+    let [left, right] =
+        Layout::horizontal([Constraint::Min(0), Constraint::Length(space_width)]).areas(area);
+    frame.render_widget(Line::raw(format!(" {project}")), left);
+    frame.render_widget(space, right);
 }
 
 /// プロジェクトのポップアップ。本文の領域の中央に重ねる。
+/// 一番上が検索の欄、その下が絞り込んだ一覧。
 fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
-    let rows = u16::try_from(state.projects.len()).unwrap_or(u16::MAX);
+    let projects = state.filtered_projects();
+    let rows = u16::try_from(projects.len()).unwrap_or(u16::MAX);
+    // 罫線（上下）と検索の欄の行。一覧が空でも検索の欄は出す。
     let area = body.centered(
         Constraint::Length(body.width.min(60)),
-        Constraint::Length(rows.saturating_add(2).clamp(3, body.height)),
+        Constraint::Length(rows.saturating_add(3).min(body.height)),
     );
     frame.render_widget(Clear, area);
     let title = if state.projects_pending.is_some() {
@@ -919,23 +923,27 @@ fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
     } else {
         " プロジェクト ".to_string()
     };
-    let items: Vec<ListItem> = state
-        .projects
+    let block = panel(title, true, style);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let [input_area, list_area] =
+        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+    draw_input(
+        frame,
+        Span::raw("検索: "),
+        &state.project_filter,
+        true,
+        input_area,
+    );
+    let items: Vec<ListItem> = projects
         .iter()
-        .map(|p| {
-            ListItem::new(Line::from(vec![
-                Span::styled(one_line(&p.key), Style::new().add_modifier(Modifier::BOLD)),
-                Span::raw(" "),
-                Span::raw(one_line(&p.name)),
-            ]))
-        })
+        .map(|p| ListItem::new(project_label(p)))
         .collect();
     let mut list_state = ListState::default().with_selected(Some(state.project_cursor));
     let list = List::new(items)
-        .block(panel(title, true, style))
         .highlight_symbol("> ")
         .highlight_style(style.selected);
-    frame.render_stateful_widget(list, area, &mut list_state);
+    frame.render_stateful_widget(list, list_area, &mut list_state);
 }
 
 /// 課題一覧の列の幅。選択の記号（`> `）と、7 列の間の 6 桁も含めて件名の幅を計算する。
@@ -1558,9 +1566,9 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
             " ↑↓/jk 候補  Space 選択  Tab/Shift+Tab 項目  Enter 検索  Esc 取消  Ctrl+C 終了",
         ),
         (None, Focus::Projects) if state.issue_list.is_some() => {
-            Line::raw(" ↑↓選択 Enter開く r再取得 Esc閉じる s設定 q終了")
+            Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了")
         }
-        (None, Focus::Projects) => Line::raw(" ↑↓選択 Enter開く r再取得 s設定 q終了"),
+        (None, Focus::Projects) => Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了"),
         (None, Focus::Issues) => Line::raw(
             " ↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了",
         ),
@@ -2162,7 +2170,7 @@ mod tests {
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         let lines: Vec<&str> = screen.lines().collect();
         assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
-        assert!(lines[0].starts_with(" bl "), "{screen}");
+        assert!(lines[0].starts_with(" 名前 (AAA)"), "{screen}");
         assert!(screen.contains(" 検索 "), "{screen}");
         assert!(screen.contains("キーワード: 検索"), "{screen}");
         assert!(screen.contains("全プロジェクト: [ ]"), "{screen}");
@@ -2179,13 +2187,13 @@ mod tests {
         assert!(screen.starts_with("端末が小さすぎます"), "{screen}");
         assert!(screen.contains("100x25 以上に広げてください"), "{screen}");
         assert!(screen.contains("現在 99x40"), "{screen}");
-        assert!(!screen.contains(" bl "), "{screen}");
+        assert!(!screen.contains("名前 (AAA)"), "{screen}");
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT - 1);
         assert!(screen.contains("現在 100x24"), "{screen}");
         // 広げると元の画面に戻る。
         press(&mut state, KeyCode::Esc);
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
-        assert!(screen.starts_with(" bl "), "{screen}");
+        assert!(screen.starts_with(" 名前 (AAA)"), "{screen}");
         assert!(!screen.contains("端末が小さすぎます"), "{screen}");
     }
 
@@ -2216,11 +2224,11 @@ mod tests {
         let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
         let screen = buffer_text(&buffer);
         let lines: Vec<&str> = screen.lines().collect();
-        assert!(
-            lines[0].starts_with(" bl  スペース  プロジェクト: AAA 名前  （JST）"),
+        assert_eq!(
+            lines[0],
+            format!(" 名前 (AAA){}スペース ", " ".repeat(100 - 11 - 9)),
             "{screen}"
         );
-        assert_eq!(screen.matches("（JST）").count(), 1, "{screen}");
         // キーの列はページで一番長いキー（`AAA-100`）の 7 桁、件名は残りの 37 桁。
         assert_eq!(
             lines[2],
@@ -2596,11 +2604,70 @@ mod tests {
             )),
         });
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
-        assert!(screen.contains("プロジェクト: 未選択"), "{screen}");
+        let lines: Vec<&str> = screen.lines().collect();
+        assert!(lines[0].starts_with(" プロジェクト未選択 "), "{screen}");
+        assert!(lines[0].ends_with(" スペース "), "{screen}");
         assert!(screen.contains(" プロジェクト "), "{screen}");
-        assert!(screen.contains("> AAA AAA の名前\\u{1b}"), "{screen}");
-        assert!(screen.contains("BBB BBB の名前"), "{screen}");
-        assert!(screen.contains("Enter開く"), "{screen}");
+        assert!(screen.contains("│検索: "), "{screen}");
+        assert!(screen.contains("> AAA の名前\\u{1b} (AAA)"), "{screen}");
+        assert!(screen.contains("BBB の名前\\u{1b} (BBB)"), "{screen}");
+        assert_eq!(
+            lines[usize::from(MIN_HEIGHT) - 1].trim_end(),
+            " 文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了",
+            "{screen}"
+        );
+
+        // 入力で絞り込み、一致がなければ一覧は空で検索の欄だけが残る。
+        for c in "bb".chars() {
+            press(&mut state, KeyCode::Char(c));
+        }
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│検索: bb"), "{screen}");
+        assert!(screen.contains("> BBB の名前"), "{screen}");
+        assert!(!screen.contains("AAA の名前"), "{screen}");
+        press(&mut state, KeyCode::Char('x'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│検索: bbx"), "{screen}");
+        assert!(!screen.contains("の名前"), "{screen}");
+    }
+
+    #[test]
+    fn header_shows_project_name_and_key_left_and_space_name_right() {
+        let mut state = state_with_detail(true, "本文");
+        press(&mut state, KeyCode::Esc);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let header = screen.lines().next().unwrap();
+        assert!(header.starts_with(" 名前 (AAA) "), "{screen}");
+        assert!(header.ends_with(" スペース "), "{screen}");
+        assert!(!screen.contains(" bl "), "{screen}");
+        assert!(!screen.contains("（JST）"), "{screen}");
+        assert!(!screen.contains("プロジェクト: "), "{screen}");
+        // 課題一覧のパネルのタイトルは変わらない。
+        assert!(screen.contains(" 課題 AAA "), "{screen}");
+
+        // P で開いたポップアップの案内は、閉じられることを含む。
+        press(&mut state, KeyCode::Char('P'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert!(screen.contains(" プロジェクト（取得中） "), "{screen}");
+        assert!(screen.contains("> 名前 (AAA)"), "{screen}");
+        assert_eq!(
+            lines[usize::from(MIN_HEIGHT) - 1].trim_end(),
+            " 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了",
+            "{screen}"
+        );
+
+        // 名前の解決の前は、指定したキーか ID をそのまま出す。
+        let (state, _) = State::new(
+            Some("BBB".to_string()),
+            Vec::new(),
+            IssueCreateSettings::default(),
+        );
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(
+            screen.lines().next().unwrap().starts_with(" BBB "),
+            "{screen}"
+        );
     }
 
     /// `state_with_detail` で作成のフォームを開き、候補と設定の初期値（種別 タスク、優先度 中、担当者 自分）が届いた状態。
@@ -2709,7 +2776,7 @@ mod tests {
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         let lines: Vec<&str> = screen.lines().collect();
         assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
-        assert!(lines[0].starts_with(" bl "), "{screen}");
+        assert!(lines[0].starts_with(" 名前 (AAA)"), "{screen}");
         assert!(screen.contains(" 課題の作成 AAA "), "{screen}");
         assert!(screen.contains("件名*: 日本語の件名"), "{screen}");
         assert!(screen.contains("開始日: "), "{screen}");
@@ -2866,7 +2933,7 @@ mod tests {
         press(&mut state, KeyCode::Esc);
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains(" 課題の更新 AAA-1 "), "{screen}");
-        assert!(lines[0].starts_with(" bl "), "{screen}");
+        assert!(lines[0].starts_with(" 名前 (AAA)"), "{screen}");
 
         // 本文の違いが末尾の改行だけなら、プレビューが同じでも違いがあると出す。
         state.update(Msg::EditorClosed {
