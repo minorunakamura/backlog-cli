@@ -1,6 +1,7 @@
 #!/bin/sh
-# TUI の課題一覧の各行の期待（Work Item #37、#42 の節）。`bl-cli issue list --json` の先頭 20 件から、
-# 端末の幅 <cols> での行の正規表現を作る。列は 種別 キー 件名 担当者 状態 と、右端の2列の組 <set>
+# TUI の課題一覧の各行の期待（Work Item #37、#42 の節）。`bl-cli issue list --limit 100 --json`（1ページ 100 件）から、
+# 端末の幅 <cols> での行の正規表現を作る。キーの列の幅は全件（ページ）の一番長いキーで決め、行の期待は 25 行の端末で
+# 見える先頭 20 件だけを作る。列は 種別 キー 件名 担当者 状態 と、右端の2列の組 <set>
 # （1 優先度 更新日、2 カテゴリー マイルストーン、3 開始日 期限日、4 登録者 登録日。省略時は 1）。
 # 使い方: list-rows.sh <issue-list-json> <cols> <color|no-color> [<set>]
 # 出力: 1行目 `key_width <キーの列の幅> summary_width <件名の列の幅>`、続いて 1課題1行 `<キー><TAB><ellipsis|full><TAB><grep -E の正規表現>`。
@@ -32,7 +33,7 @@ jq -r --argjson cols "$cols" --arg mode "$mode" --argjson set "$set" '
   ({"1": [6, 10], "2": [10, 14], "3": [10, 10], "4": [10, 10]}[$set | tostring]) as $rw
   | [.items[:20][]] as $items
   | ($cols - 2 - 2 - 6 - 10 - 10 - 10 - $rw[0] - $rw[1]) as $ks
-  | ([4, ($items[] | .issueKey | width)] | max) as $longest
+  | ([4, (.items[] | .issueKey | width)] | max) as $longest
   | ([$longest, $ks - 25] | min) as $kw
   | ($ks - $kw) as $sw
   | "key_width \($kw) summary_width \($sw)",

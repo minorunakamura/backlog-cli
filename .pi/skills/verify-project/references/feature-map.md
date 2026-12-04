@@ -487,7 +487,7 @@ n0=$(cl l0)   # 作成直後は 0
 
 - 担当: T1〜T12 は Agent（Worker が実行し、Root が自分で再実行して照合する）。T13 はユーザー。
 - 入口: `bl`（`target/debug/bl`）を、herdr の pane の中のシェルで起動する。実 Backlog の `default` profile。製品は GET だけ。
-- 書込み: 準備の `scripts/seed-pages.sh` だけが、課題が2ページ（21件）に足りないときに、足りない件数の検証用の課題を作る（件名 `[bl-verify] blverifypages <日時>-<連番>`）。足りていれば作らない。削除はできないので課題は残る。
+- 書込み: なし（`bl` は GET だけ）。1ページは 100 件（Work Item #43 以降）なので、2ページ目の確認には 101 件が要る。検証のために課題を大量に作らない。総数が 100 件以下なら、2ページ目を使うケース（T3、T5）は「未確認（ページが1つ）」と record に書く。
 - 前提: SKILL.md の前提に加えて、Pi が Herdr の desktop app（herdr-app）の pane の中で動いている（`HC_TERMINAL_ID` が空でない）。`herdr-app` と `hc` がある。なければ BLOCKED（tmux で代用しない）。先頭のプロジェクトに状態が2つ以上ある。操作の前に `herdr-app --skill` と `hc --skill` を読む。
 - 読替え: Issue/Plan の `HERDR_ENV=1` と `herdr pane` は旧 herdr のもの。herdr-app ではそれぞれ `HC_TERMINAL_ID` と `herdr-app do pane.*` / `hc send|keys|read` に読み替える。
 - 課題の検索 API（`/issues`、`/issues/count`）は1分15回程度の制限がある。`bl` は課題一覧の取得1回で最大2回使う（件数を取るとき）。ページ移動と再取得のケースは5秒以上あけて行う。HTTP 429（画面の下の行に `API エラー: ...（HTTP 429）`）になったケースは失敗とせず、60秒待ってそのケースだけやり直し、record に書く。
@@ -500,7 +500,7 @@ R=$PWD/.pi/skills/verify-project/scripts/run-case.sh
 BLT=$PWD/target/debug/bl
 "$BL" --version && "$BLT" --version
 P=$("$BL" project list --json | jq -r '.items[0].projectKey')
-.pi/skills/verify-project/scripts/seed-pages.sh "$BL" "$P" | tee "$EV/seed-pages.txt"   # "total <作成前> created <作った数>"
+"$BL" issue list -p "$P" --status all --limit 1 --json | jq .total | tee "$EV/total.txt"   # 101 以上なら2ページ目がある
 ST2N=$("$BL" status list -p "$P" --json | jq -r '.items[1].name')
 mkdir -p "$T/work/.backlog" "$T/work-bad/.backlog"
 jq -n --arg p "$P" --arg s "$ST2N" '{project:$p, issue:{list:{status:[$s]}}}' > "$T/work/.backlog/settings.json"
@@ -536,10 +536,10 @@ hc read "$TT" --lines 0      # KEY_SET と、stty size（行 桁）が出てい�
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | T1 起動 | `hc send "$TT" "clear; $BLT"`、3秒後に `"$S" "$EV" t1-start "$TT"` | 1行目に ` bl `、スペース名、`プロジェクト: 未選択`、`（JST）`。本文の領域の中央に「プロジェクト」のポップアップが開いていて、`$P` とプロジェクト名、先頭に `> `。その下の「課題」の枠に「プロジェクトを選んでください」。最下行にポップアップのキーの案内（`Enter開く`） | 画面のテキスト（`grep -F "$P"`）。スペース名は `"$BL"` にないので、画面に出ていることだけを見る |
-| T2 プロジェクトの選択 | `hc keys "$TT" enter`、3秒後に `t2-issues` | ポップアップが閉じ、ヘッダーに `プロジェクト: $P <名前>`。課題一覧が本文の領域を全部使い、タイトルが `課題 $P  ページ 1/N（M件）`（M は `"$BL" issue list -p "$P" --status all --json` の `total`、N は M/20 の切上げ）。見出し `種別 キー 件名 担当者 状態 優先度 更新日`（Work Item #37 以降。行の列の形は Work Item #37 の節。それ以前は `キー 状態 担当者 更新日時 件名`）と、20件（M<20 なら M 件）の行。並びは `"$BL" issue list -p "$P" --status all --json` の `.items[].issueKey` と同じ（更新日時の降順）。更新日の列は JST の日付 `YYYY-MM-DD`（Work Item #37 以降。時刻は出ない）。先頭行に `> ` | 画面の行のキーと `jq -r '.items[].issueKey'` の比較、タイトルの件数 |
-| T3 ページの前後 | `hc keys "$TT" down down down`（4行目を選ぶ。`t3a-selected`）。5秒後に `hc keys "$TT" n`、3秒後に `t3b-next`。`hc keys "$TT" p`、すぐに `t3c-prev`。`hc keys "$TT" n`、すぐに `t3d-next-again` | t3b: タイトルが `ページ 2/N`、行は `--offset 20` の結果（`"$BL" issue list -p "$P" --status all --offset 20 --json`）。t3c: `ページ 1/N`、選択（`> `）が t3a と同じ4行目の課題。待たずに表示される。t3d: 2ページ目がすぐ表示される | 画面の `> ` の行のキー、タイトル。取得し直さないこと（要求の数）は画面では観測しにくいので、自動テスト `tui::state::tests::returning_to_visited_page_keeps_selection_without_fetching` が保証する。ここでは「`取得中` を経ずに即座に切り替わり、選択位置が残る」ことを見る |
+| T2 プロジェクトの選択 | `hc keys "$TT" enter`、3秒後に `t2-issues` | ポップアップが閉じ、ヘッダーに `プロジェクト: $P <名前>`。課題一覧が本文の領域を全部使い、タイトルが `課題 $P  ページ 1/N（M件）`（M は `"$BL" issue list -p "$P" --status all --json` の `total`、N は M/100 の切上げ）。見出し `種別 キー 件名 担当者 状態 優先度 更新日`（Work Item #37 以降。行の列の形は Work Item #37 の節。それ以前は `キー 状態 担当者 更新日時 件名`）と、本文の高さぶんの行（pane の行数 − 5。`stty size` の行が 25 なら 20 行。M がそれより少なければ M 件。見えない行はスクロールで出る。Work Item #43 以降）。並びは `"$BL" issue list -p "$P" --status all --limit 100 --json` の `.items[].issueKey` の先頭からと同じ（更新日時の降順）。更新日の列は JST の日付 `YYYY-MM-DD`（Work Item #37 以降。時刻は出ない）。先頭行に `> ` | 画面の行のキーと `jq -r '.items[].issueKey'` の比較、タイトルの件数 |
+| T3 ページの前後 | 総数（total.txt）が 101 件以上のときだけ。100 件以下なら「未確認（ページが1つ）」と record に書く。`hc keys "$TT" down down down`（4行目を選ぶ。`t3a-selected`）。5秒後に `hc keys "$TT" n`、3秒後に `t3b-next`。`hc keys "$TT" p`、すぐに `t3c-prev`。`hc keys "$TT" n`、すぐに `t3d-next-again` | t3b: タイトルが `ページ 2/N`、行は `--offset 100` の結果（`"$BL" issue list -p "$P" --status all --offset 100 --limit 100 --json` の先頭から）。t3c: `ページ 1/N`、選択（`> `）が t3a と同じ4行目の課題。待たずに表示される。t3d: 2ページ目がすぐ表示される | 画面の `> ` の行のキー、タイトル。取得し直さないこと（要求の数）は画面では観測しにくいので、自動テスト `tui::state::tests::returning_to_visited_page_keeps_selection_without_fetching` が保証する。ここでは「`取得中` を経ずに即座に切り替わり、選択位置が残る」ことを見る |
 | T4 再取得 | 5秒あけて `hc keys "$TT" r`、すぐに `t4a-refreshing`、3秒後に `t4b-refreshed`。続けて `hc keys "$TT" shift+p r`（ポップアップを開いて再取得）、すぐに `t4c-projects-refreshing`、3秒後に `t4d-projects-refreshed`、`hc keys "$TT" esc`（閉じる） | t4a: 課題のパネルのタイトルに `取得中`、表示中の行は残る。t4b: `取得中` が消え、同じページの行。最下行はキーの案内（エラーなし）。t4c/t4d: ポップアップのタイトルに一瞬 `（取得中）`（速いと見えない）、その後スペース名とプロジェクト一覧が出たまま | 画面のタイトル、最下行。再取得の失敗で元の表示を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages` が保証する |
-| T5 再取得で保持を捨てる | 2ページ目を表示した状態で（`n`、5秒あける）`hc keys "$TT" r`、3秒後に `t5a-refreshed-page2`。`hc keys "$TT" p`、すぐに `t5b-prev-refetching`、3秒後に `t5c-after-refresh` | 2ページ目で再取得した後でも、前のページへ移動すると1ページ目が出る（取り直した内容）。保持を捨てたため取得し直すが、取得が速いと `取得中` は画面に見えず、保持からの表示と区別できない | 画面のタイトルと行。保持を捨てること自体は上の自動テストが保証する。`取得中` が見えなかったときは record に「画面では区別できず」と書く |
+| T5 再取得で保持を捨てる | 総数が 101 件以上のときだけ（100 件以下なら「未確認（ページが1つ）」）。2ページ目を表示した状態で（`n`、5秒あける）`hc keys "$TT" r`、3秒後に `t5a-refreshed-page2`。`hc keys "$TT" p`、すぐに `t5b-prev-refetching`、3秒後に `t5c-after-refresh` | 2ページ目で再取得した後でも、前のページへ移動すると1ページ目が出る（取り直した内容）。保持を捨てたため取得し直すが、取得が速いと `取得中` は画面に見えず、保持からの表示と区別できない | 画面のタイトルと行。保持を捨てること自体は上の自動テストが保証する。`取得中` が見えなかったときは record に「画面では区別できず」と書く |
 | T6 通信中のキー操作 | 5秒あけて、`hc keys "$TT" r p down down n p up down`（取得中に続けて送る）。すぐに `t6a-keys-during-fetch`、3秒後に `t6b-after-fetch` | 罫線、タイトル、行、最下行が崩れない（表示の行が欠けたり重なったりしない）。取得中のページ移動は無視される。最終的にどちらかのページの一覧と案内の行が出ている | 画面の行数が `stty size` の行と同じ、1行目が ` bl `、最下行がキーの案内 |
 | T7 小さい端末と復帰 | `HA do pane.resize --direction right --pane "$PANE" --px 400`（幅が 100 桁未満になるまで px を増やすか繰り返す）、1秒後に `t7a-small`。`--direction left` で同じだけ戻し、`t7b-restored`。続けて、5秒あけて `hc keys "$TT" r` の直後に `--direction right --px 50` で縮め（100桁以上のまま。足りなければ省いて record に書く）、3秒後に `t7c-resized-during-fetch`、`--direction left --px 50` で戻して `t7d-restored` | t7a: 画面に `端末が小さすぎます`、`100x25 以上に広げてください`、`現在 <桁>x<行>`、`q で終了` の4行だけ（罫線やパネルなし）。t7b、t7d: 元のパネルと一覧が崩れずに出る。t7c: 狭い幅で列が詰まっても罫線、タイトル、最下行が崩れない | `grep -v '^ *$' t7a-small.screen` が4行、`現在` の桁が 100 未満。t7b/t7d は T6 と同じ観測 |
 | T8 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`t8-after-q` | 同じ pane に shell のプロンプトが戻る。`bl exit=0`、`SHELL_OK`、`icanon isig echo`（`-icanon`、`-echo` ではない。raw mode でない） | 画面の最後の数行 |
@@ -560,11 +560,11 @@ HA ls | jq -r --arg p "$PANE" '[.. | objects | select(.pane?==$p)] | length'   #
 
 ### 証拠
 
-`*.screen`（`hc read` の画面のテキスト）、`seed-pages.txt`、`t10-expected.txt`、`t12-*` の `.cmd`、`.exit`、`.stdout`、`.stderr`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの期待と観測（タイトルの件数、選択した課題キー、`bl exit=`、`stty` の結果）と、seed で作った件数、429 の有無、未確認の範囲（色、要求の数、再取得の失敗）を書く。スペース名は画面に出るが、スペース URL ではないので証拠に残してよい。
+`*.screen`（`hc read` の画面のテキスト）、`total.txt`、`t10-expected.txt`、`t12-*` の `.cmd`、`.exit`、`.stdout`、`.stderr`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、各ケースの期待と観測（タイトルの件数、選択した課題キー、`bl exit=`、`stty` の結果）と、総数、429 の有無、未確認の範囲（色、要求の数、再取得の失敗、総数が 100 件以下なら2ページ目）を書く。スペース名は画面に出るが、スペース URL ではないので証拠に残してよい。
 
 ### 注意
 
-- `seed-pages.sh` が作るのは、足りない件数の `[bl-verify] blverifypages` の課題だけ。2回目以降は総数が足りていれば作らない。
+- 課題は作らない。開発用スペースの総数が 100 件以下なら、2ページ目は実 Backlog では確かめず、自動テスト（下）に任せる。
 - 課題の総数が変わると（他の検証で課題を作るなど）、T2、T3 の期待の並びも変わる。期待は毎回その場で `"$BL"` から取る。
 - 自動テストが担う保証: 古い応答を捨てる（`response_for_previous_project_is_discarded_after_switching`）、訪問済みのページで取得しない（`returning_to_visited_page_keeps_selection_without_fetching`）、再取得の失敗で元の表示を保つ（`failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages`）、小さい端末の案内（`tui::view::tests::terminal_narrower_than_100_columns_shows_only_the_guide_until_widened`）。この節の実操作は、それらを実端末で置き換えない。
 
@@ -575,7 +575,7 @@ HA ls | jq -r --arg p "$PANE" '[.. | objects | select(.pane?==$p)] | length'   #
 - 書込み: 準備の `scripts/seed-detail.sh` だけが、検証用の課題（件名 `[bl-verify] blverifydetail D1 <U+009B>31m`、Markdown の本文）がプロジェクトの新しい100件になければ1件作る。あれば作らず、件名か本文が期待と違うときだけその課題を更新する。削除はできないので課題は残る。
 - 制御文字: Backlog は保存時に ESC などの C0 の制御文字と DEL を落とし、U+0085、U+009B などの C1 の制御文字は残す（2026-12-02 に確認）。実 Backlog で無害化を確かめるのは C1 の U+009B（8bit の CSI）。ESC の無害化は自動テスト（`sanitize` と `tui::view::tests::markdown_project_body_is_formatted`）が保証する。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（開発用スペースの設定。Agent はプロジェクトの設定を変えない）。
-- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。詳細の取得（`GET /issues/:key`）は検索 API ではない。`Enter` で課題を開くたびに1回出る（表示中の課題を開き直したときは出ない）ので、キーは連打しない。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。詳細の取得（`GET /issues/:key`）は検索 API ではない。`Enter` で課題を開くたびに1回出る（表示中の課題を開き直したときは出ない）ので、キーは連打しない。
 - 詳細は、課題一覧で `Enter` を押して移る詳細の画面の上のパネルに出る（下はコメント）。開いた直後は詳細にフォーカスがある。`Esc` で一覧へ戻る（選択位置とページはそのまま）。
 
 ### 準備
@@ -629,7 +629,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 入口: `bl`（`target/debug/bl`）を、herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。製品は GET だけ。
 - 書込み: 準備の `scripts/seed-comments.sh` だけが、検証用の課題（件名 `[bl-verify] blverifycomments C1`）がプロジェクトの新しい100件になければ1件作り、その課題のコメントが24件に足りないときだけ、足りない分の手順（本文だけ20件、状態だけの変更、期限日だけの変更、本文と状態の変更、課題の本文の更新）を行う。足りていれば何もしない。変更するのはこの課題だけ。削除はできないので課題とコメントは残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上ある。
-- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。コメント一覧（`GET /issues/:key/comments`）は検索 API ではない。`Enter` で課題を開くたびに1回出る（表示中の課題を開き直したときは出ない）ので、キーは連打しない。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。コメント一覧（`GET /issues/:key/comments`）は検索 API ではない。`Enter` で課題を開くたびに1回出る（表示中の課題を開き直したときは出ない）ので、キーは連打しない。
 - コメントは詳細の画面（課題一覧で `Enter`）の下のパネルに出る。`Tab` で詳細とコメントのフォーカスを切り替える。`Esc` で一覧へ戻る。コメントのパネルでは `←`/`p` がひとつ古い、`→`/`n` がひとつ新しい、`Home`/`g` が最古、`End`/`G` が最新、`↑↓`/`PgUp`/`PgDn` がスクロール、`r` が最新の20件の取り直し。1回の取得は20件。
 
 ### 準備
@@ -687,7 +687,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を、herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。製品は GET だけ。
 - 書込み: 準備の `scripts/seed-search.sh` だけ（Work Item #3 の節と同じ。S1〜S3 を再利用し、期待とずれた項目だけを直す）。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態とマイルストーンが2つ以上ある。
-- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。`bl` の検索1回は検索 API を2回使う（件数も取る）ので、検索を実行するケースどうしは5秒以上あける。ダイアログを開くたびに候補（状態、ユーザー、マイルストーン、自分）を取得するが、これは検索 API ではない。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。`bl` の検索1回は検索 API を2回使う（件数も取る）ので、検索を実行するケースどうしは5秒以上あける。ダイアログを開くたびに候補（状態、ユーザー、マイルストーン、自分）を取得するが、これは検索 API ではない。
 - ダイアログ: 課題一覧を出した後に `/` で開く。項目は見た目の順に キーワード → 全プロジェクト → 状態 → 担当者（先頭が「自分」）→ マイルストーン の順に `Tab`（`Shift+Tab` は逆順。Work Item #32 で全プロジェクトをキーワードの次に移した）。候補は `↑↓`/`jk` で動かし `Space` で切り替える。`Enter` で検索、`Esc` で取消。開いたときの値は現在の条件。
 
 ### 準備
@@ -704,7 +704,7 @@ Work Item #3 の節の準備（`$P`、`seed.txt`、`$S1`〜`$S3`、状態とマ�
 | x-and | `issue list -p "$P" "$W" --status "$ST2N" --milestone "$MAN" --json` |
 | x-all-keyword | `issue list -p all "$W" --json` |
 | x-all-mine | `issue mine -p all --json` |
-| x-noconds | `issue list -p "$P" --status all --json`（1ページ目の20件） |
+| x-noconds | `issue list -p "$P" --status all --limit 100 --json`（1ページ目の100件） |
 
 各期待を `RS "$EV" <ケース> "$BL" ...` で実行し、`jq '.total, [.items[].issueKey]'` を `expected.txt` に残す。画面の候補の並びは `status list`、`user list`、`milestone list` の並びと同じ（1番目が状態1、マイルストーン A）。
 
@@ -724,7 +724,7 @@ Work Item #3 の節の準備（`$P`、`seed.txt`、`$S1`〜`$S3`、状態とマ�
 | Q8 横断（キーワードだけ） | `/`、`tab tab down space`（状態2を外す。候補の選択位置は開くたびに先頭）、`shift+tab`（全プロジェクト）、`space`、`q8a-select`、`enter`、`q8b-result` | q8a: `全プロジェクト: [x]`、状態とマイルストーンのタイトルに `（無効）`、その候補と自分以外の担当者が `[-]`（マイルストーン A は選んだままでも `[-]`）。下の行に `全プロジェクトでは…無効`。q8b: タイトルが `課題 全プロジェクト 「$W」`、x-all-keyword と同じ（マイルストーンの条件を使えば S2 が出ない） | 同上 |
 | Q9 横断（条件なしはエラー） | `/`、`ctrl+u`（キーワードを消す）、`enter`、`q9-error` | ダイアログが開いたまま、下の行に `入力エラー: 全プロジェクトの検索には、キーワードか担当者「自分」が必要です`。課題一覧は Q8 のまま | 画面のテキスト。要求を出さないことは自動テスト `all_projects_search_without_keyword_or_myself_is_not_sent` が保証する |
 | Q10 横断（自分だけ） | Q9 のダイアログのまま `tab tab tab space`（自分）、`enter`、`q10-result` | タイトルが `課題 全プロジェクト 絞り込み中`、件数と行が x-all-mine と同じ | 同上 |
-| Q11 やり直しで保持を捨てる | `/`、`ctrl+u` でキーワードを消し、全プロジェクトを外し、状態・担当者・マイルストーンの `[x]` をすべて外す（前の条件が初期値に残っているので、画面を見ながら `Space` で外す。`[x]` がないことを `q11-select` で確かめる）。`enter`（条件なし。課題一覧の画面へ戻る）、`q11a-page1`。`n`、3秒後に `q11b-page2`。5秒あけて `/`、`ctrl+u`、`enter`（同じ条件のやり直し）、`q11c-redo`。5秒あけて `n`、すぐに `q11d-refetching`、3秒後に `q11e-page2` | q11a: x-noconds の1ページ目、`ページ 1/2`。q11b: `ページ 2/2`。q11c: 1ページ目。q11d/e: 2ページ目を取得し直す（`取得中` が見えれば取得し直した証拠。速いと見えない） | 画面。保持を捨てること自体は自動テスト `new_search_discards_kept_pages_and_previous_responses` が保証する。`取得中` が見えなければ record に「画面では区別できず」と書く |
+| Q11 やり直しで保持を捨てる | `/`、`ctrl+u` でキーワードを消し、全プロジェクトを外し、状態・担当者・マイルストーンの `[x]` をすべて外す（前の条件が初期値に残っているので、画面を見ながら `Space` で外す。`[x]` がないことを `q11-select` で確かめる）。`enter`（条件なし。課題一覧の画面へ戻る）、`q11a-page1`。`n`、3秒後に `q11b-page2`。5秒あけて `/`、`ctrl+u`、`enter`（同じ条件のやり直し）、`q11c-redo`。5秒あけて `n`、すぐに `q11d-refetching`、3秒後に `q11e-page2` | q11a: x-noconds の1ページ目、`ページ 1/N`（N は total ÷ 100 の切上げ）。q11b: `ページ 2/N`（総数が 100 件以下なら `n` で変わらないので、q11b〜q11e は「未確認（ページが1つ）」と record に書く）。q11c: 1ページ目。q11d/e: 2ページ目を取得し直す（`取得中` が見えれば取得し直した証拠。速いと見えない） | 画面。保持を捨てること自体は自動テスト `new_search_discards_kept_pages_and_previous_responses` が保証する。`取得中` が見えなければ record に「画面では区別できず」と書く |
 | Q12 入力の編集と取消、小さい端末 | 下の「Q12 の手順」 | 日本語・結合文字・絵文字が入り、`Backspace` で1文字ずつ消える。入力中の `q` などで終了・移動しない。`Esc` で条件が変わらない。小さい端末でダイアログが崩れない | 画面 |
 | Q13 日本語 IME（ユーザー） | ユーザーが自分の端末（herdr ではなく普段の端末）で `bl` を起動し、課題一覧で `/`、日本語 IME で `検証` などを変換し、確定の Enter を押す。もう一度 Enter を押す | 確定の Enter では検索が走らず（ダイアログが開いたまま、キーワードに確定した文字が入る）、次の Enter で1回だけ検索が走る。Backspace で1文字ずつ消える | ユーザーの目視。Agent が herdr で文字列を送ることは、この確認の代わりにならない |
 | Q14 利用者の端末（ユーザー） | ユーザーが自分の端末で、状態や担当者を複数選んで検索し、全プロジェクトに切り替え、`Esc` で取り消す。小さい端末でダイアログを開く | 結果が条件どおりで、ダイアログが崩れない | ユーザーの目視 |
@@ -760,7 +760,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を、herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。
 - 書込み: E8 の1回だけ、課題を1件作る（件名の先頭 `[bl-verify] wi10 <日時>`）。E9 は Backlog が 400 で拒否するので作られない。他の課題は変更しない。削除はできないので課題は残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）と、`nvim` がある。先頭のプロジェクトに種別が1つ以上、マイルストーンが2つ以上、優先度が2つ以上ある。
-- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`seed-pages.sh` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。作成の後に課題一覧の取り直し（検索 API 2回）が出るので、E8、E9 の送信どうしは5秒以上あける。フォームを開くたびに候補（種別、優先度、ユーザー、マイルストーン、自分）を取得するが、これは検索 API ではない。
+- 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ。作成の後に課題一覧の取り直し（検索 API 2回）が出るので、E8、E9 の送信どうしは5秒以上あける。フォームを開くたびに候補（種別、優先度、ユーザー、マイルストーン、自分）を取得するが、これは検索 API ではない。
 - editor の隔離: 検証用の設定は `"editor": ["nvim"]`（Work Item の指定どおり。`--clean` は付けない）。nvim は設定を `$XDG_CONFIG_HOME/nvim`、plugin（`site/pack`）を `$XDG_DATA_HOME/nvim/site`、shada と swap を `$XDG_STATE_HOME/nvim` から読み書きするので、pane のシェルで `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_STATE_HOME`、`XDG_CACHE_HOME` をすべて `$T` の下へ向ける。`XDG_CONFIG_HOME` だけでは、利用者の `~/.local/share/nvim/site/pack` の plugin と shada が読まれる（2026-12-03 に `nvim --headless` の `stdpath()` と `packpath` で確認）。開発機の `/etc/xdg/nvim`、`/opt/homebrew/etc/xdg/nvim`、`/opt/homebrew/share/nvim/site` などは存在しない（あれば record に書く）。
 - フォーム: 課題一覧を出した後に `c`。項目は 件名 → 種別 → 優先度 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 の順に `Tab`。候補は `↑↓`/`jk` と `Space`、本文は `e` で editor、`Enter` で確認画面、確認画面の `y` で送信、`n`/`Esc` で戻る。`Esc` の取消は、変更があれば破棄の確認（`y` 破棄、`n` 戻る）。
 - `hc` の制約: `hc send` は貼付けの後に Enter を押す（フォームでは確認画面へ進む。送信はしない）。`hc keys` に `:` のキー名はない。nvim の保存して終了は `hc keys "$TT" shift+z shift+z`（`ZZ`）、異常終了は `hc keys "$TT" g shift+q`（`gQ` で Ex mode）の後に `hc send "$TT" cq`。normal mode の nvim に `hc send` で `:wq` を貼り付けると、コマンドではなく本文の挿入になる（`u` で戻す）。
@@ -973,7 +973,7 @@ $R "$EV" create-l "$BL" issue create -p "$P" --title "$TAG L" --issue-type "$(v 
 L=$(jq -r .issueKey "$EV/create-l.stdout")
 view() { $R "$EV" "$1" "$BL" issue view "$L" --json; }
 cl() { $R "$EV" "$1" "$BL" issue comment list "$L" --order asc --limit 100 --json >/dev/null; jq '.items|length' "$EV/$1.stdout"; }
-$R "$EV" list-expected "$BL" issue list -p "$P" --status all --json
+$R "$EV" list-expected "$BL" issue list -p "$P" --status all --limit 100 --json
 jq -r '.items[] | "\(.issueKey) \(.updated)"' "$EV/list-expected.stdout" > "$EV/list-expected.txt"   # 期待の並びと API の更新日時（UTC）
 ```
 
@@ -984,17 +984,17 @@ L は作ったばかりなので課題一覧（更新日時の降順）の先頭
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | L1 `project` なしの起動はポップアップ | `hc send "$TT" "clear; cd $T && $BLT"`（`$T` に作業ディレクトリの設定はない）、3秒後に `l1-popup` | ヘッダーに ` bl `、スペース名、`プロジェクト: 未選択`、`（JST）`（1回だけ）。中央に「プロジェクト」のポップアップと `$P`、先頭に `> `。最下行 `↑↓選択 Enter開く r再取得 s設定 q終了` | 画面のテキスト、`grep -o '（JST）' \| wc -l` が 1 |
-| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーが `プロジェクト: $P <名前>`。一覧が本文の領域を全部使い、20件（総数が20未満ならその数）がすべて見える。詳細とコメントのパネルはない。行の並びは list-expected.txt と同じ、先頭が `$L`。更新日の列は JST の日付 `YYYY-MM-DD`（list-expected.txt の UTC を9時間進めた日付。Work Item #37 以降、時刻は出ない）。最下行が `↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了` | 画面の行のキーと list-expected.txt、先頭行の更新日と `date` で作った期待 |
+| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーが `プロジェクト: $P <名前>`。一覧が本文の領域を全部使い、本文の高さぶんの行（pane の行数 − 5。25 行なら 20 行。総数がそれより少なければその数）が見える（1ページ 100 件のうち見えない行はスクロール。Work Item #43 以降）。詳細とコメントのパネルはない。行の並びは list-expected.txt の先頭からと同じ、先頭が `$L`。更新日の列は JST の日付 `YYYY-MM-DD`（list-expected.txt の UTC を9時間進めた日付。Work Item #37 以降、時刻は出ない）。最下行が `↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了` | 画面の行のキーと list-expected.txt、先頭行の更新日と `date` で作った期待 |
 | L3 選択の移動では詳細が出ない | `hc keys "$TT" down down down`、2秒後に `l3a-moved`、`hc keys "$TT" up`、2秒後に `l3b-moved` | どちらも一覧の画面のまま（`詳細` と `コメント` の枠がない）で、`> ` が4行目、3行目。最下行にエラーなし | 画面のテキスト。要求が出ないことは自動テスト `tui::state::tests::moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once` が保証する |
 | L4 `Enter` で詳細の画面 | `hc keys "$TT" enter`、3秒後に `l4a-detail`。`hc keys "$TT" tab`、`l4b-comments-focus`。`hc keys "$TT" shift+tab`、`l4c-detail-focus` | l4a: 「詳細 <3行目のキー>」のパネル（上）と「コメント」のパネル（下）が高さ 2:1 程度（詳細の枠の行数がコメントの約2倍）。最下行が詳細の案内（`Tabコメント Esc一覧`）。l4b: コメントの枠がフォーカスの表示、最下行がコメントの案内（`←→前後`）。l4c: 詳細に戻る | 画面のテキスト、枠の行数 |
 | L5 `Esc` で同じ位置の一覧 | `hc keys "$TT" esc`、`l5a-back`。`hc keys "$TT" esc`、`l5b-esc-on-list` | l5a: 一覧の画面で `> ` が3行目（L3 の位置）、ページも同じ。l5b: 何も変わらない | 画面のテキスト |
-| L6 ページを跨いだ戻り | 総数が21件以上のとき: 5秒あけて `hc keys "$TT" n`、3秒後に `down enter`、3秒後に `l6a-page2-detail`、`esc`、`l6b-page2-back` | l6a: 2ページ目の2行目の課題の詳細。l6b: `ページ 2/N`、`> ` が2行目。`hc keys "$TT" p` で1ページ目に戻す（取得し直さない） | 画面。20件以下なら「未確認（ページが1つ）」と record に書く |
+| L6 ページを跨いだ戻り | 総数が101件以上のとき: 5秒あけて `hc keys "$TT" n`、3秒後に `down enter`、3秒後に `l6a-page2-detail`、`esc`、`l6b-page2-back` | l6a: 2ページ目の2行目の課題の詳細。l6b: `ページ 2/N`、`> ` が2行目。`hc keys "$TT" p` で1ページ目に戻す（取得し直さない） | 画面。100件以下なら「未確認（ページが1つ）」と record に書く |
 | L7 プロジェクトのポップアップ | `hc keys "$TT" shift+p`、`l7a-popup`。`hc keys "$TT" esc`、`l7b-closed`。`hc keys "$TT" shift+p enter`、2秒後に `l7c-same-project` | l7a: ポップアップが開き、`> ` が表示中の `$P`。最下行に `Esc閉じる`。l7b: 一覧の画面に戻る（選択位置は同じ）。l7c: 同じプロジェクトの確定で閉じるだけで、タイトルに `取得中` が出ず、選択位置が残る（取得し直さない）。開発用スペースにプロジェクトが2つ以上あれば、`shift+p down enter` で別のプロジェクトの一覧に切り替わり、ヘッダーのプロジェクトが変わることも見る（1つなら「未確認」と record に書く） | 画面のテキスト。切替の要求と古い応答の破棄は自動テスト `project_popup_switches_project_or_closes_for_the_shown_one`、`response_for_previous_project_is_discarded_after_switching` が保証する |
 | L8 一覧の画面からの作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `hc send "$TT" "$TAG 作成"`（種別がないので確認画面へ進まず、下の行に `種別を選んでください`）、`tab space tab space`（種別、優先度の先頭）、`enter`、`l8a-confirm`、`y`、3秒後に `l8b-result`、`esc`、`l8c-list` | l8b: `作成しました: <キー>`。l8c: 一覧の画面で、先頭が作った課題（取り直した） | 画面。`$R "$EV" view-created "$BL" issue view <キー> --json` の件名が `$TAG 作成` |
 | L9 一覧の画面での書込み | `$L` の行を選び（画面から数える）、`l9a-selected`。5秒あけて `u`、3秒後に `backspace`（件名の末尾 `L` を消す）、`hc send "$TT" "L1"`（確認画面へ）、`y`、3秒後に `l9b-updated`、`esc`、`l9c-list`。5秒あけて `$L` の行を選び直し、`a`、3秒後に `e`、`i`、`hc send "$TT" "wi29 一覧から追加"`、`esc`、`shift+g d d`、`shift+z shift+z`、`enter y`、3秒後に `l9d-commented`、`esc`、`l9e-list`。`$L` の行を選んで `enter`、3秒後に `l9f-opened` | l9b: `更新しました: $L`。l9c、l9e: 一覧の画面のまま、取り直した一覧（`$L` の件名が `$TAG L1`）。l9f: 詳細の画面に `$TAG L1` と、コメントの最新1件に `wi29 一覧から追加`（書込みの後に開いたので取り直した内容。古い表示が残らない） | 画面。`view l-9` の件名、`cl c9` の件数が 2（件名の更新の変更履歴と、追加したコメント） |
 | L10 詳細の画面での書込み | L9 の詳細の画面のまま、5秒あけて `u`、3秒後に `backspace`、`hc send "$TT" "2"`（件名を `$TAG L2` に）、`y`、3秒後に `l10a-updated`、`esc`、`l10b-detail` | l10b: 詳細の画面のまま、詳細の件名が `$TAG L2`（取り直した）。続けて5秒あけて `a`、本文 `wi29 詳細から追加`（L9 と同じ手順）、`enter y`、3秒後に `esc`、`l10c-detail`: コメントのパネルの最新1件が `wi29 詳細から追加`。続けて `tab`（コメント）、`e`、`e`、`shift+g o`、`hc send "$TT" "編集した行"`、`esc d d shift+z shift+z`、`enter y`、3秒後に `esc`、`l10d-edited`: 最新1件に `編集した行` が足されている。`esc`、`l10e-list`: 一覧の画面に戻り、`$L` の件名が `$TAG L2`（一覧も取り直した）。l10e: `> ` が `$L` の行（選択位置が残る） | 画面。`view l-10` の件名、`cl c10` の件数が 4（L9 の2件と、件名の更新の変更履歴、追加したコメント）、最新1件の本文が `wi29 詳細から追加\n編集した行\n`（Markdown のプロジェクトでは、画面では2行が1行に続けて出る） |
 | L11 検索 | 5秒あけて `hc keys "$TT" /`、`hc send "$TT" "wi29"`、4秒後に `l11a-result`。`hc keys "$TT" enter`、3秒後に `l11b-detail`、`esc` | l11a: 一覧の画面で、タイトルに `「wi29」`、L と L8 の課題（目印語 `wi29` の課題）。l11b: 選んだ課題の詳細の画面 | 画面 |
-| L12 端末の大きさと終了 | `HA do pane.resize --direction right --pane "$PANE" --px <n>` で 100 桁未満にし（bl の起動中に縮めて広げる）、`l12a-small`（`端末が小さすぎます`、`100x25 以上に広げてください`、`現在 <桁>x<行>`、`q で終了` だけ）。`--direction left` で戻し、`l12b-restored`（元の画面）。`hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`l12c-after-q` | l12c: `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面。pane.resize が `that pane isn't on screen` で使えなければ `stty rows 25 cols 99` で起動して確かめ、record に書く。最小の大きさ（`stty rows 25 cols 100` で起動）で一覧の20件、ヘッダー、最下行がすべて出ることも見る（`hc read` は pane の実際の行数を返すので、先頭の25行を見る） |
+| L12 端末の大きさと終了 | `HA do pane.resize --direction right --pane "$PANE" --px <n>` で 100 桁未満にし（bl の起動中に縮めて広げる）、`l12a-small`（`端末が小さすぎます`、`100x25 以上に広げてください`、`現在 <桁>x<行>`、`q で終了` だけ）。`--direction left` で戻し、`l12b-restored`（元の画面）。`hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`l12c-after-q` | l12c: `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面。pane.resize が `that pane isn't on screen` で使えなければ `stty rows 25 cols 99` で起動して確かめ、record に書く。最小の大きさ（`stty rows 25 cols 100` で起動）で一覧の20行（1ページ 100 件の先頭 20 行）、ヘッダー、最下行がすべて出ることも見る（`hc read` は pane の実際の行数を返すので、先頭の25行を見る） |
 | L13 利用者の端末（ユーザー） | ユーザーが自分の端末で、新しい画面で課題を探して開き、書き込み、プロジェクトを切り替える。日本語 IME の確定の Enter で検索や確認画面へ進まないこと。truecolor の端末での見た目 | 使いやすく、崩れない | ユーザーの目視。Agent の確認で代替しない |
 
 終了: `hc keys "$TT" q`。最後に `view l-end` の件名が `$TAG L2`、`cl c-end` が 4。
@@ -1018,7 +1018,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
 - 書込み: 準備で `bl-cli issue create` で課題 X を1件だけ作る（件名の先頭 `[bl-verify] wi30 <日時>`、開始日、期限日、マイルストーンは候補があれば先頭の1つ）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題は残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`stty size`）。
-- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
 - 詳細のパネルの形（設計書「画面構成（2026-12-03 見直し）」の「詳細のパネル」）: 1行目 `<種別>  <キー>  開始日 <YYYY-MM-DD>  期限日 <YYYY-MM-DD>  <状態>`（色ありではバッジは名前の前後に空白を付けて Backlog の色を背景にする。`NO_COLOR` では `[種別]`、`[状態]`。日付がなければ `-`。収まらない幅では日付を2行目へ回す）、件名、`作成者 <名前>  登録日 <YYYY-MM-DD HH:MM>`、属性の表（2列: `優先度`・`担当者` / `カテゴリー`・`マイルストーン` / `予定時間`・`実績時間` / `完了理由`。空は `-`）、区切り線、本文。更新日時は出ない。
 
 ### 準備
@@ -1073,7 +1073,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と更新、期待値は `bl-cli`（`target/debug/bl-cli`）。`bl-cli` で変えられない発生バージョン・予定時間・実績時間（とカテゴリー）は `scripts/api-issue-extra.sh`（Backlog API の `PATCH /issues/:key` を1回。送れる項目は `categoryId[]`、`versionId[]`、`estimatedHours`、`actualHours` だけ）。実 Backlog の `default` profile。
 - 書込み: 準備で `bl-cli issue create` で課題 Y を1件だけ作り（件名の先頭 `[bl-verify] wi31 <日時>`）、Y にだけ `bl-cli issue update` を3回と `api-issue-extra.sh patch` を1回送る（変更履歴だけのコメントが4件できる）。カテゴリーはプロジェクトに候補があるときだけ送る（作らない）。`bl` は GET だけ。他の課題、プロジェクトの設定、カテゴリーとバージョンは変更しない。削除はできないので課題とコメントは残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`stty size`）。先頭のプロジェクトに状態、優先度、種別が2つ以上、マイルストーン（バージョン）が2つ以上、完了理由が1つ以上ある。
-- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
 - コメントのパネルの形（設計書「画面構成（2026-12-03 見直し）」の「コメントのパネル」）: タイトルは ` コメント ` に、端なら `（最新）`、`（最古）`、`（最古・最新）` を付ける（課題キーは出さない）。1行目の見出しは `<作成者>  <YYYY-MM-DD HH:MM>`（JST。コメントの ID と `（JST）` は出さない）。変更履歴は1項目1行で `<項目名>  <変更前> → <変更後>`、空の値は `未設定`、値は API の値のまま。項目名の対応は設計書「画面構成（2026-12-03 見直し）」の「コメントのパネル」のとおり（準備の `names` と同じ）。`詳細` の行の下に本文の行単位の差分（` `、`-`、`+`）。
 
 ### 準備
@@ -1151,7 +1151,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値と結果の照合は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
 - 書込み: Z2 の作成1件（件名の先頭 `[bl-verify] wi32 <日時>`）と、Z3 のその課題への更新1回だけ。他の課題とコメントは変更しない。削除はできないので課題は残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上、マイルストーンが1つ以上ある。
-- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ（書込みの成功の後に一覧の取り直しで検索 API 2回。送信どうしは5秒以上あける）。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ（書込みの成功の後に一覧の取り直しで検索 API 2回。送信どうしは5秒以上あける）。
 - 端末の大きさ: pane のシェルで `stty rows 25 cols 100` としてから `bl` を起動し、100 列 x 25 行で操作する（`hc read` は pane の実際の行数を返すので、先頭の25行を見る）。終了後に `stty rows <元> cols <元>` で戻す。
 - 配置（設計書の「ダイアログとフォーム」）: ダイアログとフォームは本文の領域の幅近くまで広がる。検索は上から キーワード、全プロジェクト、状態・担当者・マイルストーンの3列。作成と更新は上から 件名、候補の 3列×2段（更新は 上段 種別・優先度・状態 / 下段 完了理由・担当者・マイルストーン、作成は 上段 種別・優先度・担当者 / 下段 マイルストーン1つ）、開始日・期限日、本文。`Tab` は見た目の順（上から下、左から右）に移る。
 - フォーカスの見分け方: 候補の一覧はフォーカスがあると選択位置の行の先頭に `>` が出る（フォーカスのない一覧には `>` が出ない）。文字入力の項目は最下行の案内が `文字を入力`、本文は `e editor で編集`、候補は `↑↓/jk 候補`。全プロジェクトは `Space` で `[x]` に切り替わることで見る（`hc read` は太字を返さない）。
@@ -1202,7 +1202,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の作成と期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
 - 書込み: 準備で `bl-cli issue create` で課題を優先度 高（ID 2）・中（ID 3）・低（ID 4）で1件ずつ、最大3件だけ作る（件名の先頭 `[bl-verify] wi36 <日時>`）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題は残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`stty size`）。100 桁を超えるときは、pane のシェルで `stty cols 100` としてから `bl` を起動し、100 列で見る。
-- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。詳細のパネルの形は Work Item #30 の節と同じ。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。詳細のパネルの形は Work Item #30 の節と同じ。
 - 矢印（設計書「詳細のパネル」）: 属性の表の優先度が、ID 2 は `↑ <名前>`、3 は `→ <名前>`、4 は `↓ <名前>`。名前では判定しない。それ以外の ID や優先度なしは名前だけ。`NO_COLOR` では同じ文字で色なし。
 
 ### 準備
@@ -1255,8 +1255,8 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 担当: R1〜R5 は Agent（Worker が実行し、Root が自分で再実行して照合する）。R6（truecolor のバッジがセルの幅いっぱいに塗られ名前が中央にあること、色が Web 画面に近いこと、選択行の反転でバッジが読めること、最終受入）はユーザー。
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
 - 書込み: なし。開発用スペースに残っている `[bl-verify] wi37` の課題（優先度 高・中・低。Work Item #36 の節の準備と同じ形で作った課題）を使う。`"$BL" issue list -p "$P" --status all wi37 --json` の `total` が 0 のときだけ、Work Item #36 の節の準備で `TAG="[bl-verify] wi37 $(date +%Y%m%d-%H%M%S)"`、本文 `wi37 優先度 $id` として優先度ごとに1件、最大3件だけ作る（他の課題とプロジェクトの設定は変更しない。削除はできないので課題は残る）。`bl` は GET だけ。
-- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。R1〜R3 は pane のシェルで `stty cols 100` としてから `bl` を起動し、100 列で見る。R4 は pane の実際の幅（`hc get "$TT" | jq .cols`、100 より広いこと）で起動する。`stty cols` は pane の実際の幅より広げない（端末が折り返して画面が崩れる）。pane が 100 桁しかないときは `HA do pane.resize --pane "$PANE" --direction left --px <px>` で広げる（pane が画面に出ていないと `that pane isn't on screen` で失敗する。そのときは別の pane の配置で試し、広げられなければ R4 を「未確認（pane を広げられない）」と record に書く）。
-- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。R1〜R3 は pane のシェルで `stty rows 25 cols 100` としてから `bl` を起動し、100×25 で見る（pane が 25 行より高いと一覧に見える行が 20 より増え、R1 の並びの照合が合わなくなるため。Work Item #43 以降）。R4 は pane の実際の幅（`hc get "$TT" | jq .cols`、100 より広いこと）で起動する。`stty cols` は pane の実際の幅より広げない（端末が折り返して画面が崩れる）。pane が 100 桁しかないときは `HA do pane.resize --pane "$PANE" --direction left --px <px>` で広げる（pane が画面に出ていないと `that pane isn't on screen` で失敗する。そのときは別の pane の配置で試し、広げられなければ R4 を「未確認（pane を広げられない）」と record に書く）。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
 - 一覧の列（設計書「画面構成」の課題一覧の画面）: 見出しは `種別  キー  件名  担当者  状態  優先度  更新日`。幅は 選択の記号 2、種別 10、キー 可変、件名 残り、担当者 10、状態 10、優先度 6、更新日 10、列の間 1 ずつ（6）。キーの列は表示中のページで一番長いキーの幅（4 桁以上）で、上限は件名に 25 桁残る幅（100 列で 19 桁）。件名はセルに入らなければ末尾が `…`（表示幅で数える。全角は2桁）。種別と状態は、色ありでは名前を前後の空白なしで中央に置き（セルの塗りは `hc read` では見えない）、`NO_COLOR` では `[名前]` を左に寄せる。セルより長い名前は切れる（`…` は件名だけ）。優先度は ID 2 `↑`、3 `→`、4 `↓` の矢印だけを列の中央（6 桁のセルの左に 2 桁）に置く（それ以外は名前を左寄せ）。更新日は JST の日付 `YYYY-MM-DD` だけ。
 
 ### 準備
@@ -1268,11 +1268,11 @@ L=$PWD/.pi/skills/verify-project/scripts/list-rows.sh
 mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
 $R "$EV" wi37-expected "$BL" issue list -p "$P" --status all wi37 --json
 jq -r '.total' "$EV/wi37-expected.stdout"   # 0 なら上の「書込み」のとおり作る
-$R "$EV" list-expected "$BL" issue list -p "$P" --status all --json   # 一覧の1ページ目（20件）の期待
+$R "$EV" list-expected "$BL" issue list -p "$P" --status all --limit 100 --json   # 一覧の1ページ目（100件）の期待
 W=$(hc get "$TT" | jq -r .cols)   # R4 の幅
 ```
 
-`list-rows.sh <list-json> <桁> <color|no-color>` は、一覧の JSON の先頭 20 件から、その幅での行の期待を作る。1行目は `key_width <キーの幅> summary_width <件名の幅>`、続けて1課題1行で `<キー><TAB><ellipsis|full><TAB><grep -E の正規表現>`。正規表現は `<種別> +<キー> +<件名（入らなければ末尾 …）> +<担当者（あれば）> +<状態> +<矢印> +<更新日 JST>` の順。`ellipsis` は件名の末尾が `…` になる行。表示幅の数え方は全角の主な範囲を2桁とする近似なので、合わない文字が件名にあれば record に書く。
+`list-rows.sh <list-json> <桁> <color|no-color>` は、一覧の JSON（1ページ目の 100 件）から、その幅での行の期待を作る。キーの幅はページ全体（JSON の全件）の一番長いキーで決め、行の期待は 25 行の端末で見える先頭 20 件だけを作る。1行目は `key_width <キーの幅> summary_width <件名の幅>`、続けて1課題1行で `<キー><TAB><ellipsis|full><TAB><grep -E の正規表現>`。正規表現は `<種別> +<キー> +<件名（入らなければ末尾 …）> +<担当者（あれば）> +<状態> +<矢印> +<更新日 JST>` の順。`ellipsis` は件名の末尾が `…` になる行。表示幅の数え方は全角の主な範囲を2桁とする近似なので、合わない文字が件名にあれば record に書く。
 
 照合は次の形（`<case>` と `<桁>`、`<mode>` はケースごと）:
 
@@ -1286,9 +1286,9 @@ tail -n +2 "$EV/<case>-expected.txt" | while IFS="$(printf '\t')" read -r key ki
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| R1 一覧の見出しと並び | `hc send "$TT" "clear; cd $T/work && stty cols 100 && $BLT"`、4秒後に `r1-list` | 見出しの行が `種別  キー  件名  担当者  状態  優先度  更新日` の順（列の間は空白）。20件（総数が20未満ならその数）とヘッダー、最下行がすべて見える。並びが list-expected と同じ。画面に更新日時の時刻がない | `grep -E '種別 +キー +件名 +担当者 +状態 +優先度 +更新日' r1-list.screen`。`diff <(grep -oE "$P-[0-9]+" "$EV/r1-list.screen") <(jq -r '.items[:20][].issueKey' "$EV/list-expected.stdout")` が差分なし。`grep -cE '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}'` が 0 |
+| R1 一覧の見出しと並び | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `r1-list` | 見出しの行が `種別  キー  件名  担当者  状態  優先度  更新日` の順（列の間は空白）。先頭の20件（1ページ 100 件のうち 25 行で見える行。総数が20未満ならその数）とヘッダー、最下行がすべて見える。並びが list-expected の先頭 20 件と同じ。画面に更新日時の時刻がない | `grep -E '種別 +キー +件名 +担当者 +状態 +優先度 +更新日' r1-list.screen`。`diff <(grep -oE "$P-[0-9]+" "$EV/r1-list.screen") <(jq -r '.items[:20][].issueKey' "$EV/list-expected.stdout")` が差分なし。`grep -cE '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}'` が 0 |
 | R2 行の列（100 列） | r1 の画面。`<case>`=`r1-list`、`<桁>`=100、`<mode>`=`color` で照合（期待のファイルは `r2-expected.txt` にする） | すべての行が `OK`。`[bl-verify] wi37` の課題の行に種別、キー（切れずに全部）、件名、状態、矢印（ID 2 `↑`、3 `→`、4 `↓`）、更新日が左からこの順で並ぶ（担当者なし）。`key_width` がページで一番長いキーの幅、`summary_width` が 25 以上。件名が `summary_width` に入らない課題があれば、その行（`ellipsis`）の件名の末尾が `…` | 照合の出力。`ellipsis` の行がなければ、件名の `…` は「未確認（ページに長い件名がない）」と record に書き、自動テストに任せる |
-| R3 `NO_COLOR` | `hc keys "$TT" q`、`hc send "$TT" "clear; stty cols 100 && NO_COLOR=1 $BLT"`、4秒後に `r3-no-color`。`<桁>`=100、`<mode>`=`no-color` で照合 | すべての行が `OK`。種別と状態が `[<種別>]`、`[<状態>]`（10 桁に入らない名前は切れる）で左寄せ。キー、件名、矢印、更新日は R2 と同じ文字 | 照合の出力。色の有無は `hc read` で見えないので、自動テストが保証する |
+| R3 `NO_COLOR` | `hc keys "$TT" q`、`hc send "$TT" "clear; stty rows 25 cols 100 && NO_COLOR=1 $BLT"`、4秒後に `r3-no-color`。`<桁>`=100、`<mode>`=`no-color` で照合 | すべての行が `OK`。種別と状態が `[<種別>]`、`[<状態>]`（10 桁に入らない名前は切れる）で左寄せ。キー、件名、矢印、更新日は R2 と同じ文字 | 照合の出力。色の有無は `hc read` で見えないので、自動テストが保証する |
 | R4 広い端末 | `hc keys "$TT" q`、`hc send "$TT" "clear; stty cols $W && $BLT"`、4秒後に `r4-wide`。`<桁>`=`$W`、`<mode>`=`color` で照合 | すべての行が `OK`。`summary_width` が R2 より `$W - 100` 桁広い（キーの幅は同じ）。R2 で `ellipsis` だった件名が、入る幅なら末尾まで出る | 照合の出力と `head -1` の比較 |
 | R5 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`r5-after-q` | `bl exit=0` | 画面 |
 | R6 利用者の端末（ユーザー） | ユーザーが truecolor の端末で `bl` を起動し、課題一覧を見る。選択を動かす | 種別と状態のバッジがセルの幅いっぱいに Backlog の色で塗られ、名前が中央にある。優先度の矢印の色が Web 画面に近い。選択行の反転でもバッジが読める | ユーザーの目視。Agent の確認で代替しない |
@@ -1304,7 +1304,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 ### 注意
 
 - 開発用スペースに長いキー（上限 19 桁を超える）や 10 桁を超える種別・状態の名前がなければ、それらの切れ方は実データでは確かめられない。record に「未確認（実データにない）」と書き、自動テストに任せる。
-- 自動テストが担う保証: 応答の読み取り（`tui::state::tests::parse_issues_takes_type_status_colors_and_priority`）、見出しと列の順、キーの幅、バッジの全幅の塗りと白い文字、矢印の色、日付だけの更新日、`NO_COLOR` で `[名前]` と色なし、1ページ20件が 100×25 に収まること（`tui::view::tests::list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`）、バッジの中央（空きが奇数なら右が1桁多い）と長い名前が左から出て切れること、`NO_COLOR` の左寄せ（`list_badges_fill_the_cell_and_center_the_name_or_cut_a_long_name`）、キーの幅（短い、長い、上限で切れる）、件名の `…`、100 列で件名 25 桁以上、140 列で件名が長くなる（`list_key_column_fits_the_longest_key_on_the_page_up_to_leaving_25_columns_for_the_summary`）、表示幅での `…`（`ellipsis_cuts_by_display_width_and_ends_with_an_ellipsis`）、矢印と色（`priority_arrow_uses_the_priority_id_and_no_color_without_color`）、詳細のパネルのバッジ（`badge_uses_backlog_color_and_only_brackets_without_color`。変えていない）。
+- 自動テストが担う保証: 応答の読み取り（`tui::state::tests::parse_issues_takes_type_status_colors_and_priority`）、見出しと列の順、キーの幅、バッジの全幅の塗りと白い文字、矢印の色、日付だけの更新日、`NO_COLOR` で `[名前]` と色なし、1ページ 100 件のうち 20 行が 100×25 に見えること（`tui::view::tests::list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`）、バッジの中央（空きが奇数なら右が1桁多い）と長い名前が左から出て切れること、`NO_COLOR` の左寄せ（`list_badges_fill_the_cell_and_center_the_name_or_cut_a_long_name`）、キーの幅（短い、長い、上限で切れる）、件名の `…`、100 列で件名 25 桁以上、140 列で件名が長くなる（`list_key_column_fits_the_longest_key_on_the_page_up_to_leaving_25_columns_for_the_summary`）、表示幅での `…`（`ellipsis_cuts_by_display_width_and_ends_with_an_ellipsis`）、矢印と色（`priority_arrow_uses_the_priority_id_and_no_color_without_color`）、詳細のパネルのバッジ（`badge_uses_backlog_color_and_only_brackets_without_color`。変えていない）。
 
 ## Work Item #42: 課題一覧の右端の2列の切替
 
@@ -1312,7 +1312,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）の `issue list --json`。実 Backlog の `default` profile。
 - 書込み: なし。`bl` は GET だけ。開発用スペースに残っている `[bl-verify] wi37` の課題をそのまま使う（ないときは Work Item #37 の節の「書込み」のとおり作る）。プロジェクトの設定（カテゴリーやマイルストーンの作成）と既存の課題の値は変更しない。1ページ目の課題にカテゴリー、マイルストーン、開始日、期限日が1つもなければ、その組では空欄の確認だけになり、値がある行は「未確認（実データにない）」と record に書く（自動テストに任せる）。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。pane のシェルで `stty cols 100` としてから `bl` を起動し、100 列で見る。
-- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。照合の形と `list-rows.sh` は Work Item #37 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。照合の形と `list-rows.sh` は Work Item #37 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ。
 - 列の組（設計書「画面構成」の課題一覧の画面）: 右端の2列（優先度と更新日の位置）は課題一覧の画面で `]` を押すと次、`[` で前の組に変わる。組 1 `優先度  更新日`（起動時。6、10 桁）、組 2 `カテゴリー  マイルストーン`（10、14 桁。名前を `, ` でつなぐ）、組 3 `開始日  期限日`（10、10 桁。JST の日付だけ）、組 4 `登録者  登録日`（10、10 桁。登録日は JST の日付だけ）。空の値は空欄。他の列は変わらず、キーと件名の幅は Work Item #37 と同じ規則（件名に 25 桁残す）で、右端の2列の幅の分だけ変わる。`]` `[` は取得しない。
 
 ### 準備
@@ -1324,7 +1324,7 @@ L=$PWD/.pi/skills/verify-project/scripts/list-rows.sh
 mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
 $R "$EV" wi37-expected "$BL" issue list -p "$P" --status all wi37 --json
 jq -r '.total' "$EV/wi37-expected.stdout"   # 0 なら Work Item #37 の節の「書込み」のとおり作る
-$R "$EV" list-expected "$BL" issue list -p "$P" --status all --json   # 一覧の1ページ目の期待
+$R "$EV" list-expected "$BL" issue list -p "$P" --status all --limit 100 --json   # 一覧の1ページ目（100件）の期待
 # 1ページ目に値がある件数（0 の項目は空欄の確認だけになる）
 jq -r '[.items[:20][]] | "category \(map(select((.category // []) != [])) | length) milestone \(map(select((.milestone // []) != [])) | length) startDate \(map(select(.startDate != null)) | length) dueDate \(map(select(.dueDate != null)) | length)"' "$EV/list-expected.stdout" | tee "$EV/values.txt"
 ```
@@ -1348,7 +1348,7 @@ tail -n +2 "$EV/<case>-expected.txt" | while IFS="$(printf '\t')" read -r key ki
 | C3 `]` で組 3 | `hc keys "$TT" ]`、1秒後に `c3-set3` | 見出しが組 3（`開始日 期限日`）。全行が組 3 の照合で `OK`（JST の日付 `YYYY-MM-DD`。空は空欄） | 見出しの grep、照合 |
 | C4 `]` で組 4 | `hc keys "$TT" ]`、1秒後に `c4-set4` | 見出しが組 4（`登録者 登録日`）。全行が組 4 の照合で `OK`（登録者の名前と JST の登録日） | 見出しの grep、照合 |
 | C5 `]` で組 1 へ巡回、`[` で逆 | `hc keys "$TT" ]`、1秒後に `c5a-wrap`。`hc keys "$TT" [`、1秒後に `c5b-back4`。`hc keys "$TT" [ [ [`、1秒後に `c5c-back1` | c5a: 組 1 の見出し。c5b: 組 4 の見出し。c5c: 組 1 の見出し（4 → 3 → 2 → 1）。各画面の行は c1、c4 と同じ照合で `OK` | 見出しの grep。c5b は組 4、c5a と c5c は組 1 の照合 |
-| C6 組の保持と他のキー | `hc keys "$TT" ]`（組 2）。5秒あけて `hc keys "$TT" r`、3秒後に `c6a-refreshed`。総数が 21 件以上なら `hc keys "$TT" n`、3秒後に `c6b-next`、`hc keys "$TT" p`、1秒後に `c6c-prev`。続けて `hc keys "$TT" enter`、3秒後に `hc keys "$TT" ]`、`hc keys "$TT" esc`、1秒後に `c6d-after-detail` | c6a: 再取得の後も組 2 の見出し。c6b: 2ページ目でも組 2 の見出し。c6c: 1ページ目に戻って組 2。c6d: 詳細の画面で押した `]` は効かず、一覧に戻ると組 2 のまま | 見出しの grep。総数が 20 件以下なら c6b、c6c は「未確認（ページが1つ）」と record に書く |
+| C6 組の保持と他のキー | `hc keys "$TT" ]`（組 2）。5秒あけて `hc keys "$TT" r`、3秒後に `c6a-refreshed`。総数が 101 件以上なら `hc keys "$TT" n`、3秒後に `c6b-next`、`hc keys "$TT" p`、1秒後に `c6c-prev`。続けて `hc keys "$TT" enter`、3秒後に `hc keys "$TT" ]`、`hc keys "$TT" esc`、1秒後に `c6d-after-detail` | c6a: 再取得の後も組 2 の見出し。c6b: 2ページ目でも組 2 の見出し。c6c: 1ページ目に戻って組 2。c6d: 詳細の画面で押した `]` は効かず、一覧に戻ると組 2 のまま | 見出しの grep。総数が 100 件以下なら c6b、c6c は「未確認（ページが1つ）」と record に書く |
 | C7 終了と起動し直し | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`c7a-after-q`。`hc send "$TT" "clear; stty cols 100 && $BLT"`、4秒後に `c7b-restart`、`hc keys "$TT" q` | c7a: `bl exit=0`。c7b: 起動し直すと組 1 の見出し（保存しない） | 画面、見出しの grep |
 | C8 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題一覧で `]` `[` を押す | 右端の2列が組のとおりに変わり、読める | ユーザーの目視。Agent の確認で代替しない |
 
@@ -1364,3 +1364,63 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 検索のダイアログとプロジェクトの切替での組の保持は、自動テストが担う（実操作は再取得とページの移動、詳細の画面から戻ることだけ）。
 - 自動テストが担う保証: `]` で 1 → 2 → 3 → 4 → 1、`[` で逆、課題一覧のフォーカス以外（ポップアップ、詳細、コメント、検索のダイアログの入力）では組が変わらない、取得しない、ページの移動、再取得、検索、プロジェクトの切替で組を保つ（`tui::state::tests::list_columns_cycle_with_brackets_only_on_the_issue_list_and_stay_across_reloads`）、応答の読み取り（複数のカテゴリーとマイルストーン、日付、登録者、値がないときの空）（`tui::state::tests::parse_issues_takes_categories_milestones_dates_and_created_user_or_leaves_them_empty`）、組ごとの見出しと値（`, ` でつなぐ、JST の日付、制御文字の無害化、空欄）とキーと件名の幅の規則（`tui::view::tests::list_right_columns_switch_headers_and_values_and_keep_the_key_and_summary_rule`）。組 1 の列は Work Item #37 の節の自動テストのまま。
+
+## Work Item #43: 課題一覧の1ページ 100 件とスクロール
+
+- 担当: H1〜H9 は Agent（Worker が実行し、Root が自分で再実行して照合する）。H10（利用者の端末での使い勝手、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）の `issue list --status all --limit 100 --json`。実 Backlog の `default` profile。
+- 書込み: なし。`bl` は GET だけ。課題を作らない（2ページ目に要る 101 件を検証のために作らない）。総数が 100 件以下なら H8 は「未確認（ページが1つ）」と record に書く。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。pane のシェルで `stty rows 25 cols 100` としてから `bl` を起動し、100×25（一覧に 20 行）で見る。pane の実際の幅（`hc get "$TT" | jq .cols`）は `HA do pane.resize` で 100 にそろえてから起動する（pane が 100 より広いと `stty cols 100` の画面が折り返して崩れ、照合が合わない）。1ページ目の課題が 41 件以上あると、PgDn と Ctrl+F が先頭の制限に当たらずに動く（少なければ下の式のとおり端で止まる）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。H1〜H7 は取得しない（起動時の取得だけ）。
+- 一覧（設計書「画面構成」の課題一覧の画面）: 1ページ 100 件。タイトルは `課題 $P  ページ 1/N（M件）`（N は M ÷ 100 の切上げ）。本文の高さぶん（25 行で 20 行）の行が見え、選択に合わせてスクロールする。選択が見えている間は表示の先頭を動かさない。`PgDn`/`Ctrl+F` は選択と先頭を見えている行数（20）ぶん下、`PgUp`/`Ctrl+B` は上、`Home`/`g` はページの先頭、`End`/`G` は末尾。ページの最後の行で `↓` は止まり、取得しない。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+$R "$EV" list-expected "$BL" issue list -p "$P" --status all --limit 100 --json   # 1ページ目（100件）の期待
+M=$(jq .total "$EV/list-expected.stdout"); MP=$(jq '.items|length' "$EV/list-expected.stdout")
+LAST=$((MP - 1)); MAXTOP=$((MP > 20 ? MP - 20 : 0)); N=$(( (M + 99) / 100 ))
+echo "M=$M MP=$MP LAST=$LAST MAXTOP=$MAXTOP N=$N" | tee "$EV/counts.txt"
+# 画面の一覧の行（4〜23行目）のキーと、`> ` の行のキーを、期待（先頭 TOP、選択 SEL）と比べる。
+win() {   # win <case> <TOP> <SEL>
+  sed -n 4,23p "$EV/$1.screen" | awk '{print $3}' > "$EV/$1-keys.txt"
+  jq -r --argjson t "$2" '.items[$t:$t+20][].issueKey' "$EV/list-expected.stdout" | diff - "$EV/$1-keys.txt" > "$EV/$1-keys.diff" \
+    && echo "window OK top=$2" || echo "window MISMATCH top=$2"
+  sel=$(sed -n 4,23p "$EV/$1.screen" | grep -E '^│>' | awk '{print $3}')
+  want=$(jq -r --argjson s "$3" '.items[$s].issueKey' "$EV/list-expected.stdout")
+  [ "$sel" = "$want" ] && echo "selected OK $sel" || echo "selected MISMATCH screen=$sel want=$want"
+}
+```
+
+`win` は行の3番目の語をキーとして読む（`│`、種別、キーの順。種別の名前に空白があると合わない。そのときは record に書き、画面を目で照合する）。`MP` は1ページ目の件数（100 件か、総数が少なければその数）。下の SEL と TOP は、`MP` から計算した選択の位置と表示の先頭（0 始まり）。
+
+### H. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| H1 起動とページ数 | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `h1-start` | タイトルが `ページ 1/$N（$M件）`。一覧に 20 行（`MP` < 20 ならその数）が見え、先頭から list-expected と同じ並び。SEL 0、TOP 0。最下行がキーの案内 | `grep -F "ページ 1/$N（$M件）"`、`win h1-start 0 0` |
+| H2 `↓` でスクロール | `hc keys "$TT"` に `down` を25回、1秒後に `h2-down` | 選択が見えている最後の行を越えると、選択が最下行に来るように1行ずつ動く。SEL 25、TOP 6（`> ` が 23 行目） | `win h2-down 6 25` |
+| H3 上に戻しても跳ねない | `hc keys "$TT"` に `up` を19回、1秒後に `h3-up` | 選択が見えている間は先頭が動かない。SEL 6、TOP 6（`> ` が一覧の1行目） | `win h3-up 6 6` |
+| H4 `PgDn`、`Ctrl+F` | `hc keys "$TT" pagedown`、1秒後に `h4a-pgdn`。`hc keys "$TT" ctrl+f`、1秒後に `h4b-ctrl-f` | h4a: SEL `min(26, LAST)`、TOP `min(26, MAXTOP)`。h4b: SEL `min(46, LAST)`、TOP `min(46, MAXTOP)`（選択が見えなければ、選択が最下行に来る先頭） | `win h4a-pgdn <TOP> <SEL>`、`win h4b-ctrl-f <TOP> <SEL>`（値は counts.txt から計算して record に書く） |
+| H5 `End`、`Home`、`G`、`g` | `hc keys "$TT" end`、1秒後に `h5a-end`。`hc keys "$TT" home`、`h5b-home`。`hc keys "$TT" shift+g`（`G`。`hc keys "$TT" G` は小文字の `g` として届くので使わない）、`h5c-shift-g`。`hc keys "$TT" g`、`h5d-g` | h5a、h5c: SEL `LAST`、TOP `MAXTOP`（`> ` が最下行）。h5b、h5d: SEL 0、TOP 0 | `win` |
+| H6 `PgUp`、`Ctrl+B` | `hc keys "$TT" end`、続けて `hc keys "$TT" pageup`、1秒後に `h6a-pgup`。`hc keys "$TT" ctrl+b`、1秒後に `h6b-ctrl-b` | h6a: SEL `max(LAST-20, 0)`、TOP `max(MAXTOP-20, 0)`。h6b: SEL `max(LAST-40, 0)`、TOP `max(MAXTOP-40, 0)`（選択が先頭より上なら先頭は選択の位置） | `win` |
+| H7 最後の行で `↓` | `hc keys "$TT" end`、`hc keys "$TT" down down down`、すぐに `h7a-last-down`、2秒後に `h7b-after` | どちらも SEL `LAST`、TOP `MAXTOP`。タイトルに `取得中` が出ず、`ページ 1/$N` のまま | `win`、`grep -c 取得中` が 0 |
+| H8 2ページ目 | 総数 `M` が 101 以上のときだけ。期待 `$R "$EV" page2-expected "$BL" issue list -p "$P" --status all --offset 100 --limit 100 --json`。5秒あけて `hc keys "$TT" home down down`（SEL 2）、`hc keys "$TT" n`、3秒後に `h8a-page2`。`hc keys "$TT" p`、すぐに `h8b-back` | h8a: タイトルが `ページ 2/$N`、一覧の先頭から page2-expected の並び（`> ` が1行目）。h8b: `取得中` を経ずに `ページ 1/$N`、SEL 2、TOP 0 | h8a は `win` の jq を page2-expected に替えて照合。h8b は `win h8b-back 0 2`。`M` が 100 以下なら「未確認（ページが1つ）」と record に書く |
+| H9 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`h9-after-q` | `bl exit=0` | 画面 |
+| H10 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題一覧でスクロールと `PgDn` などのキーを使う | 選択と表示が自然に動き、跳ねない | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`*-keys.txt`、`*-keys.diff`、`list-expected.*`、`counts.txt`、`page2-expected.*`（H8 を行ったとき）、`pane.txt`、`source.txt`、`record.md`。`record.md` に、`counts.txt`、各ケースの期待の SEL と TOP と `win` の結果、タイトル、429 の有無、未確認の範囲（総数が 100 件以下なら H8、H10）を書く。
+
+### 注意
+
+- 2ページ目のためだけに課題を作らない。総数が 100 件以下のスペースでは H8 は確かめられない。ページの移動、訪問済みのページの保持、古い応答の破棄は自動テストが担う。
+- 自動テストが担う保証: 移動のキー（`PgDn`/`Ctrl+F`/`PgUp`/`Ctrl+B`/`Home`/`g`/`End`/`G`）の移動と端での停止（`tui::state::tests::issue_list_page_keys_move_by_visible_rows_and_to_both_ends`）、最後の行の `↓` で止まり取得しない（`down_on_last_row_of_page_stops_without_fetching`）、選択が見えている間は先頭を動かさない、ページごとの選択と先頭の保持、見えている行数が変わったときの先頭（`issue_list_top_stays_while_selection_is_visible_and_is_kept_per_page`）、詳細とコメントの `Ctrl+F`/`Ctrl+B` が何もしない、検索のダイアログの中ではダイアログが受け取る（`ctrl_f_and_ctrl_b_do_nothing_outside_issue_list_and_go_to_search_dialog`）、訪問済みのページで取得しない（`returning_to_visited_page_keeps_selection_without_fetching`）、古い応答の破棄（`response_for_previous_project_is_discarded_after_switching`、`new_search_discards_kept_pages_and_previous_responses`）、100×25 で 20 行が見えて選択がスクロールで見える（`tui::view::tests::list_scrolls_to_keep_selection_visible_in_the_smallest_terminal`、`list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`）。offset（ページ番号 × 100）は `src/bin/bl.rs` の `fetch_issues` が `PAGE_SIZE` から計算する。

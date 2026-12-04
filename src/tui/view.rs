@@ -19,18 +19,20 @@ use super::state::{
 use crate::sanitize::sanitize;
 use tui_input::Input;
 
-/// これより小さい端末では、案内だけを出す。高さは、ヘッダー、課題一覧（罫線、見出し、1ページ 20件）、フッターが入る大きさ。
+/// これより小さい端末では、案内だけを出す。高さは、ヘッダー、課題一覧（罫線、見出し、20 行）、フッターが入る大きさ。
 pub const MIN_WIDTH: u16 = 100;
 pub const MIN_HEIGHT: u16 = 25;
 
 /// 本文のタブを置き換える空白。端末へ出すときにタブは消えるため。
 const TAB: &str = "    ";
 
-/// 描画で分かった、スクロールの上限。`Msg::DetailScrollLimit` と `Msg::CommentsScrollLimit` で状態へ戻す。
+/// 描画で分かった、スクロールの上限と課題一覧に見えている行数。`Msg::DetailScrollLimit`、
+/// `Msg::CommentsScrollLimit`、`Msg::IssueListRows` で状態へ戻す。
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ScrollLimits {
     pub detail: u16,
     pub comments: u16,
+    pub issue_rows: u16,
 }
 
 /// `color` が偽（`NO_COLOR`）なら色を使わない。
@@ -42,6 +44,7 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         return ScrollLimits {
             detail: state.detail.scroll,
             comments: state.comments.scroll,
+            issue_rows: state.issue_list_rows,
         };
     }
     let style = Styles::new(color);
@@ -59,6 +62,8 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         ScrollLimits {
             detail: draw_detail(frame, state, detail, &style, color),
             comments: draw_comments(frame, state, comments, &style, color),
+            // 課題一覧を出していないので、今の値を保つ。
+            issue_rows: state.issue_list_rows,
         }
     } else {
         draw_issues(frame, state, body, &style, color);
@@ -66,6 +71,8 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         ScrollLimits {
             detail: state.detail.scroll,
             comments: state.comments.scroll,
+            // 罫線（上下）と見出しの行を除いた高さ。
+            issue_rows: body.height.saturating_sub(3),
         }
     };
     if state.focus == Focus::Projects {
@@ -1104,7 +1111,9 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     } else {
         table
     };
-    let mut table_state = TableState::default().with_selected(Some(current.selected));
+    let mut table_state = TableState::default()
+        .with_offset(current.offset)
+        .with_selected(Some(current.selected));
     frame.render_stateful_widget(table, area, &mut table_state);
 }
 
@@ -2194,7 +2203,7 @@ mod tests {
             (Some(4), "低"),
             (None, ""),
         ];
-        *issues = (0..20)
+        *issues = (0..100)
             .map(|i| IssueRow {
                 key: format!("AAA-{}", i + 1),
                 priority_id: priorities[i % 4].0,
@@ -2212,20 +2221,21 @@ mod tests {
             "{screen}"
         );
         assert_eq!(screen.matches("（JST）").count(), 1, "{screen}");
-        // キーの列はページで一番長いキー（`AAA-20`）の 6 桁、件名は残りの 38 桁。
+        // キーの列はページで一番長いキー（`AAA-100`）の 7 桁、件名は残りの 37 桁。
         assert_eq!(
             lines[2],
-            "│  種別       キー   件名                                   担当者     状態       優先度 更新日    │",
+            "│  種別       キー    件名                                  担当者     状態       優先度 更新日    │",
             "{screen}"
         );
-        // 1ページ20件がすべて見え、更新日は JST の日付だけ。件名は 25 桁以上読める。
+        // 1ページ100件のうち20行が見え、更新日は JST の日付だけ。件名は 25 桁以上読める。
         assert_eq!(
             lines[3],
-            "│>   タスク   AAA-1  件名0123456789012345678901234567890                 未対応     ↑    2026-12-01│",
+            "│>   タスク   AAA-1   件名0123456789012345678901234567890                未対応     ↑    2026-12-01│",
             "{screen}"
         );
         assert!(lines[6].contains(" 最高   2026-12-01"), "{screen}");
-        assert!(screen.contains("AAA-20 "), "{screen}");
+        assert!(lines[22].contains("AAA-20 "), "{screen}");
+        assert!(!screen.contains("AAA-21 "), "{screen}");
         assert!(!screen.contains("09:00"), "{screen}");
         assert!(!screen.contains("2026-12-01T00:00:00Z"), "{screen}");
         // バッジは Backlog の色の背景に白い文字、矢印は優先度の色。
@@ -2279,7 +2289,7 @@ mod tests {
         let plain_lines: Vec<&str> = plain.lines().collect();
         assert_eq!(
             plain_lines[4],
-            "│  [タスク]   AAA-2  件名0123456789012345678901234567890               [未対応]     →    2026-12-01│",
+            "│  [タスク]   AAA-2   件名0123456789012345678901234567890              [未対応]     →    2026-12-01│",
             "{plain}"
         );
         for line in 3..6 {
@@ -2300,6 +2310,64 @@ mod tests {
         assert!(screen.contains(" 詳細 AAA-1 "), "{screen}");
         assert!(screen.contains(" コメント"), "{screen}");
         assert!(!screen.contains("AAA-20 "), "{screen}");
+    }
+
+    #[test]
+    fn list_scrolls_to_keep_selection_visible_in_the_smallest_terminal() {
+        let mut state = state_with_detail(true, "本文");
+        press(&mut state, KeyCode::Esc);
+        let list = state.issue_list.as_mut().unwrap();
+        let issues = &mut list.pages.get_mut(&0).unwrap().issues;
+        let row = issues[0].clone();
+        *issues = (0..100)
+            .map(|i| IssueRow {
+                key: format!("AAA-{}", i + 1),
+                ..row.clone()
+            })
+            .collect();
+        // 描画が返す見えている行数を状態へ戻す（`bl` の描画ループと同じ）。
+        let rows_of = |state: &State| {
+            let mut terminal = Terminal::new(TestBackend::new(MIN_WIDTH, MIN_HEIGHT)).unwrap();
+            let mut limits = ScrollLimits::default();
+            terminal
+                .draw(|frame| limits = draw(frame, state, true))
+                .unwrap();
+            limits.issue_rows
+        };
+        let rows = rows_of(&state);
+        assert_eq!(rows, 20);
+        state.update(Msg::IssueListRows { rows });
+        let visible_keys = |screen: &str| -> Vec<String> {
+            screen
+                .lines()
+                .skip(3)
+                .take(20)
+                .map(|l| l.split_whitespace().nth(2).unwrap_or_default().to_string())
+                .collect()
+        };
+
+        // 25 行下へ動かすと、選択（`AAA-26`）が最下行に来るようにスクロールする。
+        for _ in 0..25 {
+            press(&mut state, KeyCode::Down);
+        }
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        let keys = visible_keys(&screen);
+        assert_eq!(keys.first().map(String::as_str), Some("AAA-7"), "{screen}");
+        assert_eq!(keys.last().map(String::as_str), Some("AAA-26"), "{screen}");
+        assert!(lines[22].starts_with("│>"), "{screen}");
+        assert!(lines[22].contains("AAA-26 "), "{screen}");
+
+        // End でページの末尾、選択は最下行。
+        press(&mut state, KeyCode::End);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let keys = visible_keys(&screen);
+        assert_eq!(keys.first().map(String::as_str), Some("AAA-81"), "{screen}");
+        assert_eq!(keys.last().map(String::as_str), Some("AAA-100"), "{screen}");
+        assert!(
+            screen.lines().nth(22).unwrap().starts_with("│>"),
+            "{screen}"
+        );
     }
 
     /// 課題一覧の画面にし、表示中のページを `rows` に置き換える（他の項目は `state_with_detail` の課題のまま）。
