@@ -1033,6 +1033,10 @@ pub enum Msg {
     ConfigEditorClosed {
         result: Result<(), String>,
     },
+    /// 状態ファイルへの最後のプロジェクトの保存の結果。
+    LastProjectSaved {
+        result: Result<(), String>,
+    },
 }
 
 /// 実行する通信。結果は対応する `Msg` で返す。
@@ -1100,6 +1104,8 @@ pub enum Effect {
     FetchMyself,
     /// 共通設定のファイルを editor で直接開く。`OpenEditor` と同じく main loop で行う。
     OpenConfigEditor,
+    /// ポップアップで選び、名前の解決に成功したプロジェクトのキーを、profile の最後のプロジェクトとして状態ファイルに書く。
+    SaveLastProject { key: String },
 }
 
 /// フォーカス。`Projects` はプロジェクトのポップアップ（課題一覧の画面に重ねる）、`Issues` は課題一覧の画面、
@@ -1157,6 +1163,8 @@ pub struct Pending {
 pub struct IssueList {
     /// 選んだときのプロジェクトの指定（キーか ID）。
     pub project: String,
+    /// どこから開いたか。ポップアップで選んだときだけ、名前の解決の成功で状態ファイルに保存する。
+    pub origin: ProjectOrigin,
     pub resolved: Option<Resolved>,
     /// 現在の検索条件。名前の解決で、作業ディレクトリの状態を初期値にする。
     pub conditions: SearchConditions,
@@ -1183,6 +1191,46 @@ impl IssueList {
     fn query(&self) -> Option<IssueQuery> {
         let resolved = self.resolved.as_ref()?;
         Some(self.conditions.query(resolved.project.id))
+    }
+}
+
+/// 課題一覧のプロジェクトをどこから開いたか。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectOrigin {
+    /// 作業ディレクトリの設定 `project`。
+    Workdir,
+    /// 状態ファイルの、最後にポップアップで選んだプロジェクト。
+    Remembered,
+    /// ポップアップ。
+    Popup,
+}
+
+/// 起動時に開くプロジェクト。`startup_project` で決める。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Startup {
+    /// 作業ディレクトリの設定 `project`。
+    Workdir(String),
+    /// 状態ファイルの、最後にポップアップで選んだプロジェクト。
+    Remembered(String),
+    /// ポップアップから始める。`notice` は状態ファイルを読めなかったときの知らせ。
+    Popup { notice: Option<String> },
+}
+
+/// 起動時のプロジェクトを決める。作業ディレクトリの `project` → 最後に選んだプロジェクト（`remembered`、
+/// 状態ファイルを読んだ結果）→ ポップアップの順。
+pub fn startup_project(
+    workdir: Option<String>,
+    remembered: Result<Option<String>, String>,
+) -> Startup {
+    if let Some(project) = workdir {
+        return Startup::Workdir(project);
+    }
+    match remembered {
+        Ok(Some(project)) => Startup::Remembered(project),
+        Ok(None) => Startup::Popup { notice: None },
+        Err(message) => Startup::Popup {
+            notice: Some(message),
+        },
     }
 }
 
@@ -1223,9 +1271,10 @@ pub struct State {
 }
 
 impl State {
-    /// 起動時の状態と、最初に実行する通信。`project` があれば、そのプロジェクトを選択済みにして課題一覧を取得する。
+    /// 起動時の状態と、最初に実行する通信。`startup` がプロジェクトなら、そのプロジェクトを選択済みにして
+    /// 課題一覧を取得する。ポップアップなら、状態ファイルの知らせを最下行に出す。
     pub fn new(
-        project: Option<String>,
+        startup: Startup,
         status_names: Vec<String>,
         create_defaults: IssueCreateSettings,
     ) -> (State, Vec<Effect>) {
@@ -1253,8 +1302,14 @@ impl State {
             next_generation: 0,
         };
         let mut effects = vec![state.fetch_projects(), Effect::FetchMyself];
-        if let Some(project) = project {
-            effects.push(state.open_project(project));
+        match startup {
+            Startup::Workdir(project) => {
+                effects.push(state.open_project(project, ProjectOrigin::Workdir))
+            }
+            Startup::Remembered(project) => {
+                effects.push(state.open_project(project, ProjectOrigin::Remembered))
+            }
+            Startup::Popup { notice } => state.notice = notice,
         }
         (state, effects)
     }
@@ -1273,7 +1328,10 @@ impl State {
                 self.projects_pending = None;
                 match result {
                     Ok((space_name, projects)) => {
-                        self.error = None;
+                        // 課題一覧がないとき（起動時）は、覚えたプロジェクトを開けなかったエラーが先に届くことがあるので消さない。
+                        if self.issue_list.is_some() {
+                            self.error = None;
+                        }
                         self.space_name = Some(space_name);
                         self.projects = projects;
                         let len = self.filtered_projects().len();
@@ -1305,13 +1363,28 @@ impl State {
                             status_ids: resolved.status_ids.clone(),
                             ..SearchConditions::default()
                         };
-                        let effect = Effect::FetchIssues {
+                        let mut effects = vec![Effect::FetchIssues {
                             target: pending.target,
                             query: list.conditions.query(resolved.project.id),
                             with_count: true,
-                        };
+                        }];
+                        if list.origin == ProjectOrigin::Popup {
+                            effects.push(Effect::SaveLastProject {
+                                key: resolved.project.key.clone(),
+                            });
+                        }
                         list.resolved = Some(resolved);
-                        vec![effect]
+                        effects
+                    }
+                    // 覚えたプロジェクトを開けなければ、起動時にプロジェクトがないときと同じくポップアップから選ぶ。
+                    Err(message) if list.origin == ProjectOrigin::Remembered => {
+                        self.error = Some(format!(
+                            "最後に選んだプロジェクト {} を開けません: {message}",
+                            list.project
+                        ));
+                        self.issue_list = None;
+                        self.focus = Focus::Projects;
+                        Vec::new()
                     }
                     Err(message) => {
                         list.pending = None;
@@ -1528,6 +1601,13 @@ impl State {
                 }
                 Vec::new()
             }
+            Msg::LastProjectSaved { result } => {
+                // 保存に失敗しても操作は続けられる。最下行に知らせるだけ。
+                if let Err(message) = result {
+                    self.error = Some(message);
+                }
+                Vec::new()
+            }
         }
     }
 
@@ -1680,7 +1760,7 @@ impl State {
                 if self.is_opened_project(&project) {
                     return Vec::new();
                 }
-                vec![self.open_project(project.key)]
+                vec![self.open_project(project.key, ProjectOrigin::Popup)]
             }
             // 入力があれば消す。なければ閉じる（課題一覧がないときは閉じない）。
             KeyCode::Esc if !self.project_filter.value().is_empty() => {
@@ -2295,7 +2375,7 @@ impl State {
     }
 
     /// プロジェクトを切り替える。保持したページを捨て、名前の解決から始める。
-    fn open_project(&mut self, project: String) -> Effect {
+    fn open_project(&mut self, project: String, origin: ProjectOrigin) -> Effect {
         let generation = self.generation();
         self.error = None;
         self.focus = Focus::Issues;
@@ -2304,6 +2384,7 @@ impl State {
         self.comments = CommentsPanel::default();
         self.issue_list = Some(IssueList {
             project: project.clone(),
+            origin,
             resolved: None,
             conditions: SearchConditions::default(),
             generation,
@@ -2332,8 +2413,8 @@ impl State {
         };
         self.error = None;
         let Some(query) = list.query() else {
-            let project = list.project.clone();
-            return vec![self.open_project(project)];
+            let (project, origin) = (list.project.clone(), list.origin);
+            return vec![self.open_project(project, origin)];
         };
         let target = IssueTarget {
             generation,
@@ -2742,7 +2823,11 @@ mod tests {
 
     /// 起動してプロジェクト一覧が届いた状態。
     fn started() -> State {
-        let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
+        let (mut state, effects) = State::new(
+            Startup::Popup { notice: None },
+            Vec::new(),
+            IssueCreateSettings::default(),
+        );
         let Effect::FetchProjects { generation } = effects[0] else {
             panic!("{effects:?}");
         };
@@ -2756,7 +2841,8 @@ mod tests {
         state
     }
 
-    /// 選択中のプロジェクトを Enter で開き、名前の解決の結果を返して、課題一覧の要求を得る。
+    /// 選択中のプロジェクトを Enter で開き、名前の解決の結果を返して、課題一覧の要求を得る
+    /// （ポップアップで選んだので、状態ファイルへの保存も出る）。
     fn open_selected(state: &mut State) -> Effect {
         let effects = state.update(key(KeyCode::Enter));
         let [
@@ -2775,6 +2861,7 @@ mod tests {
             .find(|p| &p.key == key)
             .unwrap()
             .clone();
+        let saved_key = resolved.key.clone();
         let effects = state.update(Msg::ProjectResolved {
             generation: *generation,
             result: Ok(Resolved {
@@ -2782,9 +2869,10 @@ mod tests {
                 status_ids: Vec::new(),
             }),
         });
-        let [effect] = effects.as_slice() else {
+        let [effect, Effect::SaveLastProject { key }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
+        assert_eq!(key, &saved_key);
         effect.clone()
     }
 
@@ -2836,8 +2924,166 @@ mod tests {
     }
 
     #[test]
+    fn startup_project_prefers_workdir_then_remembered_then_popup() {
+        let some = |key: &str| Some(key.to_string());
+        assert_eq!(
+            startup_project(some("WORK"), Ok(some("LAST"))),
+            Startup::Workdir("WORK".to_string())
+        );
+        // 作業ディレクトリの project があれば、壊れた状態ファイルは知らせない。
+        assert_eq!(
+            startup_project(some("WORK"), Err("壊れています".to_string())),
+            Startup::Workdir("WORK".to_string())
+        );
+        assert_eq!(
+            startup_project(None, Ok(some("LAST"))),
+            Startup::Remembered("LAST".to_string())
+        );
+        // ファイルがない（または profile の値がない）なら、何も言わずにポップアップ。
+        assert_eq!(
+            startup_project(None, Ok(None)),
+            Startup::Popup { notice: None }
+        );
+        assert_eq!(
+            startup_project(None, Err("壊れています".to_string())),
+            Startup::Popup {
+                notice: Some("壊れています".to_string())
+            }
+        );
+    }
+
+    /// `startup` で起動し、名前の解決の要求に `result` を返した結果の通信。
+    fn resolve_at_startup(
+        startup: Startup,
+        result: Result<Resolved, String>,
+    ) -> (State, Vec<Effect>) {
+        let (mut state, effects) = State::new(startup, Vec::new(), IssueCreateSettings::default());
+        let [_, _, Effect::ResolveProject { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let effects = state.update(Msg::ProjectResolved {
+            generation: *generation,
+            result,
+        });
+        (state, effects)
+    }
+
+    #[test]
+    fn last_project_is_saved_only_when_chosen_in_popup_and_resolved() {
+        // ポップアップで選び、名前の解決に成功したら、解決後のキーを保存する（open_selected が確かめる）。
+        let mut state = started();
+        open_selected(&mut state);
+
+        // 名前の解決に失敗したら保存しない。
+        let mut state = started();
+        let generation = resolve_generation(&mut state);
+        let effects = state.update(Msg::ProjectResolved {
+            generation,
+            result: Err("API エラー: 見つかりません".to_string()),
+        });
+        assert_eq!(effects, Vec::new());
+
+        // 作業ディレクトリの project や、覚えたプロジェクトで開いたときは保存しない。
+        for startup in [
+            Startup::Workdir("AAA".to_string()),
+            Startup::Remembered("AAA".to_string()),
+        ] {
+            let (_, effects) = resolve_at_startup(
+                startup,
+                Ok(Resolved {
+                    project: project(1, "AAA"),
+                    status_ids: Vec::new(),
+                }),
+            );
+            assert!(
+                matches!(effects.as_slice(), [Effect::FetchIssues { .. }]),
+                "{effects:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn remembered_project_that_cannot_be_opened_leaves_the_popup_open_with_error() {
+        let (mut state, effects) = resolve_at_startup(
+            Startup::Remembered("GONE".to_string()),
+            Err("API エラー: プロジェクトがありません".to_string()),
+        );
+        assert_eq!(effects, Vec::new());
+        assert_eq!(state.focus, Focus::Projects);
+        assert!(state.issue_list.is_none());
+        let error = state.error.clone().unwrap();
+        assert!(
+            error.contains("GONE") && error.contains("プロジェクトがありません"),
+            "{error}"
+        );
+        // プロジェクト一覧が後から届いても、エラーは残る。
+        state.update(Msg::ProjectsLoaded {
+            generation: 1,
+            result: Ok(("スペース".to_string(), vec![project(1, "AAA")])),
+        });
+        assert_eq!(state.error, Some(error));
+        // 課題一覧がないので、Esc で閉じない。
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Projects);
+        // ポップアップで選べば開き、保存する。
+        target_of(&open_selected(&mut state));
+        assert_eq!(state.error, None);
+    }
+
+    #[test]
+    fn unreadable_state_file_starts_with_popup_and_a_notice_once() {
+        let (mut state, effects) = State::new(
+            Startup::Popup {
+                notice: Some(
+                    "状態ファイルが壊れています（EOF while parsing）: state.json".to_string(),
+                ),
+            },
+            Vec::new(),
+            IssueCreateSettings::default(),
+        );
+        assert!(matches!(
+            effects.as_slice(),
+            [Effect::FetchProjects { .. }, Effect::FetchMyself]
+        ));
+        assert_eq!(state.focus, Focus::Projects);
+        assert!(state.notice.as_deref().unwrap().contains("壊れています"));
+        // 次のキーで消える。
+        state.update(key(KeyCode::Down));
+        assert_eq!(state.notice, None);
+    }
+
+    #[test]
+    fn failed_save_of_last_project_is_shown_and_the_list_keeps_working() {
+        let mut state = with_issue_list();
+        state.update(Msg::LastProjectSaved {
+            result: Err("状態ファイルが壊れています（EOF while parsing）: state.json".to_string()),
+        });
+        assert!(state.error.as_deref().unwrap().contains("壊れています"));
+        assert_eq!(state.focus, Focus::Issues);
+        state.update(key(KeyCode::Down));
+        assert_eq!(
+            state
+                .issue_list
+                .as_ref()
+                .unwrap()
+                .current()
+                .unwrap()
+                .selected,
+            1
+        );
+        // 成功なら何も出さない。
+        let mut state = with_issue_list();
+        state.update(Msg::LastProjectSaved { result: Ok(()) });
+        assert_eq!((state.error.clone(), state.notice.clone()), (None, None));
+    }
+
+    #[test]
     fn startup_opens_project_popup_without_project_and_list_with_project() {
-        let (state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
+        let (state, effects) = State::new(
+            Startup::Popup { notice: None },
+            Vec::new(),
+            IssueCreateSettings::default(),
+        );
         assert_eq!(state.focus, Focus::Projects);
         assert!(matches!(
             effects.as_slice(),
@@ -2845,7 +3091,7 @@ mod tests {
         ));
 
         let (state, effects) = State::new(
-            Some("AAA".to_string()),
+            Startup::Workdir("AAA".to_string()),
             Vec::new(),
             IssueCreateSettings::default(),
         );
@@ -2897,7 +3143,11 @@ mod tests {
 
     /// 起動し、名前の違う3つのプロジェクトの一覧が届いた状態（ポップアップ、課題一覧なし）。
     fn started_with_named_projects() -> State {
-        let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
+        let (mut state, effects) = State::new(
+            Startup::Popup { notice: None },
+            Vec::new(),
+            IssueCreateSettings::default(),
+        );
         let Effect::FetchProjects { generation } = effects[0] else {
             panic!("{effects:?}");
         };
@@ -3484,7 +3734,10 @@ mod tests {
             }),
         });
         assert!(
-            matches!(effects.as_slice(), [Effect::FetchIssues { .. }]),
+            matches!(
+                effects.as_slice(),
+                [Effect::FetchIssues { .. }, Effect::SaveLastProject { .. }]
+            ),
             "{effects:?}"
         );
     }
@@ -4292,7 +4545,7 @@ mod tests {
     fn all_projects_search_without_keyword_or_myself_is_not_sent() {
         // 作業ディレクトリの状態があっても、横断では使わない。
         let (mut state, _) = State::new(
-            None,
+            Startup::Popup { notice: None },
             vec!["未対応".to_string()],
             IssueCreateSettings::default(),
         );

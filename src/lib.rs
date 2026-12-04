@@ -5,6 +5,7 @@ pub mod config;
 pub mod resolve;
 pub mod sanitize;
 pub mod search;
+pub mod state_file;
 pub mod tui;
 
 use serde_json::Value;

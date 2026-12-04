@@ -5,5 +5,6 @@
 set -eu
 dir=$1 name=$2 terminal=$3
 mkdir -p "$dir"
-hc read "$terminal" --lines 0 > "$dir/$name.screen"
+# hc は XDG_STATE_HOME の下に socket を探すので、隔離した XDG_STATE_HOME を外して呼ぶ。
+env -u XDG_STATE_HOME hc read "$terminal" --lines 0 > "$dir/$name.screen"
 cat "$dir/$name.screen"

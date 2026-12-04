@@ -1612,7 +1612,7 @@ mod tests {
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
         Candidate, CreateCandidates, CreateOptions, DetailTarget, Effect, IssuePage, IssueRow, Msg,
-        NewIssue, Project, Resolved, UpdateOptions, description_diff,
+        NewIssue, Project, Resolved, Startup, UpdateOptions, description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -1698,7 +1698,11 @@ mod tests {
 
     /// プロジェクトを開き、課題1件の一覧が届き、その課題を Enter で開いて詳細が届いた状態（詳細の画面）。
     fn state_with_detail(markdown: bool, description: &str) -> State {
-        let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
+        let (mut state, effects) = State::new(
+            Startup::Popup { notice: None },
+            Vec::new(),
+            IssueCreateSettings::default(),
+        );
         let [Effect::FetchProjects { generation }, Effect::FetchMyself] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -1723,7 +1727,11 @@ mod tests {
                 status_ids: Vec::new(),
             }),
         });
-        let [Effect::FetchIssues { target, .. }] = effects.as_slice() else {
+        let [
+            Effect::FetchIssues { target, .. },
+            Effect::SaveLastProject { .. },
+        ] = effects.as_slice()
+        else {
             panic!("{effects:?}");
         };
         state.update(Msg::IssuesLoaded {
@@ -2586,7 +2594,11 @@ mod tests {
 
     #[test]
     fn project_popup_lists_projects_over_the_list_screen() {
-        let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
+        let (mut state, effects) = State::new(
+            Startup::Popup { notice: None },
+            Vec::new(),
+            IssueCreateSettings::default(),
+        );
         let [Effect::FetchProjects { generation }, Effect::FetchMyself] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -2659,7 +2671,7 @@ mod tests {
 
         // 名前の解決の前は、指定したキーか ID をそのまま出す。
         let (state, _) = State::new(
-            Some("BBB".to_string()),
+            Startup::Workdir("BBB".to_string()),
             Vec::new(),
             IssueCreateSettings::default(),
         );

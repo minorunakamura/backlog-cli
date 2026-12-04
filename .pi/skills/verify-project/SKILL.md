@@ -46,11 +46,14 @@ BL=$PWD/target/debug/bl-cli
 ```sh
 T=$(.pi/skills/verify-project/scripts/make-env.sh)   # 引数で profile 名を変えられる（既定 default）
 export XDG_CONFIG_HOME=$T/xdg
+export XDG_STATE_HOME=$T/state   # bl の状態ファイル（最後のプロジェクト）を利用者の ~/.local/state/backlog/ に書かない
+hc() { env -u XDG_STATE_HOME hc "$@"; }   # hc は XDG_STATE_HOME の下に socket を探すので、外して呼ぶ
 K=$(jq -r .profiles.default.apiKeyEnv "$XDG_CONFIG_HOME/backlog/config.json")   # API key の環境変数名（値ではない）
 ```
 
 - `make-env.sh` は一時ディレクトリを作り、利用者の共通設定から指定 profile だけを読み取って `$T/xdg/backlog/config.json` の `default` に写す。利用者の設定は変更しない。`$T/work` は作業ディレクトリの設定を置く場所。
 - 作業ディレクトリの設定が要る操作は `$T/work/.backlog/settings.json` を置き、`cd "$T/work"` してから実行する。repository の root に `.backlog/` を置かない。
+- `hc`（herdr-core）は `XDG_STATE_HOME` の下に自分の socket を探す。`XDG_STATE_HOME` を隔離した後は、上の関数 `hc` で外して呼ぶ（`scripts/screen.sh` も外して呼ぶ）。`herdr-app` は `XDG_CONFIG_HOME` を外す `HA`（Map の Work Item #6 の節）で呼ぶ。
 - 設定エラーを確かめる節では、`$T` の下に別の `XDG_CONFIG_HOME` を作って壊した設定を置く。`$T/xdg` の正しい設定は他の節のために残す。
 
 ### 3. 操作と観測
@@ -75,7 +78,7 @@ API key を子プロセスだけから外すときは `env -u "$K" "$BL" ...`、
 ### 5. 後始末
 
 ```sh
-unset XDG_CONFIG_HOME
+unset XDG_CONFIG_HOME XDG_STATE_HOME
 rm -rf "$T"
 ```
 

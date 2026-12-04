@@ -1,5 +1,6 @@
 //! TUI `bl`。端末の扱いと main loop、通信の thread。状態は `backlog_cli::tui::state`、描画は `backlog_cli::tui::view`。
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -9,11 +10,12 @@ use backlog_cli::api::{self, Client};
 use backlog_cli::config::IssueCreateSettings;
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
+use backlog_cli::state_file;
 use backlog_cli::tui::state::{
     COMMENTS_PAGE_SIZE, Candidates, Comment, CommentFetch, CreateCandidates, CreateOptions, Effect,
-    IssueDetail, IssuePage, Msg, NewIssue, PAGE_SIZE, Resolved, State, UpdateOptions, WriteFailure,
-    create_options, parse_candidates, parse_comments, parse_issue_detail, parse_issue_values,
-    parse_issues, parse_project, parse_projects,
+    IssueDetail, IssuePage, Msg, NewIssue, PAGE_SIZE, Resolved, Startup, State, UpdateOptions,
+    WriteFailure, create_options, parse_candidates, parse_comments, parse_issue_detail,
+    parse_issue_values, parse_issues, parse_project, parse_projects, startup_project,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, Write, config};
@@ -81,6 +83,24 @@ fn disable_bracketed_paste() {
     let _ = crossterm::execute!(std::io::stdout(), DisableBracketedPaste);
 }
 
+/// 最後にポップアップで選んだプロジェクトの保存先。
+struct LastProject {
+    profile: String,
+    path: Result<PathBuf, String>,
+}
+
+impl LastProject {
+    fn read(&self) -> Result<Option<String>, String> {
+        let path = self.path.as_ref().map_err(Clone::clone)?;
+        state_file::read_last_project(path, &self.profile)
+    }
+
+    fn write(&self, key: &str) -> Result<(), String> {
+        let path = self.path.as_ref().map_err(Clone::clone)?;
+        state_file::write_last_project(path, &self.profile, key)
+    }
+}
+
 /// 起動時に読む設定。
 struct Setup {
     client: Client,
@@ -88,8 +108,10 @@ struct Setup {
     space_url: String,
     /// 共通設定の `editor`。
     editor: Option<Vec<String>>,
-    /// 作業ディレクトリの設定 `project`。
-    project: Option<String>,
+    /// 起動時に開くプロジェクト。
+    startup: Startup,
+    /// 最後のプロジェクトを覚える profile 名と、状態ファイルの場所（分からなければ最下行に出す文）。
+    last_project: LastProject,
     /// 作業ディレクトリの設定 `issue.list.status`。
     status_names: Vec<String>,
     /// 作業ディレクトリの設定 `issue.create`。
@@ -107,7 +129,14 @@ fn setup(cli: &Cli) -> Result<Setup, Error> {
         profile.api_key,
         api::DEFAULT_TIMEOUT,
     );
-    let project = settings.project.filter(|p| !p.is_empty());
+    let last_project = LastProject {
+        profile: cli.profile.clone(),
+        path: state_file::state_path(),
+    };
+    let startup = startup_project(
+        settings.project.filter(|p| !p.is_empty()),
+        last_project.read(),
+    );
     let (list, create) = match settings.issue {
         Some(issue) => (issue.list, issue.create),
         None => (None, None),
@@ -116,7 +145,8 @@ fn setup(cli: &Cli) -> Result<Setup, Error> {
         client,
         space_url: profile.space_url,
         editor: profile.editor,
-        project,
+        startup,
+        last_project,
         status_names: list.and_then(|l| l.status).unwrap_or_default(),
         create_defaults: create.unwrap_or_default(),
     })
@@ -127,17 +157,19 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
         client,
         space_url,
         editor,
-        project,
+        startup,
+        last_project,
         status_names,
         create_defaults,
     } = setup;
     let (client, space_url) = (Arc::new(client), Arc::new(space_url));
     let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
-    let (mut state, effects) = State::new(project, status_names, create_defaults);
+    let (mut state, effects) = State::new(startup, status_names, create_defaults);
     let dispatch = |terminal: &mut ratatui::DefaultTerminal, effects: Vec<Effect>| {
         dispatch(
             terminal,
             editor.as_deref(),
+            &last_project,
             &client,
             &space_url,
             &tx,
@@ -190,10 +222,12 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
 }
 
 /// 操作を実行し、結果を channel に送る。editor は端末を渡すので、main loop の中で起動して終了を待つ
-/// （その間は端末の入力を読まない）。他は要求ごとに thread を作る。終了後に届いた結果は捨てられる。
+/// （その間は端末の入力を読まない）。状態ファイルの保存も main loop の中で行う（小さなファイルの書込み）。
+/// 他は要求ごとに thread を作る。終了後に届いた結果は捨てられる。
 fn dispatch(
     terminal: &mut ratatui::DefaultTerminal,
     editor: Option<&[String]>,
+    last_project: &LastProject,
     client: &Arc<Client>,
     space_url: &Arc<String>,
     tx: &Sender<Msg>,
@@ -208,6 +242,11 @@ fn dispatch(
         if let Effect::OpenConfigEditor = effect {
             let result = edit_config(terminal, editor)?;
             let _ = tx.send(Msg::ConfigEditorClosed { result });
+            continue;
+        }
+        if let Effect::SaveLastProject { key } = &effect {
+            let result = last_project.write(key);
+            let _ = tx.send(Msg::LastProjectSaved { result });
             continue;
         }
         let client = Arc::clone(client);
@@ -390,8 +429,8 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
         Effect::FetchMyself => Msg::MyselfLoaded {
             result: myself_id(client).map_err(|e| describe(&e)),
         },
-        Effect::OpenEditor { .. } | Effect::OpenConfigEditor => {
-            unreachable!("editor は main loop で起動する")
+        Effect::OpenEditor { .. } | Effect::OpenConfigEditor | Effect::SaveLastProject { .. } => {
+            unreachable!("editor と状態ファイルの保存は main loop で行う")
         }
     }
 }
