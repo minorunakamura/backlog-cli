@@ -12,10 +12,11 @@ use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
 use backlog_cli::state_file;
 use backlog_cli::tui::state::{
-    COMMENTS_PAGE_SIZE, Candidates, Comment, CommentFetch, CreateCandidates, CreateOptions, Effect,
-    IssueDetail, IssuePage, Msg, NewIssue, PAGE_SIZE, Resolved, Startup, State, UpdateOptions,
-    WriteFailure, create_options, parse_candidates, parse_comments, parse_issue_detail,
-    parse_issue_values, parse_issues, parse_project, parse_projects, startup_project,
+    COMMENTS_PAGE_SIZE, Candidates, CommentFetch, CommentPage, CreateCandidates, CreateOptions,
+    Effect, IssueDetail, IssuePage, Msg, NewIssue, PAGE_SIZE, Resolved, Startup, State,
+    UpdateOptions, WriteFailure, create_options, parse_candidates, parse_comments,
+    parse_issue_detail, parse_issue_values, parse_issues, parse_project, parse_projects,
+    startup_project,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, Write, config};
@@ -196,6 +197,9 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
         state.update(Msg::IssueListRows {
             rows: limits.issue_rows,
         });
+        state.update(Msg::IssueListWidth {
+            width: limits.issue_width,
+        });
         if event::poll(POLL_INTERVAL)? {
             // 大きさの変更は、次の描画で反映する。
             match event::read()? {
@@ -366,8 +370,13 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
             result: fetch_issue_detail(client, &target.key).map_err(|e| describe(&e)),
             target,
         },
-        Effect::FetchComments { target, fetch } => Msg::CommentsLoaded {
-            result: fetch_comments(client, &target.key, fetch).map_err(|e| describe(&e)),
+        Effect::FetchComments {
+            target,
+            fetch,
+            with_count,
+        } => Msg::CommentsLoaded {
+            result: fetch_comments(client, &target.key, fetch, with_count)
+                .map_err(|e| describe(&e)),
             target,
         },
         Effect::OpenInBrowser { key } => Msg::BrowserOpened {
@@ -581,7 +590,12 @@ fn fetch_issue_detail(client: &Client, key: &str) -> Result<IssueDetail, Error> 
 }
 
 /// コメントの1ページ。`minId` と `maxId` は境界の ID 自体を含まない。
-fn fetch_comments(client: &Client, key: &str, fetch: CommentFetch) -> Result<Vec<Comment>, Error> {
+fn fetch_comments(
+    client: &Client,
+    key: &str,
+    fetch: CommentFetch,
+    with_count: bool,
+) -> Result<CommentPage, Error> {
     let bound = match fetch {
         CommentFetch::Newest => "order=desc".to_string(),
         CommentFetch::Oldest => "order=asc".to_string(),
@@ -592,8 +606,23 @@ fn fetch_comments(client: &Client, key: &str, fetch: CommentFetch) -> Result<Vec
         "/issues/{}/comments?count={COMMENTS_PAGE_SIZE}&{bound}",
         api::path_segment(key)
     );
-    parse_comments(&client.get(&path)?)
-        .ok_or_else(|| Error::network("Backlog のコメント一覧の応答の形が違います"))
+    let comments = parse_comments(&client.get(&path)?)
+        .ok_or_else(|| Error::network("Backlog のコメント一覧の応答の形が違います"))?;
+    // 位置の「n/件数」の件数。窓を置き換えるとき（課題を開く、`r`、書込みの後、窓にない最古・最新）だけ取得する。
+    let total = if with_count {
+        let count = client
+            .get(&format!(
+                "/issues/{}/comments/count",
+                api::path_segment(key)
+            ))?
+            .get("count")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| Error::network("Backlog のコメント数の応答に count がありません"))?;
+        Some(count)
+    } else {
+        None
+    };
+    Ok(CommentPage { comments, total })
 }
 
 /// 課題の URL（`<spaceUrl>/view/<課題キー>`）を macOS の `open` に渡す。shell は介さない。
