@@ -1190,6 +1190,9 @@ impl IssueList {
 pub struct State {
     pub space_name: Option<String>,
     pub projects: Vec<Project>,
+    /// ポップアップの検索の欄。`projects` を名前かキーの部分一致で絞り込む。
+    pub project_filter: Input,
+    /// 絞り込んだ一覧（`filtered_projects`）での選択位置。
     pub project_cursor: usize,
     pub projects_pending: Option<u64>,
     pub focus: Focus,
@@ -1229,6 +1232,7 @@ impl State {
         let mut state = State {
             space_name: None,
             projects: Vec::new(),
+            project_filter: Input::default(),
             project_cursor: 0,
             projects_pending: None,
             focus: Focus::Projects,
@@ -1272,10 +1276,14 @@ impl State {
                         self.error = None;
                         self.space_name = Some(space_name);
                         self.projects = projects;
-                        self.project_cursor = self.opened_project_index().unwrap_or(
-                            self.project_cursor
-                                .min(self.projects.len().saturating_sub(1)),
-                        );
+                        let len = self.filtered_projects().len();
+                        let clamped = self.project_cursor.min(len.saturating_sub(1));
+                        // 入力があるときは、入力で先頭へ戻した選択を保つ。
+                        self.project_cursor = if self.project_filter.value().is_empty() {
+                            self.opened_project_index().unwrap_or(clamped)
+                        } else {
+                            clamped
+                        };
                     }
                     Err(message) => self.error = Some(message),
                 }
@@ -1535,6 +1543,9 @@ impl State {
         if self.search.is_some() {
             return self.on_search_key(key);
         }
+        if self.focus == Focus::Projects {
+            return self.on_projects_key(key);
+        }
         if control && self.focus == Focus::Issues {
             return match key.code {
                 KeyCode::Char('f') => {
@@ -1558,7 +1569,8 @@ impl State {
                 Vec::new()
             }
             KeyCode::Char('r') => match self.focus {
-                Focus::Projects => vec![self.fetch_projects()],
+                // ポップアップのキーは on_projects_key が受け取る。
+                Focus::Projects => Vec::new(),
                 Focus::Issues => self.refresh_issues(),
                 Focus::Detail => self.refresh_detail(),
                 Focus::Comments => self.refresh_comments(),
@@ -1576,17 +1588,18 @@ impl State {
                 match self.focus {
                     // 詳細の画面から一覧へ。選択位置とページはそのまま。
                     Focus::Detail | Focus::Comments => self.focus = Focus::Issues,
-                    Focus::Projects if self.issue_list.is_some() => self.focus = Focus::Issues,
                     Focus::Projects | Focus::Issues => {}
                 }
                 Vec::new()
             }
+            // 開くたびに検索の欄を空にし、プロジェクトの一覧を取得し直す。
             KeyCode::Char('P') if self.focus == Focus::Issues => {
+                self.project_filter = Input::default();
                 if let Some(index) = self.opened_project_index() {
                     self.project_cursor = index;
                 }
                 self.focus = Focus::Projects;
-                Vec::new()
+                vec![self.fetch_projects()]
             }
             KeyCode::Char(']') if self.focus == Focus::Issues => {
                 self.list_columns = self.list_columns.next();
@@ -1612,32 +1625,21 @@ impl State {
             KeyCode::End | KeyCode::Char('G') if self.focus == Focus::Issues => {
                 self.move_cursor(isize::MAX)
             }
-            KeyCode::Char('/') if self.focus != Focus::Projects => self.open_search(),
-            KeyCode::Char('c') if self.focus != Focus::Projects => self.open_create(),
-            KeyCode::Char('u') if self.focus != Focus::Projects => self.open_update(),
-            KeyCode::Char('a') if self.focus != Focus::Projects => self.open_add_comment(),
+            KeyCode::Char('/') => self.open_search(),
+            KeyCode::Char('c') => self.open_create(),
+            KeyCode::Char('u') => self.open_update(),
+            KeyCode::Char('a') => self.open_add_comment(),
             KeyCode::Char('e') if self.focus == Focus::Comments => self.open_edit_comment(),
             KeyCode::Char('s') => {
                 self.error = None;
                 vec![Effect::OpenConfigEditor]
             }
-            KeyCode::Char('o') if self.focus != Focus::Projects => match self.target_issue_key() {
+            KeyCode::Char('o') => match self.target_issue_key() {
                 Some(key) => vec![Effect::OpenInBrowser {
                     key: key.to_string(),
                 }],
                 None => Vec::new(),
             },
-            KeyCode::Enter if self.focus == Focus::Projects => {
-                let Some(project) = self.projects.get(self.project_cursor) else {
-                    return Vec::new();
-                };
-                let project = project.clone();
-                self.focus = Focus::Issues;
-                if self.opened_project_index() == Some(self.project_cursor) {
-                    return Vec::new();
-                }
-                vec![self.open_project(project.key)]
-            }
             KeyCode::Enter if self.focus == Focus::Issues => self.open_selected_issue(),
             KeyCode::Right | KeyCode::Char('n') if self.focus == Focus::Issues => {
                 self.go_to_page(1)
@@ -1661,8 +1663,53 @@ impl State {
         }
     }
 
-    /// 貼付け。文字入力の項目（作成のフォームの入力中の件名、開始日、期限日と、検索のダイアログのキーワード）でだけ、
-    /// 改行を空白にした1行として挿入する。他では無視する（確認画面へ進んだり、送信したりしない）。
+    /// プロジェクトのポップアップのキー。文字のキーはすべて検索の欄の入力になる。
+    fn on_projects_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        self.notice = None;
+        match key.code {
+            KeyCode::Down => self.move_cursor(1),
+            KeyCode::Up => self.move_cursor(-1),
+            KeyCode::Enter => {
+                let Some(project) = self.filtered_projects().get(self.project_cursor).copied()
+                else {
+                    return Vec::new();
+                };
+                let project = project.clone();
+                self.focus = Focus::Issues;
+                // 表示中のプロジェクトなら取得し直さずに閉じる。
+                if self.is_opened_project(&project) {
+                    return Vec::new();
+                }
+                vec![self.open_project(project.key)]
+            }
+            // 入力があれば消す。なければ閉じる（課題一覧がないときは閉じない）。
+            KeyCode::Esc if !self.project_filter.value().is_empty() => {
+                self.project_filter = Input::default();
+                self.project_cursor = 0;
+                Vec::new()
+            }
+            KeyCode::Esc => {
+                if self.issue_list.is_some() {
+                    self.focus = Focus::Issues;
+                }
+                Vec::new()
+            }
+            _ => {
+                let changed = self
+                    .project_filter
+                    .handle_event(&Event::Key(key))
+                    .is_some_and(|change| change.value);
+                if changed {
+                    self.project_cursor = 0;
+                }
+                Vec::new()
+            }
+        }
+    }
+
+    /// 貼付け。文字入力の項目（作成のフォームの入力中の件名、開始日、期限日、検索のダイアログのキーワードと、
+    /// プロジェクトのポップアップの検索の欄）でだけ、改行を空白にした1行として挿入する。他では無視する
+    /// （確認画面へ進んだり、送信したりしない）。
     fn on_paste(&mut self, text: &str) {
         let input = if let Some(form) = self.create.as_mut() {
             if form.stage != CreateStage::Editing || form.awaiting_values() {
@@ -1671,6 +1718,9 @@ impl State {
             form.text_input()
         } else if let Some(dialog) = self.search.as_mut() {
             (dialog.field == SearchField::Keyword).then_some(&mut dialog.keyword)
+        } else if self.focus == Focus::Projects {
+            self.project_cursor = 0;
+            Some(&mut self.project_filter)
         } else {
             None
         };
@@ -2003,7 +2053,10 @@ impl State {
     /// フォーカスのあるパネルの選択を動かす。詳細のパネルでは本文をスクロールする。
     fn move_cursor(&mut self, delta: isize) -> Vec<Effect> {
         let (cursor, len) = match self.focus {
-            Focus::Projects => (&mut self.project_cursor, self.projects.len()),
+            Focus::Projects => {
+                let len = self.filtered_projects().len();
+                (&mut self.project_cursor, len)
+            }
             Focus::Issues => {
                 let rows = usize::from(self.issue_list_rows);
                 if let Some(page) = self.current_page_mut()
@@ -2334,13 +2387,33 @@ impl State {
         }]
     }
 
-    /// 課題一覧を出しているプロジェクトの、プロジェクト一覧での位置。
+    /// ポップアップに出すプロジェクト。検索の欄の入力を名前かキーに含むもの（大文字と小文字を区別しない）。
+    pub fn filtered_projects(&self) -> Vec<&Project> {
+        let filter = self.project_filter.value().to_lowercase();
+        self.projects
+            .iter()
+            .filter(|p| {
+                p.name.to_lowercase().contains(&filter) || p.key.to_lowercase().contains(&filter)
+            })
+            .collect()
+    }
+
+    /// 課題一覧を出しているプロジェクトか。
+    fn is_opened_project(&self, project: &Project) -> bool {
+        let Some(list) = self.issue_list.as_ref() else {
+            return false;
+        };
+        match &list.resolved {
+            Some(r) => project.id == r.project.id,
+            None => project.key == list.project || project.id.to_string() == list.project,
+        }
+    }
+
+    /// 課題一覧を出しているプロジェクトの、絞り込んだ一覧での位置。
     fn opened_project_index(&self) -> Option<usize> {
-        let list = self.issue_list.as_ref()?;
-        self.projects.iter().position(|p| match &list.resolved {
-            Some(r) => p.id == r.project.id,
-            None => p.key == list.project || p.id.to_string() == list.project,
-        })
+        self.filtered_projects()
+            .iter()
+            .position(|p| self.is_opened_project(p))
     }
 }
 
@@ -2794,7 +2867,10 @@ mod tests {
     fn project_popup_switches_project_or_closes_for_the_shown_one() {
         let mut state = with_issue_list();
         // P でポップアップを開くと、表示中のプロジェクトに合わせて開く。Esc で閉じる。
-        state.update(char_key('P'));
+        assert!(matches!(
+            state.update(char_key('P')).as_slice(),
+            [Effect::FetchProjects { .. }]
+        ));
         assert_eq!((state.focus, state.project_cursor), (Focus::Projects, 0));
         assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
         assert_eq!(state.focus, Focus::Issues);
@@ -2803,13 +2879,8 @@ mod tests {
         assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
         assert_eq!(state.focus, Focus::Issues);
         assert_eq!(shown_keys(&state)[0], "P0-0");
-        // ポップアップの r はプロジェクト一覧を取り直す。
-        state.update(char_key('P'));
-        assert!(matches!(
-            state.update(char_key('r')).as_slice(),
-            [Effect::FetchProjects { .. }]
-        ));
         // 別のプロジェクトを確定すると、その課題一覧を取得する。
+        state.update(char_key('P'));
         state.update(key(KeyCode::Down));
         let effects = state.update(key(KeyCode::Enter));
         let [Effect::ResolveProject { project, .. }] = effects.as_slice() else {
@@ -2822,6 +2893,196 @@ mod tests {
         state.update(key(KeyCode::Enter));
         state.update(char_key('P'));
         assert_eq!(state.focus, Focus::Detail);
+    }
+
+    /// 起動し、名前の違う3つのプロジェクトの一覧が届いた状態（ポップアップ、課題一覧なし）。
+    fn started_with_named_projects() -> State {
+        let (mut state, effects) = State::new(None, Vec::new(), IssueCreateSettings::default());
+        let Effect::FetchProjects { generation } = effects[0] else {
+            panic!("{effects:?}");
+        };
+        let named = |id: u64, key: &str, name: &str| Project {
+            id,
+            key: key.to_string(),
+            name: name.to_string(),
+            markdown: true,
+        };
+        state.update(Msg::ProjectsLoaded {
+            generation,
+            result: Ok((
+                "スペース".to_string(),
+                vec![
+                    named(1, "BLCLI", "bl-cli"),
+                    named(2, "WEB", "社内サイト"),
+                    named(3, "OPS", "運用 Web"),
+                ],
+            )),
+        });
+        state
+    }
+
+    fn filtered_keys(state: &State) -> Vec<String> {
+        state
+            .filtered_projects()
+            .iter()
+            .map(|p| p.key.clone())
+            .collect()
+    }
+
+    #[test]
+    fn project_popup_filters_by_name_or_key_ignoring_case() {
+        let mut state = started_with_named_projects();
+        assert_eq!(filtered_keys(&state), vec!["BLCLI", "WEB", "OPS"]);
+        // キーの部分一致（小文字で打っても大文字のキーに合う）。
+        type_text(&mut state, "bl");
+        assert_eq!(filtered_keys(&state), vec!["BLCLI"]);
+        // 名前とキーのどちらかに合えば出す（WEB はキー、運用 Web は名前）。
+        state.update(key(KeyCode::Esc));
+        type_text(&mut state, "wEb");
+        assert_eq!(filtered_keys(&state), vec!["WEB", "OPS"]);
+        // 日本語の名前の部分一致。
+        state.update(key(KeyCode::Esc));
+        type_text(&mut state, "サイト");
+        assert_eq!(filtered_keys(&state), vec!["WEB"]);
+        // 一致がなければ空で、Enter は何もしない。
+        type_text(&mut state, "x");
+        assert_eq!(filtered_keys(&state), Vec::<String>::new());
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert_eq!(state.focus, Focus::Projects);
+        assert!(state.issue_list.is_none());
+    }
+
+    #[test]
+    fn project_popup_enter_opens_the_selected_row_of_the_filtered_list() {
+        let mut state = started_with_named_projects();
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Down));
+        assert_eq!(state.project_cursor, 2);
+        // 入力が変わると選択は先頭へ戻る。
+        type_text(&mut state, "w");
+        assert_eq!(state.project_cursor, 0);
+        assert_eq!(filtered_keys(&state), vec!["WEB", "OPS"]);
+        // 絞り込んだ一覧の範囲で選ぶ。
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Down));
+        assert_eq!(state.project_cursor, 1);
+        let effects = state.update(key(KeyCode::Enter));
+        let [Effect::ResolveProject { project, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(project, "OPS");
+        assert_eq!(state.focus, Focus::Issues);
+    }
+
+    #[test]
+    fn project_popup_takes_letter_keys_as_input_and_esc_clears_then_closes() {
+        let mut state = with_issue_list();
+        state.update(char_key('P'));
+        // 一覧と詳細の画面のキーも入力になり、終了、取得、設定、移動をしない。
+        for c in "rsqjkPcuaonpgG][/".chars() {
+            assert_eq!(state.update(char_key(c)), Vec::new(), "{c}");
+        }
+        assert!(!state.quit);
+        assert_eq!(state.focus, Focus::Projects);
+        assert_eq!(state.project_filter.value(), "rsqjkPcuaonpgG][/");
+        assert_eq!(state.list_columns, ListColumns::PriorityUpdated);
+        assert_eq!(shown_keys(&state)[0], "P0-0");
+        // Esc は入力を消し、もう一度で閉じる。
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.project_filter.value(), "");
+        assert_eq!(state.focus, Focus::Projects);
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Issues);
+        // Ctrl+C はポップアップでも終了する。
+        state.update(char_key('P'));
+        state.update(Msg::Key(KeyEvent::new(
+            KeyCode::Char('c'),
+            KeyModifiers::CONTROL,
+        )));
+        assert!(state.quit);
+
+        // 課題一覧がない（起動時）ときは、入力が空でも Esc で閉じない。
+        let mut state = started();
+        type_text(&mut state, "a");
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Projects);
+    }
+
+    #[test]
+    fn project_popup_fetches_projects_each_time_it_opens_with_an_empty_filter() {
+        let mut state = with_issue_list();
+        for _ in 0..2 {
+            let effects = state.update(char_key('P'));
+            assert!(
+                matches!(effects.as_slice(), [Effect::FetchProjects { .. }]),
+                "{effects:?}"
+            );
+            assert!(state.projects_pending.is_some());
+            type_text(&mut state, "b");
+            state.update(key(KeyCode::Esc));
+            state.update(key(KeyCode::Esc));
+            assert_eq!(state.focus, Focus::Issues);
+        }
+        // 入力を残して閉じても、開き直すと空。
+        state.update(char_key('P'));
+        type_text(&mut state, "b");
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Enter));
+        state.update(char_key('P'));
+        assert_eq!(state.project_filter.value(), "");
+    }
+
+    #[test]
+    fn projects_loaded_keeps_the_cursor_on_the_filtered_list() {
+        let mut state = with_issue_list();
+        // 入力がないときは、表示中のプロジェクト（AAA）の位置。
+        let effects = state.update(char_key('P'));
+        let [Effect::FetchProjects { generation }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let generation = *generation;
+        // 届く前に絞り込むと、届いた後も絞り込んだ一覧の先頭のまま。
+        type_text(&mut state, "bbb");
+        state.update(Msg::ProjectsLoaded {
+            generation,
+            result: Ok((
+                "スペース".to_string(),
+                vec![project(3, "CCC"), project(1, "AAA"), project(2, "BBB")],
+            )),
+        });
+        assert_eq!(filtered_keys(&state), vec!["BBB"]);
+        assert_eq!(state.project_cursor, 0);
+        // 入力がなければ、表示中のプロジェクトの位置に合わせる。
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Esc));
+        let effects = state.update(char_key('P'));
+        let [Effect::FetchProjects { generation }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let generation = *generation;
+        state.update(Msg::ProjectsLoaded {
+            generation,
+            result: Ok((
+                "スペース".to_string(),
+                vec![project(3, "CCC"), project(1, "AAA"), project(2, "BBB")],
+            )),
+        });
+        assert_eq!(state.project_cursor, 1);
+    }
+
+    #[test]
+    fn paste_into_project_popup_filter_turns_newlines_into_spaces() {
+        let mut state = started_with_named_projects();
+        state.update(key(KeyCode::Down));
+        state.update(Msg::Paste("運用\r\nweb".to_string()));
+        assert_eq!(state.project_filter.value(), "運用 web");
+        assert_eq!(state.project_cursor, 0);
+        assert_eq!(filtered_keys(&state), vec!["OPS"]);
+        // 課題一覧の画面では貼付けを無視する。
+        let mut state = with_issue_list();
+        state.update(Msg::Paste("x".to_string()));
+        assert_eq!(state.project_filter.value(), "");
     }
 
     #[test]
@@ -2849,13 +3110,15 @@ mod tests {
             assert_eq!(state.list_columns, expected);
         }
 
-        // 課題一覧のフォーカス以外（ポップアップ、詳細、コメント）では効かない。
+        // 課題一覧のフォーカス以外（ポップアップ、詳細、コメント）では効かない。ポップアップでは検索の欄の入力になる。
         state.update(char_key('P'));
         assert_eq!(state.focus, Focus::Projects);
         state.update(char_key(']'));
         state.update(char_key('['));
         state.update(char_key(']'));
         assert_eq!(state.list_columns, ListColumns::PriorityUpdated);
+        assert_eq!(state.project_filter.value(), "][]");
+        state.update(key(KeyCode::Esc));
         state.update(key(KeyCode::Esc));
         state.update(key(KeyCode::Enter));
         for focus in [Focus::Detail, Focus::Comments] {
@@ -3588,10 +3851,10 @@ mod tests {
 
     #[test]
     fn successful_project_refetch_clears_previous_error() {
-        let mut state = started();
+        let mut state = with_issue_list();
 
-        // プロジェクト一覧の再取得が失敗したら、エラーを出す。
-        let effects = state.update(key(KeyCode::Char('r')));
+        // P で開き直したときのプロジェクト一覧の再取得が失敗したら、エラーを出す。
+        let effects = state.update(char_key('P'));
         let [Effect::FetchProjects { generation }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -3601,8 +3864,10 @@ mod tests {
         });
         assert!(state.error.as_deref().unwrap().contains("429"));
 
-        // 再取得が成功したら、エラーを消す。
-        let effects = state.update(key(KeyCode::Char('r')));
+        // 開き直して再取得が成功したら、エラーを消す。
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Issues);
+        let effects = state.update(char_key('P'));
         let [Effect::FetchProjects { generation }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
