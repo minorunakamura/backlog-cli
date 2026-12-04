@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）。
-- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）。
+- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
@@ -536,7 +536,7 @@ hc read "$TT" --lines 0      # KEY_SET と、stty size（行 桁）が出てい�
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | T1 起動 | `hc send "$TT" "clear; $BLT"`、3秒後に `"$S" "$EV" t1-start "$TT"` | 1行目に ` bl `、スペース名、`プロジェクト: 未選択`、`（JST）`。本文の領域の中央に「プロジェクト」のポップアップが開いていて、`$P` とプロジェクト名、先頭に `> `。その下の「課題」の枠に「プロジェクトを選んでください」。最下行にポップアップのキーの案内（`Enter開く`） | 画面のテキスト（`grep -F "$P"`）。スペース名は `"$BL"` にないので、画面に出ていることだけを見る |
-| T2 プロジェクトの選択 | `hc keys "$TT" enter`、3秒後に `t2-issues` | ポップアップが閉じ、ヘッダーに `プロジェクト: $P <名前>`。課題一覧が本文の領域を全部使い、タイトルが `課題 $P  ページ 1/N（M件）`（M は `"$BL" issue list -p "$P" --status all --json` の `total`、N は M/20 の切上げ）。見出し `キー 状態 担当者 更新日時 件名` と、20件（M<20 なら M 件）の行。並びは `"$BL" issue list -p "$P" --status all --json` の `.items[].issueKey` と同じ（更新日時の降順）。更新日時の列は JST の `YYYY-MM-DD HH:MM`。先頭行に `> ` | 画面の行のキーと `jq -r '.items[].issueKey'` の比較、タイトルの件数 |
+| T2 プロジェクトの選択 | `hc keys "$TT" enter`、3秒後に `t2-issues` | ポップアップが閉じ、ヘッダーに `プロジェクト: $P <名前>`。課題一覧が本文の領域を全部使い、タイトルが `課題 $P  ページ 1/N（M件）`（M は `"$BL" issue list -p "$P" --status all --json` の `total`、N は M/20 の切上げ）。見出し `種別 キー 件名 担当者 状態 優先度 更新日`（Work Item #37 以降。行の列の形は Work Item #37 の節。それ以前は `キー 状態 担当者 更新日時 件名`）と、20件（M<20 なら M 件）の行。並びは `"$BL" issue list -p "$P" --status all --json` の `.items[].issueKey` と同じ（更新日時の降順）。更新日の列は JST の日付 `YYYY-MM-DD`（Work Item #37 以降。時刻は出ない）。先頭行に `> ` | 画面の行のキーと `jq -r '.items[].issueKey'` の比較、タイトルの件数 |
 | T3 ページの前後 | `hc keys "$TT" down down down`（4行目を選ぶ。`t3a-selected`）。5秒後に `hc keys "$TT" n`、3秒後に `t3b-next`。`hc keys "$TT" p`、すぐに `t3c-prev`。`hc keys "$TT" n`、すぐに `t3d-next-again` | t3b: タイトルが `ページ 2/N`、行は `--offset 20` の結果（`"$BL" issue list -p "$P" --status all --offset 20 --json`）。t3c: `ページ 1/N`、選択（`> `）が t3a と同じ4行目の課題。待たずに表示される。t3d: 2ページ目がすぐ表示される | 画面の `> ` の行のキー、タイトル。取得し直さないこと（要求の数）は画面では観測しにくいので、自動テスト `tui::state::tests::returning_to_visited_page_keeps_selection_without_fetching` が保証する。ここでは「`取得中` を経ずに即座に切り替わり、選択位置が残る」ことを見る |
 | T4 再取得 | 5秒あけて `hc keys "$TT" r`、すぐに `t4a-refreshing`、3秒後に `t4b-refreshed`。続けて `hc keys "$TT" shift+p r`（ポップアップを開いて再取得）、すぐに `t4c-projects-refreshing`、3秒後に `t4d-projects-refreshed`、`hc keys "$TT" esc`（閉じる） | t4a: 課題のパネルのタイトルに `取得中`、表示中の行は残る。t4b: `取得中` が消え、同じページの行。最下行はキーの案内（エラーなし）。t4c/t4d: ポップアップのタイトルに一瞬 `（取得中）`（速いと見えない）、その後スペース名とプロジェクト一覧が出たまま | 画面のタイトル、最下行。再取得の失敗で元の表示を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages` が保証する |
 | T5 再取得で保持を捨てる | 2ページ目を表示した状態で（`n`、5秒あける）`hc keys "$TT" r`、3秒後に `t5a-refreshed-page2`。`hc keys "$TT" p`、すぐに `t5b-prev-refetching`、3秒後に `t5c-after-refresh` | 2ページ目で再取得した後でも、前のページへ移動すると1ページ目が出る（取り直した内容）。保持を捨てたため取得し直すが、取得が速いと `取得中` は画面に見えず、保持からの表示と区別できない | 画面のタイトルと行。保持を捨てること自体は上の自動テストが保証する。`取得中` が見えなかったときは record に「画面では区別できず」と書く |
@@ -977,14 +977,14 @@ $R "$EV" list-expected "$BL" issue list -p "$P" --status all --json
 jq -r '.items[] | "\(.issueKey) \(.updated)"' "$EV/list-expected.stdout" > "$EV/list-expected.txt"   # 期待の並びと API の更新日時（UTC）
 ```
 
-L は作ったばかりなので課題一覧（更新日時の降順）の先頭にある。期待の JST は `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <updated> '+%Y-%m-%d %H:%M'`。
+L は作ったばかりなので課題一覧（更新日時の降順）の先頭にある。期待の JST の日付は `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <updated> '+%Y-%m-%d'`（Work Item #37 以降、一覧の更新日は日付だけ）。
 
 ### L. 操作と期待結果
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | L1 `project` なしの起動はポップアップ | `hc send "$TT" "clear; cd $T && $BLT"`（`$T` に作業ディレクトリの設定はない）、3秒後に `l1-popup` | ヘッダーに ` bl `、スペース名、`プロジェクト: 未選択`、`（JST）`（1回だけ）。中央に「プロジェクト」のポップアップと `$P`、先頭に `> `。最下行 `↑↓選択 Enter開く r再取得 s設定 q終了` | 画面のテキスト、`grep -o '（JST）' \| wc -l` が 1 |
-| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーが `プロジェクト: $P <名前>`。一覧が本文の領域を全部使い、20件（総数が20未満ならその数）がすべて見える。詳細とコメントのパネルはない。行の並びは list-expected.txt と同じ、先頭が `$L`。更新日時の列は JST の `YYYY-MM-DD HH:MM`（list-expected.txt の UTC を9時間進めた値）。最下行が `↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了` | 画面の行のキーと list-expected.txt、先頭行の更新日時と `date` で作った期待 |
+| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーが `プロジェクト: $P <名前>`。一覧が本文の領域を全部使い、20件（総数が20未満ならその数）がすべて見える。詳細とコメントのパネルはない。行の並びは list-expected.txt と同じ、先頭が `$L`。更新日の列は JST の日付 `YYYY-MM-DD`（list-expected.txt の UTC を9時間進めた日付。Work Item #37 以降、時刻は出ない）。最下行が `↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了` | 画面の行のキーと list-expected.txt、先頭行の更新日と `date` で作った期待 |
 | L3 選択の移動では詳細が出ない | `hc keys "$TT" down down down`、2秒後に `l3a-moved`、`hc keys "$TT" up`、2秒後に `l3b-moved` | どちらも一覧の画面のまま（`詳細` と `コメント` の枠がない）で、`> ` が4行目、3行目。最下行にエラーなし | 画面のテキスト。要求が出ないことは自動テスト `tui::state::tests::moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once` が保証する |
 | L4 `Enter` で詳細の画面 | `hc keys "$TT" enter`、3秒後に `l4a-detail`。`hc keys "$TT" tab`、`l4b-comments-focus`。`hc keys "$TT" shift+tab`、`l4c-detail-focus` | l4a: 「詳細 <3行目のキー>」のパネル（上）と「コメント」のパネル（下）が高さ 2:1 程度（詳細の枠の行数がコメントの約2倍）。最下行が詳細の案内（`Tabコメント Esc一覧`）。l4b: コメントの枠がフォーカスの表示、最下行がコメントの案内（`←→前後`）。l4c: 詳細に戻る | 画面のテキスト、枠の行数 |
 | L5 `Esc` で同じ位置の一覧 | `hc keys "$TT" esc`、`l5a-back`。`hc keys "$TT" esc`、`l5b-esc-on-list` | l5a: 一覧の画面で `> ` が3行目（L3 の位置）、ページも同じ。l5b: 何も変わらない | 画面のテキスト |
@@ -1009,7 +1009,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 ### 注意
 
-- 要求の回数（選択の移動で取得しない、`Enter` で1回ずつ、同じ課題で取り直さない、書込みの後の取り直しの分岐）は画面では数えにくいので、自動テストが保証する: `moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once`、`reopening_the_same_issue_does_not_fetch_again`、`esc_returns_to_list_with_selection_and_page_kept`、`write_success_on_list_screen_refreshes_only_the_list_and_drops_cached_detail`、`write_success_on_detail_screen_refreshes_list_detail_and_comments_of_opened_issue`、`startup_opens_project_popup_without_project_and_list_with_project`、描画は `tui::view::tests::list_screen_fits_a_full_page_with_header_and_jst_in_the_smallest_terminal`、`project_popup_lists_projects_over_the_list_screen`、`terminal_narrower_than_100_columns_shows_only_the_guide_until_widened`。
+- 要求の回数（選択の移動で取得しない、`Enter` で1回ずつ、同じ課題で取り直さない、書込みの後の取り直しの分岐）は画面では数えにくいので、自動テストが保証する: `moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once`、`reopening_the_same_issue_does_not_fetch_again`、`esc_returns_to_list_with_selection_and_page_kept`、`write_success_on_list_screen_refreshes_only_the_list_and_drops_cached_detail`、`write_success_on_detail_screen_refreshes_list_detail_and_comments_of_opened_issue`、`startup_opens_project_popup_without_project_and_list_with_project`、描画は `tui::view::tests::list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`、`project_popup_lists_projects_over_the_list_screen`、`terminal_narrower_than_100_columns_shows_only_the_guide_until_widened`。
 - 作る課題は L と L8 の2件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
 
 ## Work Item #30: 課題の詳細のパネル
@@ -1231,7 +1231,7 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| A1 一覧 | `hc send "$TT" "clear; cd $T/work && stty cols 100 && $BLT"`、4秒後に `a1-list` | 先頭の行が作った課題（作らなかった ID は除く）で、並びが list-expected と同じ。一覧の表示は変えていない | 画面の行のキーと list-expected、created.txt |
+| A1 一覧 | `hc send "$TT" "clear; cd $T/work && stty cols 100 && $BLT"`、4秒後に `a1-list` | 先頭の行が作った課題（作らなかった ID は除く）で、並びが list-expected と同じ。一覧の列は Work Item #37 の節のとおり（#36 では変えていない） | 画面の行のキーと list-expected、created.txt |
 | A2 詳細の優先度の矢印 | 作った課題ごとに、一覧で `> ` をその課題の行へ動かし（`hc keys "$TT" down` を画面から数える）、`hc keys "$TT" enter`、3秒後に `a2-p<ID>`、`hc keys "$TT" esc`、2秒後に次へ | 詳細のパネルのタイトルがその課題キーで、属性の表の行が `優先度          ↑ <名前>`（ID 2）、`優先度          → <名前>`（ID 3）、`優先度          ↓ <名前>`（ID 4）。名前は created.txt の名前。同じ行の `担当者` の列は崩れない | `grep -F "優先度          ↑ <名前>" a2-p2.screen` など |
 | A3 `NO_COLOR` | `hc keys "$TT" q`、`hc send "$TT" "clear; NO_COLOR=1 $BLT"`、4秒後に A2 と同じ操作で `a3-p<ID>` | A2 と同じ文字（矢印と名前） | 画面のテキスト。色の有無は `hc read` で見えないので、矢印の色と `NO_COLOR` で色がないことは自動テスト `tui::view::tests::priority_arrow_uses_the_priority_id_and_no_color_without_color`、`detail_panel_shows_badges_dates_attributes_then_body` が保証する |
 | A4 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`a4-after-q` | `bl exit=0` | 画面 |
@@ -1249,3 +1249,59 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 作る課題は優先度ごとに1件、最大3件だけ。やり直すときは新しい run にし、record に前の run の課題キーを書く。
 - 自動テストが担う保証: 矢印と色と `NO_COLOR`、表にない ID と優先度なし（`tui::view::tests::priority_arrow_uses_the_priority_id_and_no_color_without_color`）、詳細の表の `→ 中` の形と矢印のセルだけの色、表にない ID で名前だけ（`detail_panel_shows_badges_dates_attributes_then_body`）、応答の優先度の ID（`tui::state::tests::parse_issue_detail_takes_colors_dates_and_attributes`）。
+
+## Work Item #37: 課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印）
+
+- 担当: R1〜R5 は Agent（Worker が実行し、Root が自分で再実行して照合する）。R6（truecolor のバッジがセルの幅いっぱいに塗られ名前が中央にあること、色が Web 画面に近いこと、選択行の反転でバッジが読めること、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: なし。開発用スペースに残っている `[bl-verify] wi37` の課題（優先度 高・中・低。Work Item #36 の節の準備と同じ形で作った課題）を使う。`"$BL" issue list -p "$P" --status all wi37 --json` の `total` が 0 のときだけ、Work Item #36 の節の準備で `TAG="[bl-verify] wi37 $(date +%Y%m%d-%H%M%S)"`、本文 `wi37 優先度 $id` として優先度ごとに1件、最大3件だけ作る（他の課題とプロジェクトの設定は変更しない。削除はできないので課題は残る）。`bl` は GET だけ。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。R1〜R3 は pane のシェルで `stty cols 100` としてから `bl` を起動し、100 列で見る。R4 は pane の実際の幅（`hc get "$TT" | jq .cols`、100 より広いこと）で起動する。`stty cols` は pane の実際の幅より広げない（端末が折り返して画面が崩れる）。pane が 100 桁しかないときは `HA do pane.resize --pane "$PANE" --direction left --px <px>` で広げる（pane が画面に出ていないと `that pane isn't on screen` で失敗する。そのときは別の pane の配置で試し、広げられなければ R4 を「未確認（pane を広げられない）」と record に書く）。
+- 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`seed-pages.sh` と `work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- 一覧の列（設計書「画面構成」の課題一覧の画面）: 見出しは `種別  キー  件名  担当者  状態  優先度  更新日`。幅は 選択の記号 2、種別 10、キー 可変、件名 残り、担当者 10、状態 10、優先度 6、更新日 10、列の間 1 ずつ（6）。キーの列は表示中のページで一番長いキーの幅（4 桁以上）で、上限は件名に 25 桁残る幅（100 列で 19 桁）。件名はセルに入らなければ末尾が `…`（表示幅で数える。全角は2桁）。種別と状態は、色ありでは名前を前後の空白なしで中央に置き（セルの塗りは `hc read` では見えない）、`NO_COLOR` では `[名前]` を左に寄せる。セルより長い名前は切れる（`…` は件名だけ）。優先度は ID 2 `↑`、3 `→`、4 `↓` の矢印だけ（それ以外は名前）。更新日は JST の日付 `YYYY-MM-DD` だけ。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+L=$PWD/.pi/skills/verify-project/scripts/list-rows.sh
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+$R "$EV" wi37-expected "$BL" issue list -p "$P" --status all wi37 --json
+jq -r '.total' "$EV/wi37-expected.stdout"   # 0 なら上の「書込み」のとおり作る
+$R "$EV" list-expected "$BL" issue list -p "$P" --status all --json   # 一覧の1ページ目（20件）の期待
+W=$(hc get "$TT" | jq -r .cols)   # R4 の幅
+```
+
+`list-rows.sh <list-json> <桁> <color|no-color>` は、一覧の JSON の先頭 20 件から、その幅での行の期待を作る。1行目は `key_width <キーの幅> summary_width <件名の幅>`、続けて1課題1行で `<キー><TAB><ellipsis|full><TAB><grep -E の正規表現>`。正規表現は `<種別> +<キー> +<件名（入らなければ末尾 …）> +<担当者（あれば）> +<状態> +<矢印> +<更新日 JST>` の順。`ellipsis` は件名の末尾が `…` になる行。表示幅の数え方は全角の主な範囲を2桁とする近似なので、合わない文字が件名にあれば record に書く。
+
+照合は次の形（`<case>` と `<桁>`、`<mode>` はケースごと）:
+
+```sh
+$L "$EV/list-expected.stdout" <桁> <mode> > "$EV/<case>-expected.txt"; head -1 "$EV/<case>-expected.txt"
+tail -n +2 "$EV/<case>-expected.txt" | while IFS="$(printf '\t')" read -r key kind re; do
+  grep -qE "$re" "$EV/<case>.screen" && echo "OK $key $kind" || echo "MISMATCH $key"; done
+```
+
+### R. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| R1 一覧の見出しと並び | `hc send "$TT" "clear; cd $T/work && stty cols 100 && $BLT"`、4秒後に `r1-list` | 見出しの行が `種別  キー  件名  担当者  状態  優先度  更新日` の順（列の間は空白）。20件（総数が20未満ならその数）とヘッダー、最下行がすべて見える。並びが list-expected と同じ。画面に更新日時の時刻がない | `grep -E '種別 +キー +件名 +担当者 +状態 +優先度 +更新日' r1-list.screen`。`diff <(grep -oE "$P-[0-9]+" "$EV/r1-list.screen") <(jq -r '.items[:20][].issueKey' "$EV/list-expected.stdout")` が差分なし。`grep -cE '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}'` が 0 |
+| R2 行の列（100 列） | r1 の画面。`<case>`=`r1-list`、`<桁>`=100、`<mode>`=`color` で照合（期待のファイルは `r2-expected.txt` にする） | すべての行が `OK`。`[bl-verify] wi37` の課題の行に種別、キー（切れずに全部）、件名、状態、矢印（ID 2 `↑`、3 `→`、4 `↓`）、更新日が左からこの順で並ぶ（担当者なし）。`key_width` がページで一番長いキーの幅、`summary_width` が 25 以上。件名が `summary_width` に入らない課題があれば、その行（`ellipsis`）の件名の末尾が `…` | 照合の出力。`ellipsis` の行がなければ、件名の `…` は「未確認（ページに長い件名がない）」と record に書き、自動テストに任せる |
+| R3 `NO_COLOR` | `hc keys "$TT" q`、`hc send "$TT" "clear; stty cols 100 && NO_COLOR=1 $BLT"`、4秒後に `r3-no-color`。`<桁>`=100、`<mode>`=`no-color` で照合 | すべての行が `OK`。種別と状態が `[<種別>]`、`[<状態>]`（10 桁に入らない名前は切れる）で左寄せ。キー、件名、矢印、更新日は R2 と同じ文字 | 照合の出力。色の有無は `hc read` で見えないので、自動テストが保証する |
+| R4 広い端末 | `hc keys "$TT" q`、`hc send "$TT" "clear; stty cols $W && $BLT"`、4秒後に `r4-wide`。`<桁>`=`$W`、`<mode>`=`color` で照合 | すべての行が `OK`。`summary_width` が R2 より `$W - 100` 桁広い（キーの幅は同じ）。R2 で `ellipsis` だった件名が、入る幅なら末尾まで出る | 照合の出力と `head -1` の比較 |
+| R5 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`r5-after-q` | `bl exit=0` | 画面 |
+| R6 利用者の端末（ユーザー） | ユーザーが truecolor の端末で `bl` を起動し、課題一覧を見る。選択を動かす | 種別と状態のバッジがセルの幅いっぱいに Backlog の色で塗られ、名前が中央にある。優先度の矢印の色が Web 画面に近い。選択行の反転でもバッジが読める | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`*-expected.txt`、`list-expected.*`、`wi37-expected.*`、作ったときは `create-p*.*` と `created.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、使った `[bl-verify] wi37` の課題キー（作ったときは優先度の ID と名前）、各ケースの `key_width` と `summary_width`、照合の結果、`ellipsis` の行、429 の有無、未確認の範囲（色と塗り、中央寄せ、選択行の反転、長いキー・長い種別の名前の実データでの切れ方、R6）を書く。
+
+### 注意
+
+- 開発用スペースに長いキー（上限 19 桁を超える）や 10 桁を超える種別・状態の名前がなければ、それらの切れ方は実データでは確かめられない。record に「未確認（実データにない）」と書き、自動テストに任せる。
+- 自動テストが担う保証: 応答の読み取り（`tui::state::tests::parse_issues_takes_type_status_colors_and_priority`）、見出しと列の順、キーの幅、バッジの全幅の塗りと白い文字、矢印の色、日付だけの更新日、`NO_COLOR` で `[名前]` と色なし、1ページ20件が 100×25 に収まること（`tui::view::tests::list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`）、バッジの中央（空きが奇数なら右が1桁多い）と長い名前が左から出て切れること、`NO_COLOR` の左寄せ（`list_badges_fill_the_cell_and_center_the_name_or_cut_a_long_name`）、キーの幅（短い、長い、上限で切れる）、件名の `…`、100 列で件名 25 桁以上、140 列で件名が長くなる（`list_key_column_fits_the_longest_key_on_the_page_up_to_leaving_25_columns_for_the_summary`）、表示幅での `…`（`ellipsis_cuts_by_display_width_and_ends_with_an_ellipsis`）、矢印と色（`priority_arrow_uses_the_priority_id_and_no_color_without_color`）、詳細のパネルのバッジ（`badge_uses_backlog_color_and_only_brackets_without_color`。変えていない）。
