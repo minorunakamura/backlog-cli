@@ -14,8 +14,8 @@ use crate::resolve::resolve_id;
 use crate::search::{IssueQuery, SELF_ASSIGNEE};
 use crate::{Error, ErrorKind, Write};
 
-/// 課題一覧の1ページの件数（`bl-cli issue list` の既定と同じ）。
-pub const PAGE_SIZE: u32 = 20;
+/// 課題一覧の1ページの件数（`GET /issues` の上限）。
+pub const PAGE_SIZE: u32 = 100;
 
 /// 詳細とコメントのパネルで PageUp、PageDown が動かす行数。
 const DETAIL_PAGE_LINES: isize = 10;
@@ -988,6 +988,10 @@ pub enum Msg {
     CommentsScrollLimit {
         max: u16,
     },
+    /// 描画で分かった、課題一覧に見えている行数。
+    IssueListRows {
+        rows: u16,
+    },
     SearchCandidatesLoaded {
         generation: u64,
         result: Result<Candidates, String>,
@@ -1115,11 +1119,29 @@ impl Focus {
     }
 }
 
-/// 取得した1ページと、その中の選択位置。
+/// 取得した1ページと、その中の選択位置と表示の先頭の行。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     pub issues: Vec<IssueRow>,
     pub selected: usize,
+    pub offset: usize,
+}
+
+impl Page {
+    /// 選択を `rows` 行（見えている行数）の中に入れる。選択が見えている間は先頭を動かさない。
+    /// `rows` が 0（まだ描画していない）なら何もしない。
+    fn keep_selected_visible(&mut self, rows: usize) {
+        if rows == 0 {
+            return;
+        }
+        // 見えている行より下が空かないように抑える（端末を大きくしたとき）。
+        self.offset = self.offset.min(self.issues.len().saturating_sub(rows));
+        if self.selected < self.offset {
+            self.offset = self.selected;
+        } else if self.selected >= self.offset + rows {
+            self.offset = self.selected + 1 - rows;
+        }
+    }
 }
 
 /// 送信中の課題一覧の要求。
@@ -1174,6 +1196,8 @@ pub struct State {
     pub issue_list: Option<IssueList>,
     /// 課題一覧の右端の2列の組。ページの移動、検索、再取得、プロジェクトの切替でも保つ（保存はしない）。
     pub list_columns: ListColumns,
+    /// 課題一覧に見えている行数（描画で分かる。課題一覧を描かない間は前の値）。
+    pub issue_list_rows: u16,
     /// 詳細の画面で開いている課題（`Enter` で開いたときの行）。詳細の画面の操作はこの課題を対象にする。
     pub opened: Option<IssueRow>,
     pub detail: DetailPanel,
@@ -1210,6 +1234,7 @@ impl State {
             focus: Focus::Projects,
             issue_list: None,
             list_columns: ListColumns::default(),
+            issue_list_rows: 0,
             opened: None,
             detail: DetailPanel::default(),
             comments: CommentsPanel::default(),
@@ -1314,13 +1339,13 @@ impl State {
                             .filter(|_| self.focus.on_detail_screen())
                             .and_then(|o| page.issues.iter().position(|i| i.key == o.key))
                             .unwrap_or(0);
-                        list.pages.insert(
-                            target.page,
-                            Page {
-                                issues: page.issues,
-                                selected,
-                            },
-                        );
+                        let mut page = Page {
+                            issues: page.issues,
+                            selected,
+                            offset: 0,
+                        };
+                        page.keep_selected_visible(usize::from(self.issue_list_rows));
+                        list.pages.insert(target.page, page);
                         list.page = target.page;
                     }
                     Err(message) => self.error = Some(message),
@@ -1370,6 +1395,13 @@ impl State {
             Msg::CommentsScrollLimit { max } => {
                 self.comments.max_scroll = max;
                 self.comments.scroll = self.comments.scroll.min(max);
+                Vec::new()
+            }
+            Msg::IssueListRows { rows } => {
+                self.issue_list_rows = rows;
+                if let Some(page) = self.current_page_mut() {
+                    page.keep_selected_visible(usize::from(rows));
+                }
                 Vec::new()
             }
             Msg::SearchCandidatesLoaded { generation, result } => {
@@ -1503,6 +1535,19 @@ impl State {
         if self.search.is_some() {
             return self.on_search_key(key);
         }
+        if control && self.focus == Focus::Issues {
+            return match key.code {
+                KeyCode::Char('f') => {
+                    self.notice = None;
+                    self.move_issue_page(1)
+                }
+                KeyCode::Char('b') => {
+                    self.notice = None;
+                    self.move_issue_page(-1)
+                }
+                _ => Vec::new(),
+            };
+        }
         if control {
             return Vec::new();
         }
@@ -1558,6 +1603,14 @@ impl State {
             }
             KeyCode::PageUp if self.focus.on_detail_screen() => {
                 self.move_cursor(-DETAIL_PAGE_LINES)
+            }
+            KeyCode::PageDown if self.focus == Focus::Issues => self.move_issue_page(1),
+            KeyCode::PageUp if self.focus == Focus::Issues => self.move_issue_page(-1),
+            KeyCode::Home | KeyCode::Char('g') if self.focus == Focus::Issues => {
+                self.move_cursor(isize::MIN)
+            }
+            KeyCode::End | KeyCode::Char('G') if self.focus == Focus::Issues => {
+                self.move_cursor(isize::MAX)
             }
             KeyCode::Char('/') if self.focus != Focus::Projects => self.open_search(),
             KeyCode::Char('c') if self.focus != Focus::Projects => self.open_create(),
@@ -1952,15 +2005,17 @@ impl State {
         let (cursor, len) = match self.focus {
             Focus::Projects => (&mut self.project_cursor, self.projects.len()),
             Focus::Issues => {
-                let Some(page) = self
-                    .issue_list
-                    .as_mut()
-                    .and_then(|l| l.pages.get_mut(&l.page))
-                else {
-                    return Vec::new();
-                };
-                let len = page.issues.len();
-                (&mut page.selected, len)
+                let rows = usize::from(self.issue_list_rows);
+                if let Some(page) = self.current_page_mut()
+                    && !page.issues.is_empty()
+                {
+                    page.selected = page
+                        .selected
+                        .saturating_add_signed(delta)
+                        .min(page.issues.len() - 1);
+                    page.keep_selected_visible(rows);
+                }
+                return Vec::new();
             }
             Focus::Detail => {
                 let detail = &mut self.detail;
@@ -1978,6 +2033,25 @@ impl State {
         }
         *cursor = cursor.saturating_add_signed(delta).min(len - 1);
         Vec::new()
+    }
+
+    /// 表示中の課題一覧のページ。
+    fn current_page_mut(&mut self) -> Option<&mut Page> {
+        self.issue_list
+            .as_mut()
+            .and_then(|l| l.pages.get_mut(&l.page))
+    }
+
+    /// 課題一覧の選択と表示の先頭を、見えている行数ぶん下（`direction` が 1）か上（-1）へ動かす。
+    fn move_issue_page(&mut self, direction: isize) -> Vec<Effect> {
+        let rows = isize::try_from(self.issue_list_rows.max(1)).unwrap_or(isize::MAX);
+        let delta = direction.saturating_mul(rows);
+        if let Some(page) = self.current_page_mut()
+            && !page.issues.is_empty()
+        {
+            page.offset = page.offset.saturating_add_signed(delta);
+        }
+        self.move_cursor(delta)
     }
 
     /// 課題一覧で選択中の課題。
@@ -2876,8 +2950,8 @@ mod tests {
         state.update(Msg::IssuesLoaded {
             target: first,
             result: Ok(IssuePage {
-                issues: rows("P0", 20),
-                total: Some(25),
+                issues: rows("P0", 100),
+                total: Some(125),
             }),
         });
         state.update(key(KeyCode::Down));
@@ -2907,14 +2981,35 @@ mod tests {
     }
 
     #[test]
+    fn issue_list_of_125_has_two_pages_and_n_on_last_page_does_not_fetch() {
+        let mut state = with_issue_list();
+        assert_eq!(state.issue_list.as_ref().unwrap().page_count(), Some(2));
+        let effects = state.update(key(KeyCode::Char('n')));
+        let [next] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::IssuesLoaded {
+            target: target_of(next),
+            result: Ok(IssuePage {
+                issues: rows("P1", 25),
+                total: None,
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "P1-0");
+        // 最後のページでは n で取得しない。
+        assert!(!fetches_issues(&state.update(key(KeyCode::Char('n')))));
+        assert_eq!(shown_keys(&state)[0], "P1-0");
+    }
+
+    #[test]
     fn failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages() {
         let mut state = started();
         let first = target_of(&open_selected(&mut state));
         state.update(Msg::IssuesLoaded {
             target: first,
             result: Ok(IssuePage {
-                issues: rows("P0", 20),
-                total: Some(25),
+                issues: rows("P0", 100),
+                total: Some(125),
             }),
         });
         let effects = state.update(key(KeyCode::Char('n')));
@@ -2947,8 +3042,8 @@ mod tests {
         state.update(Msg::IssuesLoaded {
             target: target_of(&effects[0]),
             result: Ok(IssuePage {
-                issues: rows("R0", 20),
-                total: Some(25),
+                issues: rows("R0", 100),
+                total: Some(125),
             }),
         });
         assert_eq!(shown_keys(&state)[0], "R0-0");
@@ -2958,6 +3053,133 @@ mod tests {
             matches!(effects.as_slice(), [Effect::FetchIssues { .. }]),
             "{effects:?}"
         );
+    }
+
+    fn ctrl_key(c: char) -> Msg {
+        Msg::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL))
+    }
+
+    /// 表示中のページの選択位置と表示の先頭。
+    fn selected_and_offset(state: &State) -> (usize, usize) {
+        let page = state
+            .issue_list
+            .as_ref()
+            .and_then(IssueList::current)
+            .unwrap();
+        (page.selected, page.offset)
+    }
+
+    #[test]
+    fn issue_list_page_keys_move_by_visible_rows_and_to_both_ends() {
+        let mut state = with_issue_list();
+        state.update(Msg::IssueListRows { rows: 20 });
+        assert_eq!(selected_and_offset(&state), (0, 0));
+
+        // PgDn と Ctrl+F は見えている行数（20）ぶん下へ、PgUp と Ctrl+B は上へ。取得はしない。
+        assert_eq!(state.update(key(KeyCode::PageDown)), Vec::new());
+        assert_eq!(selected_and_offset(&state), (20, 20));
+        assert_eq!(state.update(ctrl_key('f')), Vec::new());
+        assert_eq!(selected_and_offset(&state), (40, 40));
+        state.update(key(KeyCode::PageUp));
+        assert_eq!(selected_and_offset(&state), (20, 20));
+        state.update(ctrl_key('b'));
+        assert_eq!(selected_and_offset(&state), (0, 0));
+        // 先頭で上へは動かない。
+        state.update(key(KeyCode::PageUp));
+        assert_eq!(selected_and_offset(&state), (0, 0));
+
+        // End と G はページの末尾、Home と g はページの先頭。
+        state.update(key(KeyCode::End));
+        assert_eq!(selected_and_offset(&state), (99, 80));
+        state.update(key(KeyCode::Home));
+        assert_eq!(selected_and_offset(&state), (0, 0));
+        state.update(char_key('G'));
+        assert_eq!(selected_and_offset(&state), (99, 80));
+        // 末尾で下へは動かない（表示の下を空けない）。
+        state.update(ctrl_key('f'));
+        assert_eq!(selected_and_offset(&state), (99, 80));
+        state.update(char_key('g'));
+        assert_eq!(selected_and_offset(&state), (0, 0));
+        assert_eq!(state.focus, Focus::Issues);
+    }
+
+    #[test]
+    fn down_on_last_row_of_page_stops_without_fetching() {
+        let mut state = with_issue_list();
+        state.update(Msg::IssueListRows { rows: 20 });
+        state.update(key(KeyCode::End));
+        for code in [KeyCode::Down, KeyCode::Char('j'), KeyCode::PageDown] {
+            assert_eq!(state.update(key(code)), Vec::new());
+        }
+        assert_eq!(selected_and_offset(&state), (99, 80));
+        assert_eq!(state.issue_list.as_ref().unwrap().page, 0);
+        assert!(state.issue_list.as_ref().unwrap().pending.is_none());
+    }
+
+    #[test]
+    fn issue_list_top_stays_while_selection_is_visible_and_is_kept_per_page() {
+        let mut state = with_issue_list();
+        state.update(Msg::IssueListRows { rows: 20 });
+        // 見えている最後の行を越えると、選択が最下行に来るように1行ずつスクロールする。
+        for _ in 0..25 {
+            state.update(key(KeyCode::Down));
+        }
+        assert_eq!(selected_and_offset(&state), (25, 6));
+        // 選択が見えている間は、上に戻しても先頭は動かない。
+        for _ in 0..19 {
+            state.update(key(KeyCode::Up));
+        }
+        assert_eq!(selected_and_offset(&state), (6, 6));
+        state.update(key(KeyCode::Up));
+        assert_eq!(selected_and_offset(&state), (5, 5));
+
+        // 2ページ目は先頭から。戻ると選択と先頭が残る。
+        let effects = state.update(char_key('n'));
+        state.update(Msg::IssuesLoaded {
+            target: target_of(&effects[0]),
+            result: Ok(IssuePage {
+                issues: rows("P1", 25),
+                total: None,
+            }),
+        });
+        assert_eq!(selected_and_offset(&state), (0, 0));
+        state.update(key(KeyCode::End));
+        assert_eq!(selected_and_offset(&state), (24, 5));
+        assert!(!fetches_issues(&state.update(char_key('p'))));
+        assert_eq!(selected_and_offset(&state), (5, 5));
+        assert!(!fetches_issues(&state.update(char_key('n'))));
+        assert_eq!(selected_and_offset(&state), (24, 5));
+
+        // 見えている行数が増えると、下が空かないように先頭を戻す。減ると選択が見える位置まで進める。
+        state.update(Msg::IssueListRows { rows: 30 });
+        assert_eq!(selected_and_offset(&state), (24, 0));
+        state.update(Msg::IssueListRows { rows: 10 });
+        assert_eq!(selected_and_offset(&state), (24, 15));
+    }
+
+    #[test]
+    fn ctrl_f_and_ctrl_b_do_nothing_outside_issue_list_and_go_to_search_dialog() {
+        let mut state = with_issue_list();
+        state.update(Msg::IssueListRows { rows: 20 });
+        // 詳細の画面では Ctrl+F と Ctrl+B は何もしない。
+        state.update(key(KeyCode::Enter));
+        state.update(Msg::DetailScrollLimit { max: 50 });
+        assert_eq!(state.update(ctrl_key('f')), Vec::new());
+        assert_eq!(state.detail.scroll, 0);
+        state.update(key(KeyCode::Tab));
+        assert_eq!(state.update(ctrl_key('f')), Vec::new());
+        assert_eq!(state.comments.scroll, 0);
+        state.update(key(KeyCode::Esc));
+        assert_eq!(selected_and_offset(&state), (0, 0));
+
+        // 検索のダイアログの中では、キーはダイアログが受け取り、一覧は動かない。
+        open_search_with_candidates(&mut state);
+        type_text(&mut state, "ab");
+        state.update(ctrl_key('b'));
+        state.update(ctrl_key('f'));
+        state.update(key(KeyCode::End));
+        assert!(state.search.is_some());
+        assert_eq!(selected_and_offset(&state), (0, 0));
     }
 
     /// Enter でプロジェクトを開き、名前の解決の要求の世代を得る。
@@ -3398,15 +3620,15 @@ mod tests {
         key(KeyCode::Char(c))
     }
 
-    /// 課題一覧（1ページ目、25件中20件）が届いた状態。
+    /// 課題一覧（1ページ目、125件中100件）が届いた状態。
     fn with_issue_list() -> State {
         let mut state = started();
         let first = target_of(&open_selected(&mut state));
         state.update(Msg::IssuesLoaded {
             target: first,
             result: Ok(IssuePage {
-                issues: rows("P0", 20),
-                total: Some(25),
+                issues: rows("P0", 100),
+                total: Some(125),
             }),
         });
         state
@@ -3420,8 +3642,8 @@ mod tests {
         let effects = state.update(Msg::IssuesLoaded {
             target: first,
             result: Ok(IssuePage {
-                issues: rows("P0", 20),
-                total: Some(25),
+                issues: rows("P0", 100),
+                total: Some(125),
             }),
         });
         assert_eq!(effects, Vec::new());
@@ -3561,6 +3783,7 @@ mod tests {
     #[test]
     fn write_success_on_detail_screen_refreshes_list_detail_and_comments_of_opened_issue() {
         let mut state = with_issue_list();
+        state.update(Msg::IssueListRows { rows: 20 });
         state.update(key(KeyCode::Down));
         state.update(key(KeyCode::Enter));
         let (generation, key_sent) = send_summary_change(&mut state);
@@ -3576,16 +3799,16 @@ mod tests {
         assert_eq!(effects.len(), 3, "{effects:?}");
 
         // 取り直した一覧で開いた課題が末尾に移っても、その行を選択したまま。
-        let mut issues = rows("P0", 20);
+        let mut issues = rows("P0", 100);
         issues.rotate_left(2);
         state.update(Msg::IssuesLoaded {
             target,
             result: Ok(IssuePage {
                 issues,
-                total: Some(25),
+                total: Some(125),
             }),
         });
-        assert_eq!(selected(&state), 19);
+        assert_eq!(selected_and_offset(&state), (99, 80));
         // 詳細の画面の操作は開いた課題を指す。
         state.update(key(KeyCode::Esc));
         assert_eq!(state.focus, Focus::Detail);
@@ -3606,7 +3829,7 @@ mod tests {
         state.update(key(KeyCode::Esc));
         state.update(key(KeyCode::Esc));
         assert_eq!(state.focus, Focus::Issues);
-        assert_eq!(selected(&state), 19);
+        assert_eq!(selected(&state), 99);
         assert_eq!(state.selected_issue().unwrap().key, "P0-1");
     }
 
@@ -3891,8 +4114,8 @@ mod tests {
         state.update(Msg::IssuesLoaded {
             target: old_refresh,
             result: Ok(IssuePage {
-                issues: rows("OLD", 20),
-                total: Some(25),
+                issues: rows("OLD", 100),
+                total: Some(125),
             }),
         });
         assert_eq!(shown_keys(&state), Vec::<String>::new());
@@ -3900,8 +4123,8 @@ mod tests {
         state.update(Msg::IssuesLoaded {
             target: new_first,
             result: Ok(IssuePage {
-                issues: rows("N0", 20),
-                total: Some(30),
+                issues: rows("N0", 100),
+                total: Some(130),
             }),
         });
         assert_eq!(shown_keys(&state)[0], "N0-0");

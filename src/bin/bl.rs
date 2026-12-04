@@ -161,6 +161,9 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
         state.update(Msg::CommentsScrollLimit {
             max: limits.comments,
         });
+        state.update(Msg::IssueListRows {
+            rows: limits.issue_rows,
+        });
         if event::poll(POLL_INTERVAL)? {
             // 大きさの変更は、次の描画で反映する。
             match event::read()? {
