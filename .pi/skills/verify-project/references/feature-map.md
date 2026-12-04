@@ -525,9 +525,11 @@ echo "pane=$PANE terminal=$TT" > "$EV/pane.txt"
 D=$(mktemp -d -t bl-key); chmod 700 "$D"; mkfifo -m 600 "$D/k"
 hc send "$TT" "IFS= read -r $K < $D/k; export $K"
 sleep 1; timeout 5 sh -c 'printenv "$1" > "$2/k"' _ "$K" "$D"; echo "fifo exit=$?"; rm -rf "$D"   # fifo exit=0 であること
-hc send "$TT" "export XDG_CONFIG_HOME=$T/xdg; cd $T; PS1='%% '; stty size; [ -n \"\$$K\" ] && echo KEY_SET"
+hc send "$TT" "export XDG_CONFIG_HOME=$T/xdg XDG_STATE_HOME=$T/state; cd $T; PS1='%% '; stty size; [ -n \"\$$K\" ] && echo KEY_SET"
 hc read "$TT" --lines 0      # KEY_SET と、stty size（行 桁）が出ていること
 ```
+
+`XDG_STATE_HOME=$T/state` で、`bl` の状態ファイル（最後にポップアップで選んだプロジェクト。Work Item #45 以降）を利用者の `~/.local/state/backlog/` に書かない。ポップアップで選んだ後は、作業ディレクトリの設定のない場所で起動し直すとそのプロジェクトの課題一覧から始まる。ポップアップから始めたいケースの前では `rm -f "$T/state/backlog/state.json"` とする。
 
 `$T` には作業ディレクトリの設定がない（T1〜T9 は設定なしで行う）。操作は `hc send "$TT" '<シェルの1行>'`（貼付けと Enter）、`hc keys "$TT" <キー名>...`（`enter`、`down`、`esc`、`tab`、`ctrl+c`、`q`、`n`、`p`、`shift+p`、`r`）、画面は `"$S" "$EV" <ケース名> "$TT"`。キーを送ったら、取得を待つときは2〜4秒あけてから画面を読む。
 
@@ -1474,3 +1476,56 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 開発用スペースのプロジェクトが1つなら、絞り込みで行が減ることは画面では見えにくい（`q` や `qrs` など一致しない入力で空になることで見る）。
 - 自動テストが担う保証: ヘッダーの左右と未選択、` bl ` と `（JST）` がない、名前の解決の前のキー、ポップアップの案内（`tui::view::tests::header_shows_project_name_and_key_left_and_space_name_right`、`project_popup_lists_projects_over_the_list_screen`、`list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`）、名前かキーの部分一致、大文字と小文字、日本語、一致なしで `Enter` が何もしない（`tui::state::tests::project_popup_filters_by_name_or_key_ignoring_case`）、`Enter` が絞り込んだ行を開く、入力で選択が先頭へ（`project_popup_enter_opens_the_selected_row_of_the_filtered_list`）、文字のキーが入力になり終了・取得・設定・列の組の切替にならない、`Esc` の2段、課題一覧がないと閉じない、`Ctrl+C` で終了（`project_popup_takes_letter_keys_as_input_and_esc_clears_then_closes`）、開くたびに `FetchProjects` 1回と空の検索の欄（`project_popup_fetches_projects_each_time_it_opens_with_an_empty_filter`）、取得の後の選択の位置（`projects_loaded_keeps_the_cursor_on_the_filtered_list`）、貼付けで改行が空白（`paste_into_project_popup_filter_turns_newlines_into_spaces`）、再取得の失敗でエラーを出し成功で消す（`successful_project_refetch_clears_previous_error`）。
+
+## Work Item #45: 最後に選んだプロジェクトで起動する
+
+- 担当: S1〜S7 は Agent（Worker が実行し、Root が自分で再実行して照合する）。S8（利用者の端末での使い勝手、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）の `project list --json`。実 Backlog の `default` profile。
+- 書込み: Backlog にはなし（`bl` は GET だけ。課題を作らない）。ファイルの書込みは隔離した `$T/state/backlog/state.json` だけ。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。SKILL.md 手順2の `export XDG_STATE_HOME=$T/state` と、pane のシェルへの `XDG_STATE_HOME=$T/state` の export（#6 の節）が必須（ないと利用者の状態ファイルを書く）。pane のシェルで `stty rows 25 cols 100` としてから起動する（#44 の節と同じ）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ（各起動で課題一覧の取得が1回。起動の間は5秒以上あける）。
+- 動作（設計書「設定」の状態ファイルと「画面構成」のプロジェクトの切替）: 起動時のプロジェクトは作業ディレクトリの `project` → `$XDG_STATE_HOME/backlog/state.json` の `lastProject.<profile>` → ポップアップ。ポップアップで選び、名前の解決に成功したときだけ `{"lastProject": {"default": "<キー>"}}` を書く。作業ディレクトリの `project` や覚えたプロジェクトで開いたときは書かない。ファイルがなければ何も言わずにポップアップ、壊れていればポップアップと最下行の知らせ（次のキーで消える）、覚えたプロジェクトを開けなければポップアップと最下行のエラー。壊れたファイルは上書きせず、選んだときに最下行に知らせる。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+SF=$T/state/backlog/state.json
+$R "$EV" projects "$BL" project list --json
+N=$(jq -r '.items[0].name' "$EV/projects.stdout")                       # $P の名前
+P2=$(jq -r '.items[1].projectKey // empty' "$EV/projects.stdout")       # 2つ目のプロジェクト（なければ空）
+mkdir -p "$T/work/.backlog"
+WP=${P2:-$P}; jq -n --arg p "$WP" '{project:$p}' > "$T/work/.backlog/settings.json"   # 作業ディレクトリの project
+U=${XDG_STATE_HOME_USER:-$HOME/.local/state}/backlog                      # 利用者の状態ファイルの場所（触らない）
+{ ls -la "$U" 2>&1; [ -f "$U/state.json" ] && shasum "$U/state.json"; } > "$EV/user-state-before.txt"
+cp "$T/work/.backlog/settings.json" "$EV/work-settings-before.json"; shasum "$T/xdg/backlog/config.json" > "$EV/config-before.txt"
+```
+
+`U` は SKILL.md 手順2の前の利用者の `XDG_STATE_HOME` を使う（手順2の前に `XDG_STATE_HOME_USER=${XDG_STATE_HOME:-}` と控えておく。空なら `~/.local/state`）。`$P2` がない（プロジェクトが1つ）ときは S3 で `$T/work` と状態ファイルが同じキーになるので、画面では見分けず、状態ファイルの内容と mtime が変わらないことで見る（record に書く）。
+
+### S. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| S1 ファイルなし | `[ ! -e "$SF" ] && echo NO_STATE`。`hc send "$TT" "clear; cd $T && stty rows 25 cols 100 && $BLT"`、4秒後に `s1-no-state` | `NO_STATE`。ポップアップが開き（`検索: `、`$N ($P)` の行）、1行目の左が `プロジェクト未選択`。最下行はポップアップの案内（` 文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了`）で、知らせやエラーはない | 画面のテキスト、最下行 |
+| S2 ポップアップで選ぶと保存し、次の起動はそのプロジェクト | `$P` の行で `hc keys "$TT" enter`、4秒後に `s2a-list`、`hc keys "$TT" q`。`jq -c . "$SF" > "$EV/s2-state.json"`。5秒あけて `hc send "$TT" "clear; cd $T && $BLT"`、4秒後に `s2b-restart`、`hc keys "$TT" q` | s2a: 課題一覧（1行目の左が ` $N ($P)`）。s2-state.json が `{"lastProject":{"default":"$P"}}`。s2b: ポップアップを経ずに課題一覧から始まり、1行目の左が ` $N ($P)`、タイトルが `課題 $P  ページ 1/…`、最下行が課題一覧の案内 | `jq -e --arg p "$P" '. == {lastProject:{default:$p}}' "$SF"`、画面 |
+| S3 作業ディレクトリの `project` が優先、保存しない | `cp "$SF" "$EV/s3-state-before.json"; stat -f %m "$SF" > "$EV/s3-mtime-before.txt"`。5秒あけて `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `s3-workdir`、`hc keys "$TT" q`。`stat -f %m "$SF" > "$EV/s3-mtime-after.txt"` | 1行目の左が `($WP)` で終わり、タイトルが `課題 $WP`（`$P2` があれば `$P` ではない）。状態ファイルの内容と mtime が変わらない（`$P` のまま） | 画面、`cmp "$SF" "$EV/s3-state-before.json"`、mtime の比較 |
+| S4 壊れたファイル | `cd` は Pi 側のまま `printf '{' > "$SF"`。5秒あけて `hc send "$TT" "clear; cd $T && $BLT"`、4秒後に `s4a-broken`。`hc keys "$TT" down`、1秒後に `s4b-next-key`。`hc keys "$TT" up enter`（`$P` の行を開く）、4秒後に `s4c-chosen`、`hc keys "$TT" q` | s4a: ポップアップが開き、最下行に `状態ファイルが壊れています（<理由>）: <$SF>`（エラーの色ではない知らせ。100 列では末尾のパスが切れる）。s4b: 知らせが消え、最下行がポップアップの案内。s4c: 課題一覧が出て、最下行に `状態ファイルが壊れています（…）` のエラー（上書きしないため）。状態ファイルは `{` のまま | 画面の最下行、`[ "$(cat "$SF")" = "{" ]` |
+| S5 覚えたプロジェクトが開けない | `jq -n '{lastProject:{default:"BLVERIFYNOSUCH"}}' > "$SF"`。5秒あけて `hc send "$TT" "clear; cd $T && $BLT"`、4秒後に `s5a-gone`。`hc keys "$TT" esc`、1秒後に `s5b-esc` | s5a: ポップアップが開いた状態で、最下行に `最後に選んだプロジェクト BLVERIFYNOSUCH を開けません: API エラー: ...`。1行目の左が `プロジェクト未選択`。s5b: `Esc` で閉じない（課題一覧がない）。状態ファイルは変わらない | 画面の最下行、`jq -r .lastProject.default "$SF"` |
+| S6 開けなかった後にポップアップで選ぶと保存 | 続けて `$P` の行で `hc keys "$TT" enter`、4秒後に `s6-chosen`、`hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""` | 課題一覧（` $N ($P)`）、エラーが消える。状態ファイルが `{"lastProject":{"default":"$P"}}`。`bl exit=0` | 画面、`jq -c . "$SF"` |
+| S7 利用者のファイルと設定を触らない | `{ ls -la "$U" 2>&1; [ -f "$U/state.json" ] && shasum "$U/state.json"; } > "$EV/user-state-after.txt"`、`cmp "$T/work/.backlog/settings.json" "$EV/work-settings-before.json"`、`shasum -c "$EV/config-before.txt"` | user-state-before.txt と after が同じ（なかったなら作られていない）。作業ディレクトリの設定と隔離した共通設定が変わらない | `diff "$EV/user-state-before.txt" "$EV/user-state-after.txt"` |
+| S8 利用者の端末（ユーザー） | ユーザーが自分の端末で、作業ディレクトリの設定のない場所で `bl` を起動し、ポップアップで選んで終了し、起動し直す | 選んだプロジェクトの課題一覧から始まる。`~/.local/state/backlog/state.json` ができる | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`unset XDG_CONFIG_HOME XDG_STATE_HOME`、`rm -rf "$T"`。状態ファイルは `$T` の下にあるので一緒に消える）。
+
+### 証拠
+
+`*.screen`、`projects.*`、`s2-state.json`、`s3-state-before.json`、`s3-mtime-*.txt`、`user-state-before.txt`、`user-state-after.txt`、`work-settings-before.json`、`config-before.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、`$P2` の有無、各ケースの期待と観測（1行目、タイトル、最下行、状態ファイルの内容）、429 の有無、未確認の範囲（保存の失敗のうち書けないディレクトリ、S8）を書く。証拠の状態ファイルの `$SF` のパスは `$T` の一時ディレクトリで、利用者の情報ではない。
+
+### 注意
+
+- 状態ファイルを書けない（権限がない）ときの知らせは、実端末では作らない（利用者の環境を変えない）。自動テストが担う。
+- 自動テストが担う保証: 状態ファイルのパス（`XDG_STATE_HOME`、空や未設定で `HOME/.local/state`、どちらもないとエラー。`state_file::tests::state_path_uses_xdg_state_home_then_home`）、読み（ない、他の profile だけ、`read_last_project_by_profile`。壊れている、`read_last_project_reports_broken_file`）、書き（ディレクトリを作る、他の profile を残す、一時ファイルを残さない、`write_last_project_creates_directory_and_keeps_other_profiles`。壊れたファイルを上書きしない、`write_last_project_does_not_overwrite_broken_file`）、起動時の優先順位（`tui::state::tests::startup_project_prefers_workdir_then_remembered_then_popup`）、ポップアップで選んで解決に成功したときだけ保存し、作業ディレクトリや覚えたプロジェクトでは保存しない（`last_project_is_saved_only_when_chosen_in_popup_and_resolved`）、開けないときポップアップとエラーで `Esc` で閉じない（`remembered_project_that_cannot_be_opened_leaves_the_popup_open_with_error`）、壊れたファイルでポップアップと1回の知らせ（`unreadable_state_file_starts_with_popup_and_a_notice_once`）、保存の失敗を出して操作を続ける（`failed_save_of_last_project_is_shown_and_the_list_keeps_working`）。
