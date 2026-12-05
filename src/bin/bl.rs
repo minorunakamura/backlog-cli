@@ -669,16 +669,22 @@ fn resolve_project(
     let value = client.get(&format!("/projects/{segment}"))?;
     let project = parse_project(&value)
         .ok_or_else(|| Error::network("Backlog のプロジェクトの応答の形が違います"))?;
+    let list = client.get(&format!("/projects/{segment}/statuses"))?;
     let mut status_ids = Vec::new();
-    if !status_names.is_empty() {
-        let list = client.get(&format!("/projects/{segment}/statuses"))?;
-        for name in status_names {
-            status_ids.push(resolve_id(&list, name, "issue.list.status", "状態")?);
-        }
+    for name in status_names {
+        status_ids.push(resolve_id(&list, name, "issue.list.status", "状態")?);
     }
+    // 標準の状態「完了」の ID は 4 で固定（削除できず、状態を追加しても変わらない）。
+    let open_status_ids = parse_candidates(&list)
+        .ok_or_else(|| Error::network("Backlog の状態一覧の応答の形が違います"))?
+        .into_iter()
+        .map(|c| c.id)
+        .filter(|id| *id != 4)
+        .collect();
     Ok(Resolved {
         project,
         status_ids,
+        open_status_ids,
     })
 }
 

@@ -121,7 +121,8 @@ fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, styl
         Constraint::Length(1),
     ])
     .areas(inner);
-    let label = |field: SearchField, text: &'static str| {
+    let label = |field: SearchField, name: &str| {
+        let text = format!("{name} ({}): ", field.shortcut());
         if dialog.field == field {
             Span::styled(text, style.focused.add_modifier(Modifier::BOLD))
         } else {
@@ -131,7 +132,7 @@ fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, styl
 
     draw_input(
         frame,
-        label(SearchField::Keyword, "キーワード: "),
+        label(SearchField::Keyword, "キーワード"),
         &dialog.keyword,
         dialog.field == SearchField::Keyword,
         keyword,
@@ -143,7 +144,7 @@ fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, styl
     };
     frame.render_widget(
         Line::from(vec![
-            label(SearchField::AllProjects, "全プロジェクト: "),
+            label(SearchField::AllProjects, "全プロジェクト"),
             Span::raw(mark),
             Span::raw("（キーワードと担当者「自分」だけ）"),
         ]),
@@ -172,33 +173,50 @@ fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, styl
                     .map(|c| (c, ids.contains(&c.id), !all_projects))
                     .collect()
             };
+            let not_closed = Candidate {
+                id: 0,
+                name: "完了以外".to_string(),
+            };
+            let statuses_with_not_closed: Vec<(&Candidate, bool, bool)> =
+                pick(&candidates.statuses, &dialog.draft.status_ids)
+                    .into_iter()
+                    .chain(std::iter::once((
+                        &not_closed,
+                        dialog.draft.not_closed,
+                        !all_projects,
+                    )))
+                    .collect();
             let lists = [
                 (
                     SearchField::Status,
-                    " 状態 ",
-                    pick(&candidates.statuses, &dialog.draft.status_ids),
+                    "状態",
+                    statuses_with_not_closed,
                     statuses,
                 ),
-                (SearchField::Assignee, " 担当者 ", users_with_self, users),
+                (SearchField::Assignee, "担当者", users_with_self, users),
                 (
                     SearchField::Milestone,
-                    " マイルストーン ",
+                    "マイルストーン",
                     pick(&candidates.milestones, &dialog.draft.milestone_ids),
                     milestones,
                 ),
             ];
-            for (index, (field, title, items, area)) in lists.into_iter().enumerate() {
+            for (index, (field, name, items, area)) in lists.into_iter().enumerate() {
                 let cursor = (dialog.field == field).then_some(dialog.cursors[index]);
-                draw_candidates(frame, title, &items, cursor, area, style);
+                let title = list_title(name, field.shortcut());
+                draw_candidates(frame, &title, &items, cursor, area, style);
             }
         }
         None => {
-            for (title, area) in [
-                (" 状態 ", statuses),
-                (" 担当者 ", users),
-                (" マイルストーン ", milestones),
+            for (field, name, area) in [
+                (SearchField::Status, "状態", statuses),
+                (SearchField::Assignee, "担当者", users),
+                (SearchField::Milestone, "マイルストーン", milestones),
             ] {
-                frame.render_widget(Block::bordered().title(title), area);
+                frame.render_widget(
+                    Block::bordered().title(list_title(name, field.shortcut())),
+                    area,
+                );
             }
         }
     }
@@ -269,35 +287,23 @@ fn draw_create_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &St
         Constraint::Length(2),
     ])
     .areas(area);
-    let label = |field: CreateField, text: &'static str| {
-        if form.field == field {
-            Span::styled(text, style.focused.add_modifier(Modifier::BOLD))
-        } else {
-            Span::raw(text)
-        }
+    let label = |field: CreateField, name: &str| form_label(form, field, name, style);
+    let input = |frame: &mut Frame, field, name, value: &Input, area: Rect| {
+        draw_input(frame, label(field, name), value, form.field == field, area);
     };
-    let input = |frame: &mut Frame, field, text, value: &Input, area: Rect| {
-        draw_input(frame, label(field, text), value, form.field == field, area);
-    };
-    input(
-        frame,
-        CreateField::Summary,
-        "件名*: ",
-        &form.summary,
-        summary,
-    );
+    input(frame, CreateField::Summary, "件名*", &form.summary, summary);
     let [start, due] = Layout::horizontal([Constraint::Fill(1); 2]).areas(dates);
     input(
         frame,
         CreateField::StartDate,
-        "開始日: ",
+        "開始日",
         &form.start_date,
         start,
     );
-    input(frame, CreateField::DueDate, "期限日: ", &form.due_date, due);
+    input(frame, CreateField::DueDate, "期限日", &form.due_date, due);
     frame.render_widget(
         Line::from(vec![
-            label(CreateField::Description, "本文: "),
+            label(CreateField::Description, "本文"),
             Span::raw(body_summary(&form.description)),
         ]),
         description,
@@ -307,25 +313,25 @@ fn draw_create_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &St
     let [upper, lower] = Layout::vertical([Constraint::Fill(1); 2]).areas(lists);
     if update {
         let upper_titles = [
-            (CreateField::IssueType, " 種別* "),
-            (CreateField::Priority, " 優先度* "),
-            (CreateField::Status, " 状態* "),
+            (CreateField::IssueType, "種別*"),
+            (CreateField::Priority, "優先度*"),
+            (CreateField::Status, "状態*"),
         ];
         let lower_titles = [
-            (CreateField::Resolution, " 完了理由 "),
-            (CreateField::Assignee, " 担当者 "),
-            (CreateField::Milestone, " マイルストーン "),
+            (CreateField::Resolution, "完了理由"),
+            (CreateField::Assignee, "担当者"),
+            (CreateField::Milestone, "マイルストーン"),
         ];
         draw_form_lists(frame, form, &upper_titles, upper, style);
         draw_form_lists(frame, form, &lower_titles, lower, style);
     } else {
         let upper_titles = [
-            (CreateField::IssueType, " 種別* "),
-            (CreateField::Priority, " 優先度* "),
-            (CreateField::Assignee, " 担当者 "),
+            (CreateField::IssueType, "種別*"),
+            (CreateField::Priority, "優先度*"),
+            (CreateField::Assignee, "担当者"),
         ];
         // マイルストーンは 3列分の幅を1つで使う。
-        let lower_titles = [(CreateField::Milestone, " マイルストーン ")];
+        let lower_titles = [(CreateField::Milestone, "マイルストーン")];
         draw_form_lists(frame, form, &upper_titles, upper, style);
         draw_form_lists(frame, form, &lower_titles, lower, style);
     }
@@ -342,6 +348,21 @@ fn draw_create_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &St
         Line::raw("* は必須。Enter で確認画面へ")
     };
     frame.render_widget(Paragraph::new(line).wrap(Wrap { trim: false }), message);
+}
+
+/// フォームの入力と本文の項目名 `名前 (キー): `。フォーカスがあれば強調する。
+fn form_label(form: &CreateForm, field: CreateField, name: &str, style: &Styles) -> Span<'static> {
+    let text = format!("{name} ({}): ", field.shortcut());
+    if form.field == field {
+        Span::styled(text, style.focused.add_modifier(Modifier::BOLD))
+    } else {
+        Span::raw(text)
+    }
+}
+
+/// 候補の一覧の枠のタイトル ` 名前 (キー) `。
+fn list_title(name: &str, shortcut: char) -> String {
+    format!(" {name} ({shortcut}) ")
 }
 
 /// フォームの候補一覧（種別・優先度・担当者・マイルストーン・状態・完了理由のうち `titles` の列）。候補の取得前は枠だけ。
@@ -383,7 +404,7 @@ fn draw_form_lists<'a>(
                     .collect(),
             );
             let mut assignees = Some(assignees);
-            for ((field, title), area) in titles.iter().zip(columns.iter()) {
+            for ((field, name), area) in titles.iter().zip(columns.iter()) {
                 // `cursors` の添字は `CreateForm::list` と同じ。
                 let (index, items) = match field {
                     CreateField::IssueType => {
@@ -396,12 +417,16 @@ fn draw_form_lists<'a>(
                     _ => (5, single(&candidates.resolutions, form.resolution_id)),
                 };
                 let cursor = (form.field == *field).then_some(form.cursors[index]);
-                draw_candidates(frame, title, &items, cursor, *area, style);
+                let title = list_title(name, field.shortcut());
+                draw_candidates(frame, &title, &items, cursor, *area, style);
             }
         }
         None => {
-            for ((_, title), area) in titles.iter().zip(columns.iter()) {
-                frame.render_widget(Block::bordered().title(*title), *area);
+            for ((field, name), area) in titles.iter().zip(columns.iter()) {
+                frame.render_widget(
+                    Block::bordered().title(list_title(name, field.shortcut())),
+                    *area,
+                );
             }
         }
     }
@@ -425,25 +450,18 @@ fn draw_comment_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &S
         Constraint::Length(2),
     ])
     .areas(area);
-    let focused = |field: CreateField, text: &'static str| {
-        if form.field == field {
-            Span::styled(text, style.focused.add_modifier(Modifier::BOLD))
-        } else {
-            Span::raw(text)
-        }
-    };
     frame.render_widget(
         Line::from(vec![
-            focused(CreateField::Description, "本文: "),
+            form_label(form, CreateField::Description, "本文", style),
             Span::raw(body_summary(&form.description)),
         ]),
         description,
     );
     if add {
         let titles = [
-            (CreateField::Status, " 状態* "),
-            (CreateField::Resolution, " 完了理由 "),
-            (CreateField::Assignee, " 担当者 "),
+            (CreateField::Status, "状態*"),
+            (CreateField::Resolution, "完了理由"),
+            (CreateField::Assignee, "担当者"),
         ];
         draw_form_lists(frame, form, &titles, lists, style);
     }
@@ -1569,8 +1587,18 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         {
             Line::raw(" 文字を入力  Tab/Shift+Tab 項目  Enter 検索  Esc 取消  Ctrl+C 終了")
         }
+        (None, _)
+            if state
+                .search
+                .as_ref()
+                .is_some_and(|d| d.field == SearchField::AllProjects) =>
+        {
+            Line::raw(
+                " Space 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 検索  Esc 取消  Ctrl+C 終了",
+            )
+        }
         (None, _) if state.search.is_some() => Line::raw(
-            " ↑↓/jk 候補  Space 選択  Tab/Shift+Tab 項目  Enter 検索  Esc 取消  Ctrl+C 終了",
+            " ↑↓/jk 候補  ←→/hl 列  Space 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 検索  Esc 取消  Ctrl+C 終了",
         ),
         (None, Focus::Projects) if state.issue_list.is_some() => {
             Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了")
@@ -1601,9 +1629,11 @@ fn create_keys(form: &CreateForm) -> &'static str {
                 " 文字を入力  Tab/Shift+Tab 項目  Enter 確認へ  Esc 取消  Ctrl+C 終了"
             }
             CreateField::Description => {
-                " e editor で編集  Tab/Shift+Tab 項目  Enter 確認へ  Esc 取消  Ctrl+C 終了"
+                " e editor で編集  Tab/Shift+Tab/Shift+英字 項目  Enter 確認へ  Esc 取消  Ctrl+C 終了"
             }
-            _ => " ↑↓/jk 候補  Space 選択  Tab/Shift+Tab 項目  Enter 確認へ  Esc 取消  Ctrl+C 終了",
+            _ => {
+                " ↑↓/jk 候補  ←→/hl 列  Space 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 確認  Esc 取消  Ctrl+C 終了"
+            }
         },
     }
 }
@@ -1732,6 +1762,7 @@ mod tests {
             result: Ok(Resolved {
                 project,
                 status_ids: Vec::new(),
+                open_status_ids: vec![11, 12],
             }),
         });
         let [
@@ -2171,10 +2202,16 @@ mod tests {
         }
         press(&mut state, KeyCode::Tab);
         press(&mut state, KeyCode::Tab);
+        let screen = sized_screen(&state, 100, 40);
+        assert!(screen.contains("[x] 完了以外"), "{screen}");
         press(&mut state, KeyCode::Char(' '));
         let screen = sized_screen(&state, 100, 40);
         assert!(screen.contains(" 検索 "), "{screen}");
-        assert!(screen.contains("キーワード: 日本か\u{3099}"), "{screen}");
+        assert!(screen.contains("[ ] 完了以外"), "{screen}");
+        assert!(
+            screen.contains("キーワード (K): 日本か\u{3099}"),
+            "{screen}"
+        );
         assert!(screen.contains(">[x] 未対応"), "{screen}");
         assert!(screen.contains("[ ] 処理中\\u{1b}"), "{screen}");
         assert!(screen.contains("[ ] 自分 "), "{screen}");
@@ -2185,9 +2222,9 @@ mod tests {
         press(&mut state, KeyCode::BackTab);
         press(&mut state, KeyCode::Char(' '));
         let screen = sized_screen(&state, 100, 40);
-        assert!(screen.contains("全プロジェクト: [x]"), "{screen}");
-        assert!(screen.contains("状態（無効）"), "{screen}");
-        assert!(screen.contains("マイルストーン（無効）"), "{screen}");
+        assert!(screen.contains("全プロジェクト (P): [x]"), "{screen}");
+        assert!(screen.contains("状態 (S)（無効）"), "{screen}");
+        assert!(screen.contains("マイルストーン (M)（無効）"), "{screen}");
         assert!(screen.contains("[-] v1"), "{screen}");
         assert!(screen.contains("[-] 未対応"), "{screen}");
         assert!(screen.contains("[ ] 自分 "), "{screen}");
@@ -2213,8 +2250,8 @@ mod tests {
         assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
         assert!(lines[0].starts_with(" 名前 (AAA)"), "{screen}");
         assert!(screen.contains(" 検索 "), "{screen}");
-        assert!(screen.contains("キーワード: 検索"), "{screen}");
-        assert!(screen.contains("全プロジェクト: [ ]"), "{screen}");
+        assert!(screen.contains("キーワード (K): 検索"), "{screen}");
+        assert!(screen.contains("全プロジェクト (P): [ ]"), "{screen}");
         assert!(
             lines[usize::from(MIN_HEIGHT) - 1].contains("Enter 検索"),
             "{screen}"
@@ -2844,8 +2881,8 @@ mod tests {
         let mut state = with_create_form();
         let screen = sized_screen(&state, 100, 40);
         assert!(screen.contains(" 課題の作成 AAA "), "{screen}");
-        assert!(screen.contains("件名*: 日本語の件名"), "{screen}");
-        assert!(screen.contains("本文: 2行 一行目"), "{screen}");
+        assert!(screen.contains("件名* (T): 日本語の件名"), "{screen}");
+        assert!(screen.contains("本文 (E): 2行 一行目"), "{screen}");
         assert!(screen.contains("│[x] タスク"), "{screen}");
         assert!(screen.contains("[ ] バグ\\u{1b}"), "{screen}");
         assert!(screen.contains("[x] 中"), "{screen}");
@@ -2909,9 +2946,9 @@ mod tests {
         assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
         assert!(lines[0].starts_with(" 名前 (AAA)"), "{screen}");
         assert!(screen.contains(" 課題の作成 AAA "), "{screen}");
-        assert!(screen.contains("件名*: 日本語の件名"), "{screen}");
-        assert!(screen.contains("開始日: "), "{screen}");
-        assert!(screen.contains("本文: 2行 一行目"), "{screen}");
+        assert!(screen.contains("件名* (T): 日本語の件名"), "{screen}");
+        assert!(screen.contains("開始日 (B): "), "{screen}");
+        assert!(screen.contains("本文 (E): 2行 一行目"), "{screen}");
         assert!(
             lines[usize::from(MIN_HEIGHT) - 1].contains("Enter 確認へ"),
             "{screen}"
@@ -2999,11 +3036,11 @@ mod tests {
         let mut state = with_update_form();
         let screen = sized_screen(&state, 100, 40);
         assert!(screen.contains(" 課題の更新 AAA-1 "), "{screen}");
-        assert!(screen.contains("件名*: 件名"), "{screen}");
-        assert!(screen.contains("期限日: 2026-12-20"), "{screen}");
-        assert!(screen.contains("本文: 2行 一行目"), "{screen}");
-        assert!(screen.contains(" 状態* "), "{screen}");
-        assert!(screen.contains(" 完了理由 "), "{screen}");
+        assert!(screen.contains("件名* (T): 件名"), "{screen}");
+        assert!(screen.contains("期限日 (D): 2026-12-20"), "{screen}");
+        assert!(screen.contains("本文 (E): 2行 一行目"), "{screen}");
+        assert!(screen.contains(" 状態* (S) "), "{screen}");
+        assert!(screen.contains(" 完了理由 (R) "), "{screen}");
         assert!(screen.contains("[x] 未対応"), "{screen}");
 
         // 状態を変え、担当者とマイルストーンを外し、期限日と本文を空にする。
@@ -3129,21 +3166,21 @@ mod tests {
         };
         let upper = row(" 種別* ");
         assert!(
-            lines[upper].find(" 種別* ") < lines[upper].find(" 優先度* ")
-                && lines[upper].find(" 優先度* ") < lines[upper].find(" 状態* "),
+            lines[upper].find(" 種別* ") < lines[upper].find(" 優先度* (P) ")
+                && lines[upper].find(" 優先度* (P) ") < lines[upper].find(" 状態* (S) "),
             "{screen}"
         );
-        let lower = row(" 完了理由 ");
+        let lower = row(" 完了理由 (R) ");
         assert!(
-            lines[lower].find(" 完了理由 ") < lines[lower].find(" 担当者 ")
-                && lines[lower].find(" 担当者 ") < lines[lower].find(" マイルストーン "),
+            lines[lower].find(" 完了理由 (R) ") < lines[lower].find(" 担当者 (A) ")
+                && lines[lower].find(" 担当者 (A) ") < lines[lower].find(" マイルストーン "),
             "{screen}"
         );
-        assert!(row("件名*: 件名") < upper, "{screen}");
+        assert!(row("件名* (T): 件名") < upper, "{screen}");
         assert!(upper < lower, "{screen}");
-        assert!(lower < row("開始日: "), "{screen}");
-        assert_eq!(row("開始日: "), row("期限日: "), "{screen}");
-        assert!(row("開始日: ") < row("本文: "), "{screen}");
+        assert!(lower < row("開始日 (B): "), "{screen}");
+        assert_eq!(row("開始日 (B): "), row("期限日 (D): "), "{screen}");
+        assert!(row("開始日 (B): ") < row("本文 (E): "), "{screen}");
     }
 
     #[test]
@@ -3158,17 +3195,20 @@ mod tests {
                 .unwrap_or_else(|| panic!("{needle} {screen}"))
         };
         let upper = row(" 種別* ");
-        assert!(lines[upper].contains(" 優先度* "), "{screen}");
-        assert!(lines[upper].contains(" 担当者 "), "{screen}");
+        assert!(lines[upper].contains(" 優先度* (P) "), "{screen}");
+        assert!(lines[upper].contains(" 担当者 (A) "), "{screen}");
         let lower = row(" マイルストーン ");
         assert!(upper < lower, "{screen}");
         // 2段目はマイルストーン1つで、3列分の幅を使う。
         let lower_line = lines[lower].replace(" マイルストーン ", "");
         assert_eq!(lower_line.matches('┌').count(), 1, "{screen}");
         assert_eq!(lower_line.matches('┐').count(), 1, "{screen}");
-        assert!(row("件名*: 日本語の件名") < upper, "{screen}");
-        assert!(lower < row("開始日: "), "{screen}");
-        assert!(row("開始日: ") < row("本文: 2行 一行目"), "{screen}");
+        assert!(row("件名* (T): 日本語の件名") < upper, "{screen}");
+        assert!(lower < row("開始日 (B): "), "{screen}");
+        assert!(
+            row("開始日 (B): ") < row("本文 (E): 2行 一行目"),
+            "{screen}"
+        );
     }
 
     #[test]
@@ -3205,7 +3245,7 @@ mod tests {
         });
         let screen = sized_screen(&state, 100, 40);
         assert!(screen.contains(" コメントの追加 AAA-1 "), "{screen}");
-        assert!(screen.contains("本文: なし"), "{screen}");
+        assert!(screen.contains("本文 (E): なし"), "{screen}");
         assert!(screen.contains("[x] 未対応"), "{screen}");
         assert!(screen.contains("[x] 自分 "), "{screen}");
         state.update(Msg::EditorClosed {
@@ -3241,5 +3281,89 @@ mod tests {
                 "{screen}"
             );
         }
+    }
+
+    #[test]
+    fn search_dialog_shows_field_keys_and_list_key_hints_at_the_smallest_terminal() {
+        let mut state = with_search_dialog();
+        press(&mut state, KeyCode::Tab);
+        press(&mut state, KeyCode::Tab);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
+        for name in [
+            "キーワード (K): ",
+            "全プロジェクト (P): ",
+            " 状態 (S) ",
+            " 担当者 (A) ",
+            " マイルストーン (M) ",
+        ] {
+            assert!(screen.contains(name), "{name} {screen}");
+        }
+        let footer = lines[usize::from(MIN_HEIGHT) - 1];
+        for hint in ["↑↓/jk 候補", "←→/hl 列", "Shift+英字 項目", "Ctrl+C 終了"] {
+            assert!(footer.contains(hint), "{hint} {screen}");
+        }
+        // 全プロジェクトの項目では列の移動の案内を出さない。
+        press(&mut state, KeyCode::BackTab);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let footer = screen.lines().last().unwrap();
+        assert!(footer.contains("Shift+英字 項目"), "{screen}");
+        assert!(!footer.contains("←→/hl 列"), "{screen}");
+        assert!(footer.contains("Ctrl+C 終了"), "{screen}");
+        // 全プロジェクトでは、項目名・キー・無効が読める。
+        press(&mut state, KeyCode::Char(' '));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" 状態 (S)（無効）"), "{screen}");
+        assert!(screen.contains(" マイルストーン (M)（無効）"), "{screen}");
+        assert!(screen.contains(" 担当者 (A) "), "{screen}");
+    }
+
+    #[test]
+    fn update_form_shows_field_keys_and_list_key_hints_at_the_smallest_terminal() {
+        let mut state = with_update_form();
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        for name in [
+            "件名* (T): ",
+            " 種別* (I) ",
+            " 優先度* (P) ",
+            " 状態* (S) ",
+            " 完了理由 (R) ",
+            " 担当者 (A) ",
+            " マイルストーン (M) ",
+            "開始日 (B): ",
+            "期限日 (D): ",
+            "本文 (E): ",
+        ] {
+            assert!(screen.contains(name), "{name} {screen}");
+        }
+        // 件名では文字の入力なので、Shift+英字の案内を出さない。
+        let footer = screen.lines().last().unwrap();
+        assert!(footer.contains("文字を入力"), "{screen}");
+        assert!(!footer.contains("Shift+英字"), "{screen}");
+
+        press(&mut state, KeyCode::Tab);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert_eq!(lines.len(), usize::from(MIN_HEIGHT), "{screen}");
+        let footer = lines[usize::from(MIN_HEIGHT) - 1];
+        for hint in [
+            "↑↓/jk 候補",
+            "←→/hl 列",
+            "Shift+英字 項目",
+            "Enter 確認",
+            "Ctrl+C 終了",
+        ] {
+            assert!(footer.contains(hint), "{hint} {screen}");
+        }
+        state.update(Msg::Key(KeyEvent::new(
+            KeyCode::Char('E'),
+            KeyModifiers::SHIFT,
+        )));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let footer = screen.lines().last().unwrap();
+        assert!(footer.contains("e editor で編集"), "{screen}");
+        assert!(footer.contains("Shift+英字 項目"), "{screen}");
+        assert!(footer.contains("Ctrl+C 終了"), "{screen}");
     }
 }

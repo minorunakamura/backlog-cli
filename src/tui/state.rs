@@ -137,6 +137,8 @@ impl ListColumns {
 pub struct Resolved {
     pub project: Project,
     pub status_ids: Vec<u64>,
+    /// 完了以外の状態の ID（状態の条件「完了以外」で送る）。
+    pub open_status_ids: Vec<u64>,
 }
 
 /// 課題一覧の検索条件。項目内は OR、項目間は AND。
@@ -144,6 +146,8 @@ pub struct Resolved {
 pub struct SearchConditions {
     pub keyword: String,
     pub status_ids: Vec<u64>,
+    /// 状態「完了以外」。選ぶと個々の状態の選択は外れる（逆も同じ）。
+    pub not_closed: bool,
     /// 担当者「自分」を選んでいれば、自分のユーザー ID。
     pub myself: Option<u64>,
     /// 「自分」以外の担当者。
@@ -159,8 +163,8 @@ impl SearchConditions {
         Some(self.keyword.trim()).filter(|k| !k.is_empty())
     }
 
-    /// `project_id` は課題一覧を開いたプロジェクト。横断では使わない。
-    fn query(&self, project_id: u64) -> IssueQuery {
+    /// `resolved` は課題一覧を開いたプロジェクト。横断では使わない。
+    fn query(&self, resolved: &Resolved) -> IssueQuery {
         let keyword = self.keyword().map(str::to_string);
         if self.all_projects {
             return IssueQuery {
@@ -170,9 +174,13 @@ impl SearchConditions {
             };
         }
         IssueQuery {
-            project_id: Some(project_id),
+            project_id: Some(resolved.project.id),
             keyword,
-            status_ids: self.status_ids.clone(),
+            status_ids: if self.not_closed {
+                resolved.open_status_ids.clone()
+            } else {
+                self.status_ids.clone()
+            },
             assignee_ids: self
                 .myself
                 .into_iter()
@@ -210,6 +218,19 @@ pub enum SearchField {
     Milestone,
 }
 
+impl SearchField {
+    /// この項目へ移る Shift+英字。
+    pub fn shortcut(self) -> char {
+        match self {
+            SearchField::Keyword => 'K',
+            SearchField::AllProjects => 'P',
+            SearchField::Status => 'S',
+            SearchField::Assignee => 'A',
+            SearchField::Milestone => 'M',
+        }
+    }
+}
+
 const SEARCH_FIELDS: [SearchField; 5] = [
     SearchField::Keyword,
     SearchField::AllProjects,
@@ -225,7 +246,7 @@ pub struct SearchDialog {
     /// 編集中の条件。キーワードは `keyword` にある。
     pub draft: SearchConditions,
     pub field: SearchField,
-    /// 状態、担当者（先頭は「自分」）、マイルストーンの候補の選択位置。
+    /// 状態（最後は「完了以外」）、担当者（先頭は「自分」）、マイルストーンの候補の選択位置。
     pub cursors: [usize; 3],
     pub candidates: Option<Candidates>,
     /// 送信中の候補の要求の世代。
@@ -238,7 +259,7 @@ impl SearchDialog {
     fn list(&self) -> Option<(usize, usize)> {
         let candidates = self.candidates.as_ref()?;
         match self.field {
-            SearchField::Status => Some((0, candidates.statuses.len())),
+            SearchField::Status => Some((0, candidates.statuses.len() + 1)),
             SearchField::Assignee => Some((1, candidates.users.len() + 1)),
             SearchField::Milestone => Some((2, candidates.milestones.len())),
             SearchField::Keyword | SearchField::AllProjects => None,
@@ -254,10 +275,30 @@ impl SearchDialog {
         self.field = SEARCH_FIELDS[(index as isize + delta).rem_euclid(len) as usize];
     }
 
+    /// `shortcut` が `c` の項目へ移る。ない項目のキーは何もしない。
+    fn jump(&mut self, c: char) {
+        if let Some(field) = SEARCH_FIELDS.into_iter().find(|f| f.shortcut() == c) {
+            self.field = field;
+        }
+    }
+
+    /// 候補の一覧の項目から、`Tab` の順で隣の候補の一覧へ移る。端では反対の端へ回る。
+    fn move_list(&mut self, delta: isize) {
+        if self.list().is_none() {
+            return;
+        }
+        loop {
+            self.move_field(delta);
+            if self.list().is_some() {
+                break;
+            }
+        }
+    }
+
     fn move_cursor(&mut self, delta: isize) {
         if let Some((list, len)) = self.list().filter(|(_, len)| *len > 0) {
             let cursor = &mut self.cursors[list];
-            *cursor = cursor.saturating_add_signed(delta).min(len - 1);
+            *cursor = (*cursor as isize + delta).rem_euclid(len as isize) as usize;
         }
     }
 
@@ -272,10 +313,18 @@ impl SearchDialog {
         };
         let draft = &mut self.draft;
         let (ids, id) = match self.field {
-            SearchField::Status => (
-                &mut draft.status_ids,
-                candidates.statuses.get(self.cursors[0]),
-            ),
+            SearchField::Status if self.cursors[0] == candidates.statuses.len() => {
+                draft.not_closed = !draft.not_closed;
+                draft.status_ids.clear();
+                return;
+            }
+            SearchField::Status => {
+                draft.not_closed = false;
+                (
+                    &mut draft.status_ids,
+                    candidates.statuses.get(self.cursors[0]),
+                )
+            }
             SearchField::Assignee if self.cursors[1] == 0 => {
                 draft.myself = match draft.myself {
                     Some(_) => None,
@@ -421,6 +470,24 @@ pub enum CreateField {
     StartDate,
     DueDate,
     Description,
+}
+
+impl CreateField {
+    /// この項目へ移る Shift+英字。
+    pub fn shortcut(self) -> char {
+        match self {
+            CreateField::Summary => 'T',
+            CreateField::IssueType => 'I',
+            CreateField::Priority => 'P',
+            CreateField::Status => 'S',
+            CreateField::Resolution => 'R',
+            CreateField::Assignee => 'A',
+            CreateField::Milestone => 'M',
+            CreateField::StartDate => 'B',
+            CreateField::DueDate => 'D',
+            CreateField::Description => 'E',
+        }
+    }
 }
 
 const CREATE_FIELDS: [CreateField; 8] = [
@@ -673,10 +740,30 @@ impl CreateForm {
         self.field = fields[(index as isize + delta).rem_euclid(len) as usize];
     }
 
+    /// `shortcut` が `c` の項目がこのフォームにあれば移る。ない項目のキーは何もしない。
+    fn jump(&mut self, c: char) {
+        if let Some(field) = self.fields().iter().find(|f| f.shortcut() == c) {
+            self.field = *field;
+        }
+    }
+
+    /// 候補の一覧の項目から、`Tab` の順で隣の候補の一覧へ移る。端では反対の端へ回る。
+    fn move_list(&mut self, delta: isize) {
+        if self.list().is_none() {
+            return;
+        }
+        loop {
+            self.move_field(delta);
+            if self.list().is_some() {
+                break;
+            }
+        }
+    }
+
     fn move_cursor(&mut self, delta: isize) {
         if let Some((list, len)) = self.list().filter(|(_, len)| *len > 0) {
             let cursor = &mut self.cursors[list];
-            *cursor = cursor.saturating_add_signed(delta).min(len - 1);
+            *cursor = (*cursor as isize + delta).rem_euclid(len as isize) as usize;
         }
     }
 
@@ -1267,7 +1354,7 @@ impl IssueList {
     /// 現在の検索条件の query。名前の解決の前は `None`。
     fn query(&self) -> Option<IssueQuery> {
         let resolved = self.resolved.as_ref()?;
-        Some(self.conditions.query(resolved.project.id))
+        Some(self.conditions.query(resolved))
     }
 }
 
@@ -1439,13 +1526,15 @@ impl State {
                 }
                 match result {
                     Ok(resolved) => {
+                        // 作業ディレクトリの状態がなければ、Backlog の課題一覧と同じく「完了以外」。
                         list.conditions = SearchConditions {
                             status_ids: resolved.status_ids.clone(),
+                            not_closed: resolved.status_ids.is_empty(),
                             ..SearchConditions::default()
                         };
                         let mut effects = vec![Effect::FetchIssues {
                             target: pending.target,
-                            query: list.conditions.query(resolved.project.id),
+                            query: list.conditions.query(&resolved),
                             with_count: true,
                         }];
                         if list.origin == ProjectOrigin::Popup {
@@ -1898,6 +1987,7 @@ impl State {
     }
 
     /// 検索のダイアログのキー。キーワードの項目では、文字のキーはすべて入力になる。
+    /// それ以外の項目では、Shift+英字（`SearchField::shortcut`）でその項目へ移る。
     fn on_search_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(dialog) = self.search.as_mut() else {
             return Vec::new();
@@ -1912,6 +2002,9 @@ impl State {
             }
             KeyCode::Down | KeyCode::Char('j') => dialog.move_cursor(1),
             KeyCode::Up | KeyCode::Char('k') => dialog.move_cursor(-1),
+            KeyCode::Right | KeyCode::Char('l') => dialog.move_list(1),
+            KeyCode::Left | KeyCode::Char('h') => dialog.move_list(-1),
+            KeyCode::Char(c) if is_field_shortcut(c, key.modifiers) => dialog.jump(c),
             KeyCode::Char(' ') => dialog.toggle(),
             _ => {}
         }
@@ -1919,6 +2012,7 @@ impl State {
     }
 
     /// 作成のフォームのキー。文字入力の項目では、文字のキーはすべて入力になる。
+    /// それ以外の項目では、Shift+英字（`CreateField::shortcut`）でその項目へ移る。
     fn on_create_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(form) = self.create.as_mut() else {
             return Vec::new();
@@ -1985,6 +2079,9 @@ impl State {
             }
             KeyCode::Down | KeyCode::Char('j') => form.move_cursor(1),
             KeyCode::Up | KeyCode::Char('k') => form.move_cursor(-1),
+            KeyCode::Right | KeyCode::Char('l') => form.move_list(1),
+            KeyCode::Left | KeyCode::Char('h') => form.move_list(-1),
+            KeyCode::Char(c) if is_field_shortcut(c, key.modifiers) => form.jump(c),
             KeyCode::Char(' ') => form.toggle(),
             _ => {}
         }
@@ -2191,7 +2288,7 @@ impl State {
             generation,
             page: 0,
         };
-        let query = conditions.query(resolved.project.id);
+        let query = conditions.query(resolved);
         list.conditions = conditions;
         list.generation = generation;
         list.pages.clear();
@@ -2870,6 +2967,11 @@ fn names(v: &Value, key: &str) -> Vec<String> {
     }
 }
 
+/// 項目へ移る Shift+英字か。端末によっては Shift の印なしの大文字で届くので、印なしも受け付ける。
+fn is_field_shortcut(c: char, modifiers: KeyModifiers) -> bool {
+    c.is_ascii_uppercase() && modifiers.difference(KeyModifiers::SHIFT).is_empty()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2957,6 +3059,7 @@ mod tests {
             result: Ok(Resolved {
                 project: resolved,
                 status_ids: Vec::new(),
+                open_status_ids: vec![11, 12],
             }),
         });
         let [effect, Effect::SaveLastProject { key }] = effects.as_slice() else {
@@ -3083,6 +3186,7 @@ mod tests {
                 Ok(Resolved {
                     project: project(1, "AAA"),
                     status_ids: Vec::new(),
+                    open_status_ids: vec![11, 12],
                 }),
             );
             assert!(
@@ -3833,6 +3937,7 @@ mod tests {
             result: Ok(Resolved {
                 project: project(1, "AAA"),
                 status_ids: Vec::new(),
+                open_status_ids: vec![11, 12],
             }),
         });
         assert_eq!(effects, Vec::new());
@@ -3844,6 +3949,7 @@ mod tests {
             result: Ok(Resolved {
                 project: project(2, "BBB"),
                 status_ids: Vec::new(),
+                open_status_ids: vec![11, 12],
             }),
         });
         assert!(
@@ -4645,10 +4751,12 @@ mod tests {
         let mut state = with_issue_list();
         open_search_with_candidates(&mut state);
         type_text(&mut state, "検索");
-        // 状態: 1番目と3番目（OR）。全プロジェクトの次。
+        // 状態: 1番目と3番目（OR）。全プロジェクトの次。最後は「完了以外」で、個々の状態を選ぶと外れる。
         state.update(key(KeyCode::Tab));
         state.update(key(KeyCode::Tab));
+        assert!(state.search.as_ref().unwrap().draft.not_closed);
         state.update(char_key(' '));
+        assert!(!state.search.as_ref().unwrap().draft.not_closed);
         state.update(key(KeyCode::Down));
         state.update(key(KeyCode::Down));
         state.update(char_key(' '));
@@ -4795,6 +4903,7 @@ mod tests {
             result: Ok(Resolved {
                 project: project(1, "AAA"),
                 status_ids: vec![11],
+                open_status_ids: vec![11, 12],
             }),
         });
         let (target, query, _) = query_of(&effects);
@@ -4917,7 +5026,13 @@ mod tests {
         assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
         assert!(state.search.is_none());
         let list = state.issue_list.as_ref().unwrap();
-        assert_eq!(list.conditions, SearchConditions::default());
+        assert_eq!(
+            list.conditions,
+            SearchConditions {
+                not_closed: true,
+                ..SearchConditions::default()
+            }
+        );
         assert_eq!(shown_keys(&state)[0], "P0-0");
 
         // Ctrl+C はダイアログの中でも終了する。
@@ -4961,17 +5076,22 @@ mod tests {
         state.update(key(KeyCode::Enter));
         state.update(char_key('P'));
         state.update(key(KeyCode::Down));
+        // 初期値は「完了以外」（完了を除く状態の ID）。
         let (_, query, _) = query_of(&[open_selected(&mut state)]);
         assert_eq!(
             query,
             IssueQuery {
                 project_id: Some(2),
+                status_ids: vec![11, 12],
                 ..IssueQuery::default()
             }
         );
         assert_eq!(
             state.issue_list.as_ref().unwrap().conditions,
-            SearchConditions::default()
+            SearchConditions {
+                not_closed: true,
+                ..SearchConditions::default()
+            }
         );
     }
 
@@ -6176,5 +6296,248 @@ mod tests {
             (key.as_str(), comment_id, content.as_str()),
             ("AAA-0", 3, "編集した本文")
         );
+    }
+
+    fn search_field(state: &State) -> SearchField {
+        state.search.as_ref().unwrap().field
+    }
+
+    fn form_field(state: &State) -> CreateField {
+        state.create.as_ref().unwrap().field
+    }
+
+    #[test]
+    fn candidate_lists_wrap_around_at_both_ends_in_search_and_forms() {
+        // 検索の状態の一覧: 3件と「完了以外」の4行。
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        state.update(key(KeyCode::Tab));
+        state.update(key(KeyCode::Tab));
+        assert_eq!(search_field(&state), SearchField::Status);
+        state.update(char_key('k'));
+        assert_eq!(state.search.as_ref().unwrap().cursors[0], 3);
+        state.update(char_key('j'));
+        assert_eq!(state.search.as_ref().unwrap().cursors[0], 0);
+        state.update(key(KeyCode::Up));
+        assert_eq!(state.search.as_ref().unwrap().cursors[0], 3);
+        state.update(key(KeyCode::Down));
+        assert_eq!(state.search.as_ref().unwrap().cursors[0], 0);
+
+        // 作成の種別の一覧: 2件。
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [None, None, None]);
+        go_to_field(&mut state, CreateField::IssueType);
+        state.update(char_key('k'));
+        assert_eq!(state.create.as_ref().unwrap().cursors[0], 1);
+        state.update(char_key('j'));
+        assert_eq!(state.create.as_ref().unwrap().cursors[0], 0);
+    }
+
+    /// `key` を `len` 回押し、通った項目の列（押す前を含む）を返す。
+    fn press_cycle<F>(
+        state: &mut State,
+        msg: impl Fn() -> Msg,
+        len: usize,
+        field: impl Fn(&State) -> F,
+    ) -> Vec<F> {
+        let mut fields = vec![field(state)];
+        for _ in 0..len {
+            state.update(msg());
+            fields.push(field(state));
+        }
+        fields
+    }
+
+    #[test]
+    fn left_and_right_move_between_candidate_lists_in_tab_order_and_wrap() {
+        use CreateField::*;
+        // 更新: 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン → 種別。`h` は逆順。
+        let mut state = open_update_form();
+        go_to_field(&mut state, IssueType);
+        let lists = [
+            IssueType, Priority, Status, Resolution, Assignee, Milestone, IssueType,
+        ];
+        assert_eq!(
+            press_cycle(&mut state, || char_key('l'), 6, form_field),
+            lists
+        );
+        let mut reversed = lists;
+        reversed.reverse();
+        assert_eq!(
+            press_cycle(&mut state, || char_key('h'), 6, form_field),
+            reversed
+        );
+        assert_eq!(
+            press_cycle(&mut state, || key(KeyCode::Right), 2, form_field),
+            [IssueType, Priority, Status]
+        );
+        assert_eq!(
+            press_cycle(&mut state, || key(KeyCode::Left), 1, form_field),
+            [Status, Priority]
+        );
+        // 移った先の選択位置は前回のまま。
+        state.update(char_key('j'));
+        state.update(char_key('l'));
+        state.update(char_key('h'));
+        assert_eq!(state.create.as_ref().unwrap().cursors[1], 1);
+
+        // 検索: 状態 → 担当者 → マイルストーン → 状態。
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        state.update(key(KeyCode::Tab));
+        state.update(key(KeyCode::Tab));
+        assert_eq!(
+            press_cycle(&mut state, || char_key('l'), 3, search_field),
+            [
+                SearchField::Status,
+                SearchField::Assignee,
+                SearchField::Milestone,
+                SearchField::Status
+            ]
+        );
+
+        // コメントの追加: 状態 → 完了理由 → 担当者 → 状態。
+        let mut state = open_add_comment_form();
+        go_to_field(&mut state, Status);
+        assert_eq!(
+            press_cycle(&mut state, || char_key('l'), 3, form_field),
+            [Status, Resolution, Assignee, Status]
+        );
+    }
+
+    #[test]
+    fn left_and_right_keep_focus_in_text_inputs_and_the_body() {
+        // 件名では `l` は文字になり、`←` はカーソルの移動のまま。
+        let mut state = open_update_form();
+        go_to_field(&mut state, CreateField::Summary);
+        for k in [
+            char_key('h'),
+            char_key('l'),
+            key(KeyCode::Left),
+            key(KeyCode::Right),
+        ] {
+            state.update(k);
+        }
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.field, CreateField::Summary);
+        assert_eq!(form.summary.value(), "件名hl");
+        // 本文では何もしない。
+        go_to_field(&mut state, CreateField::Description);
+        for k in [
+            char_key('h'),
+            char_key('l'),
+            key(KeyCode::Left),
+            key(KeyCode::Right),
+        ] {
+            state.update(k);
+        }
+        assert_eq!(form_field(&state), CreateField::Description);
+        // 検索のキーワードと全プロジェクトでも変わらない。
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        state.update(char_key('l'));
+        assert_eq!(search_field(&state), SearchField::Keyword);
+        assert_eq!(keyword_value(&state), "l");
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('l'));
+        state.update(key(KeyCode::Left));
+        assert_eq!(search_field(&state), SearchField::AllProjects);
+    }
+
+    fn shifted(c: char) -> Msg {
+        Msg::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::SHIFT))
+    }
+
+    #[test]
+    fn shift_letters_jump_to_fields_from_lists_and_the_body() {
+        use CreateField::*;
+        // 検索: 状態の一覧から。Shift の印あり・なしの両方。
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        state.update(key(KeyCode::Tab));
+        state.update(key(KeyCode::Tab));
+        for (msg, field) in [
+            (shifted('A'), SearchField::Assignee),
+            (char_key('M'), SearchField::Milestone),
+            (shifted('S'), SearchField::Status),
+            (shifted('P'), SearchField::AllProjects),
+            (char_key('M'), SearchField::Milestone),
+            (shifted('K'), SearchField::Keyword),
+        ] {
+            state.update(msg);
+            assert_eq!(search_field(&state), field);
+        }
+        // キーワードでは大文字の入力になる。
+        state.update(shifted('S'));
+        assert_eq!(search_field(&state), SearchField::Keyword);
+        assert_eq!(keyword_value(&state), "S");
+        // 検索にない項目のキーは何もしない。
+        state.update(key(KeyCode::Tab));
+        state.update(shifted('T'));
+        assert_eq!(search_field(&state), SearchField::AllProjects);
+
+        // 更新: 候補の一覧と本文から。
+        let mut state = open_update_form();
+        go_to_field(&mut state, IssueType);
+        for (msg, field) in [
+            (shifted('R'), Resolution),
+            (char_key('S'), Status),
+            (shifted('A'), Assignee),
+            (shifted('M'), Milestone),
+            (shifted('P'), Priority),
+            (shifted('E'), Description),
+            (shifted('I'), IssueType),
+            (shifted('D'), DueDate),
+        ] {
+            state.update(msg);
+            assert_eq!(form_field(&state), field);
+        }
+        // 期限日では大文字の入力になる。
+        state.update(shifted('E'));
+        assert_eq!(form_field(&state), DueDate);
+        assert_eq!(
+            state.create.as_ref().unwrap().due_date.value(),
+            "2026-12-20E"
+        );
+        go_to_field(&mut state, Description);
+        state.update(shifted('B'));
+        assert_eq!(form_field(&state), StartDate);
+        go_to_field(&mut state, Description);
+        state.update(shifted('T'));
+        assert_eq!(form_field(&state), Summary);
+        // 件名では大文字の入力になる。
+        state.update(shifted('S'));
+        assert_eq!(form_field(&state), Summary);
+        assert_eq!(state.create.as_ref().unwrap().summary.value(), "件名S");
+
+        // 作成には状態と完了理由がないので何もしない。
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [None, None, None]);
+        go_to_field(&mut state, Priority);
+        state.update(shifted('S'));
+        state.update(shifted('R'));
+        assert_eq!(form_field(&state), Priority);
+    }
+
+    #[test]
+    fn shift_letters_with_ctrl_or_alt_do_not_jump() {
+        let mut state = open_update_form();
+        go_to_field(&mut state, CreateField::IssueType);
+        for modifiers in [
+            KeyModifiers::CONTROL,
+            KeyModifiers::ALT,
+            KeyModifiers::SHIFT | KeyModifiers::ALT,
+        ] {
+            state.update(Msg::Key(KeyEvent::new(KeyCode::Char('S'), modifiers)));
+            assert_eq!(form_field(&state), CreateField::IssueType);
+        }
+        let mut state = with_issue_list();
+        open_search_with_candidates(&mut state);
+        state.update(key(KeyCode::Tab));
+        state.update(Msg::Key(KeyEvent::new(
+            KeyCode::Char('S'),
+            KeyModifiers::ALT,
+        )));
+        assert_eq!(search_field(&state), SearchField::AllProjects);
     }
 }
