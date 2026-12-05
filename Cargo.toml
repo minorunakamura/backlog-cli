@@ -8,6 +8,8 @@ publish = false
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 crossterm = "0.29.0"
+# 原文の位置（段落の中の改行、一番外の区切り線、参照リンクの定義、表の最後の行など）を読むため（tui-markdown と同じ parser）。
+pulldown-cmark = { version = "0.13", default-features = false }
 # Paragraph::line_count（折り返し後の行数）で、詳細の本文のスクロールの上限を描画と同じ規則で数えるため。
 ratatui = { version = "0.30.2", features = ["unstable-rendered-line-info"] }
 serde = { version = "1", features = ["derive"] }

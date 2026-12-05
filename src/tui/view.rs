@@ -11,6 +11,7 @@ use time::OffsetDateTime;
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
 
+use super::markdown::markdown_text;
 use super::state::{
     Candidate, ChangeTag, Comment, CommentChange, CreateCandidates, CreateField, CreateForm,
     CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, ListColumns, NewIssue,
@@ -1501,11 +1502,10 @@ fn or_dash(value: String) -> String {
 }
 
 /// 本文の表示。`markdown` なら整形し、そうでなければ原文のまま出す。`description` は無害化済み。
-/// `width` は表の幅の上限。
+/// `width` は表と区切り線の幅。
 fn body_text(description: &str, markdown: bool, width: u16, color: bool) -> Text<'_> {
     let mut text = if markdown {
-        let options = tui_markdown::Options::default().table_width(width);
-        tui_markdown::from_str_with_options(description, &options)
+        markdown_text(description, width, color)
     } else {
         Text::raw(description)
     };
@@ -1890,7 +1890,9 @@ mod tests {
         // 表は罫線で囲まれ、記号の行 `| --- |` は出ない。
         assert!(screen.contains("│ 列A │ 列B │"), "{screen}");
         assert!(!screen.contains("| --- |"), "{screen}");
-        assert!(screen.contains("## 見出し"), "{screen}");
+        // 見出しの `#` は出さない（`NO_COLOR` では残る。`markdown_headings_*` のテスト）。
+        assert!(screen.contains("│見出し "), "{screen}");
+        assert!(!screen.contains("## 見出し"), "{screen}");
         assert!(screen.contains("let x = 1;"), "{screen}");
         // 制御文字は見える表記になる。
         assert!(screen.contains("終わり\\u{1b}[2J"), "{screen}");
@@ -1900,6 +1902,307 @@ mod tests {
         assert!(
             screen.contains("作成者 作成\\u{1b}者  登録日 2026-12-02 00:30"),
             "{screen}"
+        );
+    }
+
+    /// 各行の文字列。
+    fn text_lines(text: &Text) -> Vec<String> {
+        text.lines.iter().map(ToString::to_string).collect()
+    }
+
+    /// 文字列が `content` の span と、その行の style を重ねた style。
+    fn span_style(text: &Text, content: &str) -> Style {
+        text.lines
+            .iter()
+            .find_map(|line| {
+                line.spans
+                    .iter()
+                    .find(|s| s.content == content)
+                    .map(|s| line.style.patch(s.style))
+            })
+            .unwrap_or_else(|| panic!("{content} がない: {:?}", text_lines(text)))
+    }
+
+    #[test]
+    fn markdown_line_breaks_inside_blocks_are_kept() {
+        let src = "段落1\n段落2 `code\nspan` 後\n行末\\\n次\n\n> 引用1\n> 引用2\n\n- 項目1\n  続き";
+        for color in [true, false] {
+            let lines = text_lines(&body_text(src, true, 40, color));
+            assert_eq!(
+                lines,
+                [
+                    "段落1",
+                    "段落2 code span 後",
+                    "行末",
+                    "次",
+                    "",
+                    "> 引用1",
+                    "> 引用2",
+                    "",
+                    "- 項目1",
+                    "続き",
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn markdown_headings_hide_marker_with_color_and_keep_it_without() {
+        let src = "# 大見出し\n\n## 見出し";
+        let text = body_text(src, true, 40, true);
+        assert_eq!(text_lines(&text), ["大見出し", "", "見出し"]);
+        let h1 = span_style(&text, "大見出し");
+        let h2 = span_style(&text, "見出し");
+        for h in [h1, h2] {
+            assert!(h.add_modifier.contains(Modifier::BOLD));
+            assert!(!h.add_modifier.contains(Modifier::UNDERLINED));
+            assert!(h.fg.is_some());
+        }
+        assert_ne!(h1.fg, h2.fg);
+
+        let text = body_text(src, true, 40, false);
+        assert_eq!(text_lines(&text), ["# 大見出し", "", "## 見出し"]);
+        let h2 = span_style(&text, "見出し");
+        assert_eq!((h2.fg, h2.bg), (None, None));
+    }
+
+    #[test]
+    fn markdown_top_level_rule_fills_width_and_nested_rules_stay() {
+        let src = "前\n\n---\n\n- ***\n\n> ---\n\n後\n\n***";
+        let rule = "─".repeat(20);
+        for color in [true, false] {
+            let lines = text_lines(&body_text(src, true, 20, color));
+            assert_eq!(
+                lines,
+                [
+                    "前",
+                    "",
+                    rule.as_str(),
+                    "",
+                    "- ",
+                    "---",
+                    "",
+                    "> ---",
+                    "",
+                    "後",
+                    "",
+                    rule.as_str(),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn markdown_quote_table_and_link_keep_their_marks_and_are_colored() {
+        let src = "> 引用\n\n| 列A |\n| --- |\n| 値 |\n\n[文字](https://example.com)";
+        let text = body_text(src, true, 40, true);
+        let lines = text_lines(&text);
+        assert!(lines.contains(&"> 引用".to_string()), "{lines:?}");
+        assert!(lines.contains(&"│ 列A │".to_string()), "{lines:?}");
+        assert!(
+            lines.contains(&"文字 (https://example.com)".to_string()),
+            "{lines:?}"
+        );
+        for content in [">", "│", "文字", "https://example.com"] {
+            assert!(span_style(&text, content).fg.is_some(), "{content}");
+        }
+
+        let text = body_text(src, true, 40, false);
+        assert_eq!(text_lines(&text), lines);
+        for content in [">", "│", "文字", "https://example.com"] {
+            let style = span_style(&text, content);
+            assert_eq!((style.fg, style.bg), (None, None), "{content}");
+        }
+    }
+
+    #[test]
+    fn markdown_reference_links_are_not_resolved() {
+        let rule = "─".repeat(20);
+        // Backlog と同じく、参照リンクと定義は文字のまま（区切り線の有無、定義がリスト・引用の中でも）。
+        assert_eq!(
+            text_lines(&body_text(
+                "[参照][r] と [r]\n\n[r]: https://r.example",
+                true,
+                20,
+                true
+            )),
+            ["[参照][r] と [r]", "", "[r]: https://r.example"]
+        );
+        assert_eq!(
+            text_lines(&body_text(
+                "[参照][r]\n\n---\n\n[r]: https://r.example",
+                true,
+                20,
+                true
+            )),
+            ["[参照][r]", "", rule.as_str(), "", "[r]: https://r.example"]
+        );
+        assert_eq!(
+            text_lines(&body_text(
+                "[参照][r]\n\n- [r]: https://r.example\n\n> [r]: https://q.example",
+                true,
+                40,
+                true
+            )),
+            [
+                "[参照][r]",
+                "",
+                "- [r]: https://r.example",
+                "",
+                "> [r]: https://q.example"
+            ]
+        );
+        // 複数行の定義は文字の段落になり、改行は改行のまま。
+        assert_eq!(
+            text_lines(&body_text(
+                "[r]:\n  https://r.example \"題\"\n\n[参照][r]",
+                true,
+                40,
+                false
+            )),
+            ["[r]:", "https://r.example \"題\"", "", "[参照][r]"]
+        );
+        // インラインのリンクは今のまま。
+        assert_eq!(
+            text_lines(&body_text("[文字](https://u.example)", true, 40, true)),
+            ["文字 (https://u.example)"]
+        );
+    }
+
+    #[test]
+    fn markdown_shortcut_and_collapsed_labels_keep_line_breaks_inside() {
+        // 参照を解決しないので、ラベルの中の改行も段落の改行として改行する。
+        for (src, first) in [
+            ("[foo\nbar]\n\n[foo bar]: /u", "[foo"),
+            ("[foo\nbar][]\n\n[foo bar]: /u", "[foo"),
+        ] {
+            let lines = text_lines(&body_text(src, true, 20, true));
+            assert_eq!(lines[0], first, "{src:?}");
+            assert!(lines[1].starts_with("bar]"), "{src:?} {lines:?}");
+            assert_eq!(lines.last().map(String::as_str), Some("[foo bar]: /u"));
+        }
+    }
+
+    #[test]
+    fn markdown_autolinks_are_colored_like_links() {
+        // Markdown のリンクと同じ色。
+        let link = span_style(
+            &body_text("[文字](https://u.example)", true, 40, true),
+            "文字",
+        )
+        .fg;
+        assert!(link.is_some());
+        let src = "見て https://a.example/x?y=1 と a.b@example.com と BLG-1 と UTF-8\n\
+                   x[[BLG-2]]y と 日本語BLG-3 と 文字コードはUTF-8です と [[Home]]\n\
+                   `https://code.example BLG-4` と [リンク BLG-5](https://l.example)\n\n\
+                   ```\nhttps://block.example BLG-6\n```";
+        let text = body_text(src, true, 80, true);
+        for content in [
+            "https://a.example/x?y=1",
+            "a.b@example.com",
+            "BLG-1",
+            "UTF-8",
+            "[[BLG-2]]",
+        ] {
+            assert_eq!(span_style(&text, content).fg, link, "{content}");
+        }
+        for content in [
+            "見て ",
+            " と ",
+            "x",
+            "y と 日本語BLG-3 と 文字コードはUTF-8です と [[Home]]",
+        ] {
+            assert_ne!(span_style(&text, content).fg, link, "{content}");
+        }
+        // コードスパン・リンク・コードブロックの中は分けない。
+        assert!(span_style(&text, "https://code.example BLG-4").bg.is_some());
+        assert_eq!(span_style(&text, "リンク BLG-5").fg, link);
+        assert_ne!(span_style(&text, "https://block.example BLG-6").fg, link);
+        // `[` が3つ続いても2文字目からの `[[BLG-7]]` に色を付け、文字は変えない。
+        let triple = body_text("[[[BLG-7]]", true, 40, true);
+        assert_eq!(span_style(&triple, "[[BLG-7]]").fg, link);
+        assert_eq!(span_style(&triple, "[").fg, None);
+        assert_eq!(text_lines(&triple), ["[[[BLG-7]]"]);
+
+        // `NO_COLOR` では自動リンクなし（色なし、span も分けない）。
+        let text = body_text(src, true, 80, false);
+        assert!(
+            text.lines
+                .iter()
+                .flat_map(|l| &l.spans)
+                .all(|s| s.style.fg.is_none())
+        );
+        assert_eq!(
+            text.lines[0]
+                .spans
+                .iter()
+                .map(|s| s.content.as_ref())
+                .collect::<Vec<_>>(),
+            ["見て https://a.example/x?y=1 と a.b@example.com と BLG-1 と UTF-8"]
+        );
+    }
+
+    #[test]
+    fn markdown_table_title_is_shown_below_the_table() {
+        let src = "| 列A | 列B |\n| --- | --- |\n| x || y |\n[タイトル]";
+        for color in [true, false] {
+            let lines = text_lines(&body_text(src, true, 40, color));
+            let bottom = lines.iter().position(|l| l.starts_with('└')).unwrap();
+            assert_eq!(lines[bottom + 1..], ["", "[タイトル]"], "{lines:?}");
+            // `||` は結合せず空のセル。
+            assert!(
+                lines
+                    .iter()
+                    .any(|l| l.starts_with("│ x ") && l.contains("│  ")),
+                "{lines:?}"
+            );
+        }
+        // 引用の中でも容器を壊さない。
+        let lines = text_lines(&body_text(
+            "> | 列A |\n> | --- |\n> | x |\n> [タイトル]",
+            true,
+            40,
+            true,
+        ));
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some("> [タイトル]"),
+            "{lines:?}"
+        );
+        assert!(lines.iter().any(|l| l.starts_with("> └")), "{lines:?}");
+    }
+
+    #[test]
+    fn markdown_footnotes_resolve_across_top_level_rules() {
+        let rule = "─".repeat(20);
+        // 定義は元の位置に1回だけ出る。
+        assert_eq!(
+            text_lines(&body_text("本文[^1]\n\n---\n\n[^1]: 注", true, 20, true)),
+            ["本文[1]", "", rule.as_str(), "", "[1]: 注"]
+        );
+        assert_eq!(
+            text_lines(&body_text("[^1]: 注\n\n---\n\n本文[^1]", true, 20, true)),
+            ["[1]: 注", "", rule.as_str(), "", "本文[1]"]
+        );
+        // 空の定義が閉じていないコードブロックに入るときは、足さずに整形し直す（脚注は解決しない）。
+        assert_eq!(
+            text_lines(&body_text(
+                "[^1]: 注\n\n---\n\n本文[^1]\n\n```\ncode 閉じない",
+                true,
+                10,
+                true
+            )),
+            [
+                "[1]: 注",
+                "",
+                "─".repeat(10).as_str(),
+                "",
+                "本文[^1]",
+                "",
+                "```",
+                "code 閉じない",
+                "```"
+            ]
         );
     }
 
@@ -2107,7 +2410,9 @@ mod tests {
         assert!(screen.contains("│状態  未対応 → 処理中 "), "{screen}");
         // 表にない項目は API の名前のまま（無害化して）出す。
         assert!(screen.contains("│customField\\u{1b}  a → b "), "{screen}");
-        assert!(screen.contains("## 両方の本文"), "{screen}");
+        // 見出しの `#` は出さない。
+        assert!(screen.contains("│両方の本文 "), "{screen}");
+        assert!(!screen.contains("## 両方の本文"), "{screen}");
         assert!(screen.contains("終わり\\u{1b}[2J"), "{screen}");
         assert!(!screen.contains("本文だけのコメント"), "{screen}");
 
