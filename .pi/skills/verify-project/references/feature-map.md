@@ -2,8 +2,8 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）。
-- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）。
+- 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
@@ -1177,7 +1177,7 @@ hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| Z1 検索の `Tab` の順 | 課題一覧が出たら `hc keys "$TT" /`、2秒後に `z1a-open`。`tab`、`z1b-all`。`space`、`z1c-all-on`。`space`（戻す）。`tab`、`z1d-status`。`tab`、`z1e-assignee`。`tab`、`z1f-milestone`。`tab`、`z1g-keyword`。`shift+tab`、`z1h-back-milestone`。`shift+tab shift+tab shift+tab`、`z1i-back-all`、`space`、`z1j-all-on-again`。`esc`、`z1k-closed` | z1a: ダイアログの幅が本文の領域の近くまで（枠の左右の空きが数桁）、上から `キーワード:`、`全プロジェクト: [ ]`、状態・担当者・マイルストーンの3列。最下行 `文字を入力`。z1b: どの一覧にも `>` がなく、最下行が `↑↓/jk 候補`（全プロジェクト）。z1c: `全プロジェクト: [x]`。z1d/e/f: `>` が状態、担当者、マイルストーンの一覧の順に1つだけ出る。z1g: `>` がなく最下行 `文字を入力`（キーワードへ戻る）。z1h: `>` がマイルストーン。z1i/j: `>` がなく、`space` で `全プロジェクト: [x]`。z1k: 閉じて条件は変わらない（タイトルに `全プロジェクト` がない） | 画面のテキスト。`>` の列の位置で一覧を見分ける（`grep -n '││>'`。ダイアログの枠と一覧の枠の直後の `>`）。順は自動テスト `tui::state::tests::tab_follows_the_visible_order_in_search_create_and_update` も保証する |
+| Z1 検索の `Tab` の順 | 課題一覧が出たら `hc keys "$TT" /`、2秒後に `z1a-open`。`tab`、`z1b-all`。`space`、`z1c-all-on`。`space`（戻す）。`tab`、`z1d-status`。`tab`、`z1e-assignee`。`tab`、`z1f-milestone`。`tab`、`z1g-keyword`。`shift+tab`、`z1h-back-milestone`。`shift+tab shift+tab shift+tab`、`z1i-back-all`、`space`、`z1j-all-on-again`。`esc`、`z1k-closed` | z1a: ダイアログの幅が本文の領域の近くまで（枠の左右の空きが数桁）、上から `キーワード:`、`全プロジェクト: [ ]`、状態・担当者・マイルストーンの3列。最下行 `文字を入力`。z1b: どの一覧にも `>` がなく、最下行が ` Space 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 検索 …`（全プロジェクト。Work Item #52 以降）。z1c: `全プロジェクト: [x]`。z1d/e/f: `>` が状態、担当者、マイルストーンの一覧の順に1つだけ出る。z1g: `>` がなく最下行 `文字を入力`（キーワードへ戻る）。z1h: `>` がマイルストーン。z1i/j: `>` がなく、`space` で `全プロジェクト: [x]`。z1k: 閉じて条件は変わらない（タイトルに `全プロジェクト` がない） | 画面のテキスト。`>` の列の位置で一覧を見分ける（`grep -n '││>'`。ダイアログの枠と一覧の枠の直後の `>`）。順は自動テスト `tui::state::tests::tab_follows_the_visible_order_in_search_create_and_update` も保証する |
 | Z2 作成のフォームの配置と `Tab`、作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `z2a-form`。`hc send "$TT" "$TAG 作成"`（種別がないので確認画面へ進まず、下の行に `種別を選んでください`）、`z2b-summary`。`tab`、`z2c-type`、`space`。`tab`、`z2d-priority`、`space`。`tab`、`z2e-assignee`。`tab`、`z2f-milestone`、`space`。`tab`、`2 0 2 6 - 1 2 - 1 0` を1文字ずつ `hc keys`、`tab`、`2 0 2 6 - 1 2 - 2 0` を同じく、`z2g-dates`。`tab`、`z2h-body`。`shift+tab shift+tab shift+tab`、`z2i-back-milestone`。`enter`、`z2j-confirm`。`y`、3秒後に `z2k-result`、`esc`、`z2l-list` | z2a: 枠のタイトル `課題の作成 $P`、上から `件名*:`、候補の上段（` 種別* `、` 優先度* `、` 担当者 ` の3列）、下段（` マイルストーン ` が1つで3列分の幅）、`開始日:` と `期限日:` の1行、`本文: なし`、2行のメッセージ欄。25行で崩れない。z2c/d/e: `>` が種別、優先度、担当者の順。z2f: `>` が下段のマイルストーン。z2g: `開始日: 2026-12-10`、`期限日: 2026-12-20`（日付の行に入る）。z2h: 最下行 `e editor で編集`。z2i: `>` がマイルストーン。z2j: 確認画面（`種別: <先頭>  優先度: <先頭>`、マイルストーン、`y で送信`）。z2k: `作成しました: <キー>`。z2l: 一覧の先頭がその課題 | 画面のテキスト。作ったキーを `Z` とし、`$R "$EV" view-z0 "$BL" issue view "$Z" --json` の件名が `$TAG 作成`、マイルストーンが先頭の1つ |
 | Z3 更新のフォームの配置と `Tab`、更新 | `> ` が `$Z` の行であることを `z3a-selected` で確かめ、5秒あけて `u`、3秒後に `z3b-form`。`tab` ごとに画面を読む: `z3c-type`、`z3d-priority`、`z3e-status`（ここで `j space`。`$ST2N` を選ぶ）、`z3f-resolution`、`z3g-assignee`、`z3h-milestone`、`z3i-start`、`z3j-due`、`z3k-body`。`shift+tab` を4回、`z3l-back-assignee`。`enter`、`z3m-confirm`、`y`、3秒後に `z3n-result`、`esc` | z3b: 枠のタイトル `課題の更新 $Z`。上段のタイトル行に ` 種別* `、` 優先度* `、` 状態* ` が左から、下段に ` 完了理由 `、` 担当者 `、` マイルストーン ` が左から。マイルストーンの一覧に milestone-names.txt の名前が切れずに出る（`[x] <先頭の名前>` を含む）。`開始日:`/`期限日:` の行と `本文:` の行が候補の下。z3c〜z3h: `>` が 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン の順に1つだけ出る（上段の左から右、続いて下段の左から右）。z3i/j: `>` がなく最下行 `文字を入力`。z3k: 最下行 `e editor で編集`。z3l: `>` が担当者。z3m: 変更の行は `状態: $ST1N -> $ST2N` の1行だけ。z3n: `更新しました: $Z` | 画面のテキスト。`while IFS= read -r m; do grep -qF "$m" z3b-form.screen \|\| echo "MISSING $m"; done < milestone-names.txt` が何も出さない。`$R "$EV" view-z1 "$BL" issue view "$Z" --json` の `.status.id` が `$ST2` で、件名・マイルストーンは view-z0 と同じ |
 | Z4 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\"; stty rows <元> cols <元>"`、`z4-after-q` | `bl exit=0` | 画面 |
@@ -1529,3 +1529,49 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 状態ファイルを書けない（権限がない）ときの知らせは、実端末では作らない（利用者の環境を変えない）。自動テストが担う。
 - 自動テストが担う保証: 状態ファイルのパス（`XDG_STATE_HOME`、空や未設定で `HOME/.local/state`、どちらもないとエラー。`state_file::tests::state_path_uses_xdg_state_home_then_home`）、読み（ない、他の profile だけ、`read_last_project_by_profile`。壊れている、`read_last_project_reports_broken_file`）、書き（ディレクトリを作る、他の profile を残す、一時ファイルを残さない、`write_last_project_creates_directory_and_keeps_other_profiles`。壊れたファイルを上書きしない、`write_last_project_does_not_overwrite_broken_file`）、起動時の優先順位（`tui::state::tests::startup_project_prefers_workdir_then_remembered_then_popup`）、ポップアップで選んで解決に成功したときだけ保存し、作業ディレクトリや覚えたプロジェクトでは保存しない（`last_project_is_saved_only_when_chosen_in_popup_and_resolved`）、開けないときポップアップとエラーで `Esc` で閉じない（`remembered_project_that_cannot_be_opened_leaves_the_popup_open_with_error`）、壊れたファイルでポップアップと1回の知らせ（`unreadable_state_file_starts_with_popup_and_a_notice_once`）、保存の失敗を出して操作を続ける（`failed_save_of_last_project_is_shown_and_the_list_keeps_working`）。
+
+## Work Item #52: ダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字）
+
+- 担当: K1〜K4 は Agent（Worker が実行し、Root が自分で再実行して照合する）。K5（利用者の端末で Shift+英字と `h`/`l` が使えること）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。
+- 書込み: なし。課題を作らず、更新も送らない（`Enter` で確認画面へ進まない）。フォームは `Esc` で閉じ、破棄の確認が出たら `y`。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに課題が1件以上、状態が2つ以上、マイルストーンが1つ以上ある。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。端末の大きさ（`stty rows 25 cols 100`）、フォーカスの見分け方（`>` の位置と最下行）は Work Item #32 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ（`u` と `c` は課題の検索 API を使わない）。
+- 動作（README の「検索のダイアログのキー」「作成、更新、コメントの追加と編集のフォームのキー」）: 候補の一覧で `j`/`k` は端で反対の端へ回る。`l`/`h`（`→`/`←`）は `Tab` の順の隣の候補の一覧へ移り、端で回る。候補の一覧・全プロジェクト・本文で Shift+英字（`K` キーワード、`P` 全プロジェクト/優先度、`T` 件名、`I` 種別、`S` 状態、`R` 完了理由、`A` 担当者、`M` マイルストーン、`B` 開始日、`D` 期限日、`E` 本文）でその項目へ移る。その画面にない項目のキーは何もしない。文字を入れる項目では大文字の入力になる。項目名の後ろに `(S)` の形でキーが出る。最下行の候補の案内は ` ↑↓/jk 候補  ←→/hl 列  Space 選択  Tab/Shift+Tab/Shift+英字 項目  …`。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+$R "$EV" status-json "$BL" status list -p "$P" --json
+jq -r '.items | length' "$EV/status-json.stdout" > "$EV/status-count.txt"   # 検索の状態の一覧は この数 + 1 行（最後が「完了以外」）
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+hc send "$TT" "stty size"   # 元の大きさを record に書く
+hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"
+```
+
+`hc keys` で大文字は `shift+s` の形で送る（`S` で届くかは端末による。届き方は自動テストが印あり・なしの両方を保証する）。`>` の位置は Work Item #32 の節と同じく `grep -n '>'` で行と列を見て、どの一覧の枠の中かで見分ける（枠のタイトルに `(S)` などが出る）。
+
+### K. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| K1 検索の回り込みと列の左右 | 課題一覧が出たら（4秒）`hc keys "$TT" /`、2秒後に `k1a-open`。`tab tab`、`k1b-status`。`k`、`k1c-status-last`。`j`、`k1d-status-first`。`l`、`k1e-assignee`。`l`、`k1f-milestone`。`l`、`k1g-status-again`。`h`、`k1h-milestone-again` | k1a: 項目名 `キーワード (K): `、`全プロジェクト (P): `、枠のタイトル ` 状態 (S) `、` 担当者 (A) `、` マイルストーン (M) `。最下行 `文字を入力`。k1b: `>` が状態の一覧の先頭、最下行が ` ↑↓/jk 候補  ←→/hl 列  Space 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 検索  Esc 取消  Ctrl+C 終了` で切れない。k1c: `>` が状態の一覧の最後の行 `完了以外`（先頭で `k` を押して一番下へ回った）。k1d: `>` が状態の一覧の先頭へ戻る。k1e/f/g: `>` が 担当者 → マイルストーン → 状態 の一覧に1つだけ。k1g の状態の一覧の `>` は k1d と同じ先頭の行（選択位置は前回のまま）。k1h: `>` がマイルストーン | 画面のテキスト。`>` の行の文字（`完了以外` など）と、`>` のある枠。状態の一覧の行数は status-count.txt + 1 |
+| K2 検索の Shift+英字 | 続けて `shift+a`、`k2a-assignee`。`shift+p`、`k2b-all`。`shift+m`、`k2c-milestone`。`shift+k`、`k2d-keyword`。`shift+s`、`k2e-typed`。`esc`、`k2f-closed` | k2a: `>` が担当者。k2b: どの一覧にも `>` がなく、最下行が ` Space 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 検索 …`（全プロジェクト。`←→/hl 列` は出ない）。k2c: `>` がマイルストーン。k2d: `>` がなく最下行 `文字を入力`（キーワードへ移った）。k2e: `キーワード (K): S`（キーワードでは `S` が文字として入り、状態へ移らない）。k2f: 閉じて課題一覧の条件は変わらない（タイトルに `「S」` がない） | 画面のテキスト |
+| K3 更新のフォームの列の左右と Shift+英字 | 5秒あけて課題一覧で `u`、3秒後に `k3a-form`。`tab`、`k3b-type`。`l` を1回ずつ6回押し、そのたびに `k3c-l1` 〜 `k3h-l6`。`shift+t`、`k3i-summary`。`shift+d`（件名では文字になるので、先に `tab` で種別へ戻ってから `shift+d`）、`k3j-due`。`tab`（期限日の次は本文）、`k3k-body`。`shift+t`、`k3l-from-body`。`esc`（変更があれば破棄の確認、`y`）、`k3m-closed` | k3a: 項目名 `件名* (T): `、枠のタイトル ` 種別* (I) `、` 優先度* (P) `、` 状態* (S) `、` 完了理由 (R) `、` 担当者 (A) `、` マイルストーン (M) `、`開始日 (B): `、`期限日 (D): `、`本文 (E): `。最下行 `文字を入力`（件名で開く）。k3b: `>` が種別。最下行が ` ↑↓/jk 候補  ←→/hl 列  Space 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 確認  Esc 取消  Ctrl+C 終了` で切れない。k3c〜k3h: `>` が 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン → 種別 の順（3列×2段を回って種別へ戻る）。k3i: `>` がなく最下行 `文字を入力`、件名は変わらない。k3j: 最下行 `文字を入力`、カーソルが期限日の行。k3k: 最下行 ` e editor で編集  Tab/Shift+Tab/Shift+英字 項目 …`。k3l: 本文から `T` で件名へ（最下行 `文字を入力`）。k3m: 課題一覧へ戻り、課題は更新されていない | 画面のテキスト。期限日へ移ったことは `hc read` のカーソル位置が見えないので、k3j で `2` を1つ `hc keys` して `期限日 (D): <元の値>2` になることで見て、`Backspace` で消してから進む |
+| K4 作成のフォームでない項目のキー | 5秒あけて `c`、3秒後に `k4a-form`。`tab`（種別）、`k4b-type`。`shift+s`、`k4c-s`。`shift+r`、`k4d-r`。`esc`（変更があれば `y`）、続けて `q`、`hc send "$TT" "echo \"bl exit=\$?\"; stty rows <元> cols <元>"`、`k4e-after-q` | k4a: 枠のタイトル ` 種別* (I) `、` 優先度* (P) `、` 担当者 (A) `、` マイルストーン (M) `（状態と完了理由の枠はない）。k4b/k4c/k4d: 画面が同じ（`>` が種別のまま。エラーや案内も出ない）。k4e: `bl exit=0` | `diff k4b-type.screen k4c-s.screen` と `diff k4b-type.screen k4d-r.screen` が何も出さない |
+| K5 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、`/` と `u` で、候補の一覧で `h`/`l` と Shift+英字（`S`、`A`、`E` など）を押す | 端末から届く Shift+英字と `h`/`l` で項目が移る。最下行の案内が `Ctrl+C 終了` まで切れずに出る（矢印を2桁で描く端末では切れることがある） | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`status-json.*`、`status-count.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、端末の大きさの変え方、各ケースの期待と観測（`>` の位置の並び、最下行、項目名のキー、`diff` の結果）、`hc keys` で大文字を送った形（`shift+s`）、429 の有無、未確認の範囲（端末ごとの Shift の届き方、コメントの追加のフォーム（自動テストだけ）、K5）を書く。
+
+### 注意
+
+- 書込みはしない。`Enter` で確認画面へ進まない。もし確認画面が出たら `n` か `Esc` で戻る（`y` は押さない）。
+- 自動テストが担う保証: 回り込み（`tui::state::tests::candidate_lists_wrap_around_at_both_ends_in_search_and_forms`）、列の左右の順と端での回り込み、選択位置の保持、検索とコメントの追加の順（`left_and_right_move_between_candidate_lists_in_tab_order_and_wrap`）、文字入力・本文・全プロジェクトで `h`/`l`/`←`/`→` が変わらない（`left_and_right_keep_focus_in_text_inputs_and_the_body`）、Shift+英字の割り当て、Shift の印あり・なし、ない項目のキー、文字入力での大文字の入力（`shift_letters_jump_to_fields_from_lists_and_the_body`）、Ctrl や Alt 付きで移らない（`shift_letters_with_ctrl_or_alt_do_not_jump`）、項目名のキーと最下行の案内が 100x25 で出る（`tui::view::tests::search_dialog_shows_field_keys_and_list_key_hints_at_the_smallest_terminal`、`update_form_shows_field_keys_and_list_key_hints_at_the_smallest_terminal`）、`Tab` の順は変わらない（`tab_follows_the_visible_order_in_search_create_and_update`）。
