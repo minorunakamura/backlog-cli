@@ -599,11 +599,11 @@ SHIM=$(mktemp -d -t bl-open); printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > %s/
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | D1 詳細が出る | `hc send "$TT" "clear; PATH=$SHIM:\$PATH $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップでプロジェクトを開く）、4秒後に `d1a-list`。課題一覧で `$D1` の行まで `down` を送り（行の位置は d1a の画面から数える）、`enter`、3秒後に `d1b-detail` | 詳細の画面の上に「詳細 $D1」のパネル。種別のバッジ・課題キー・開始日・期限日・状態のバッジの行、件名、`作成者 …  登録日 …`、属性の表、区切り線、本文（形の詳細は Work Item #30 の節） | 画面のテキスト |
-| D2 Markdown の整形 | d1b の画面 | 見出しが `## 概要`、`### リスト` の形。リストが `- 項目その1` と入れ子、番号つき。表が罫線（`┌`、`│`、`┼`）で囲まれ、`\| --- \|` の行が出ない。コードブロックが ```` ```rust ```` と `fn main() {` の行。日本語の幅がずれず、右の罫線が揃う | 画面のテキスト（表とコードブロックが画面に入らなければ D6 のスクロール後の画面で見る） |
+| D2 Markdown の整形 | d1b の画面 | 見出しが `概要`、`リスト` の行（`#` は出ない。Work Item #54 以降。`NO_COLOR` では `## 概要`、`### リスト`）。リストが `- 項目その1` と入れ子、番号つき。表が罫線（`┌`、`│`、`┼`）で囲まれ、`\| --- \|` の行が出ない。コードブロックが ```` ```rust ```` と `fn main() {` の行。日本語の幅がずれず、右の罫線が揃う | 画面のテキスト（表とコードブロックが画面に入らなければ D6 のスクロール後の画面で見る） |
 | D3 制御文字 | d1b の画面 | 件名が `[bl-verify] blverifydetail D1 \u{9b}31m`、本文の行が `ここに CSI があります: \u{9b}2J 終わり`（D6 の画面）。課題一覧の件名の列も `\u{9b}31m`。画面の色が変わったり消えたりしない | 画面のテキスト。d1-view.json に U+009B があること（`jq '[.summary, .description \| explode[] \| select(. == 155)] \| length'` が 2） |
 | D4 JST | d1b の画面 | `登録日 <created+9h>`（`YYYY-MM-DD HH:MM`）。期待は d1-view.json の `.created` を9時間進めた値。更新日時は出ない | 期待を `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'` で作り、画面と比べる |
 | D5 別の課題へ移る | `hc keys "$TT" esc down enter`、3秒後に `d5a-next`。`hc keys "$TT" esc up enter`、3秒後に `d5b-back` | d5a: 詳細のタイトルと件名が、一覧で選んだ次の課題に変わる（d1b と違う）。d5b: `$D1` の詳細に戻る | 詳細のタイトルのキー。前の課題の内容が残らないこと。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::detail_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する（画面では応答の順を作れない） |
-| D6 本文のスクロール | 詳細の画面を開いたまま（フォーカスは詳細）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`↑↓スクロール`、`oブラウザ`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `## 概要` に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
+| D6 本文のスクロール | 詳細の画面を開いたまま（フォーカスは詳細）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`↑↓スクロール`、`oブラウザ`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `概要`（Work Item #54 以降、`#` は出ない）に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
 | D7 詳細の再取得 | 詳細にフォーカスがある状態で `hc keys "$TT" r`、すぐに `d7a-refreshing`、3秒後に `d7b-refreshed` | d7a: 詳細のタイトルに `取得中`（速いと見えない）。表示中の詳細は残る。d7b: 同じ課題の詳細。最下行にエラーがない | 画面のタイトル、最下行。再取得の失敗で元の詳細を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_detail_refresh_keeps_shown_detail` が保証する |
 | D8 ブラウザで開く | `hc keys "$TT" o`、1秒後に `d8-open`。証拠には host を伏せて残す: `sed -E 's#^https://[^/]+/#https://<host>/#' "$SHIM/argv.txt" > "$EV/d8-argv.txt"`（`$SHIM/argv.txt` を `$EV` に写さない） | `argv.txt` の1行目が `1`（引数が1つ）、2行目が `https://<spaceUrl の host>/view/$D1`。host が隔離設定の `spaceUrl` と同じ（比べるだけで表示しない）。画面の最下行にエラーがない | `U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); [ "$(sed -n 2p "$SHIM/argv.txt")" = "${U%/}/view/$D1" ] && echo URL_MATCH`（値は表示しない。`bl` は `spaceUrl` の末尾の `/` を除いて使うので、期待も除く）。shell を介さないことはコード（`Command::new("open").arg(url)`）で確かめる |
 | D9 Backlog 記法の原文表示 | 実 Backlog では行わない（開発用スペースのプロジェクトは Markdown だけで、Agent はプロジェクトの設定を変えない） | Backlog 記法のプロジェクトの本文が、変換されずに原文のまま出る（`* 見出し`、`\|列A\|列B\|h`、`{code}` がそのまま。Markdown の表の記法も整形しない） | 自動テスト `tui::view::tests::backlog_notation_project_body_is_shown_as_is`（`TestBackend`）。record には「実 Backlog では未確認、自動テストで保証」と書く |
@@ -1575,3 +1575,137 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 書込みはしない。`Enter` で確認画面へ進まない。もし確認画面が出たら `n` か `Esc` で戻る（`y` は押さない）。
 - 自動テストが担う保証: 回り込み（`tui::state::tests::candidate_lists_wrap_around_at_both_ends_in_search_and_forms`）、列の左右の順と端での回り込み、選択位置の保持、検索とコメントの追加の順（`left_and_right_move_between_candidate_lists_in_tab_order_and_wrap`）、文字入力・本文・全プロジェクトで `h`/`l`/`←`/`→` が変わらない（`left_and_right_keep_focus_in_text_inputs_and_the_body`）、Shift+英字の割り当て、Shift の印あり・なし、ない項目のキー、文字入力での大文字の入力（`shift_letters_jump_to_fields_from_lists_and_the_body`）、Ctrl や Alt 付きで移らない（`shift_letters_with_ctrl_or_alt_do_not_jump`）、項目名のキーと最下行の案内が 100x25 で出る（`tui::view::tests::search_dialog_shows_field_keys_and_list_key_hints_at_the_smallest_terminal`、`update_form_shows_field_keys_and_list_key_hints_at_the_smallest_terminal`）、`Tab` の順は変わらない（`tab_follows_the_visible_order_in_search_create_and_update`）。
+
+## Work Item #54: Markdown の本文の見た目（コードブロック以外）
+
+- 担当: M1〜M6 は Agent（Worker が実行し、Root が自分で再実行して照合する）。M7（truecolor の端末で見出しの色と読みやすさ、引用・表・リンクの色の目視、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題とコメントの作成、期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: 準備で `bl-cli issue create --body-file` で課題 M を1件（件名 `[bl-verify] wi54 <日時>`）と、`bl-cli issue comment add "$M" --body-file` で同じ本文のコメントを1件だけ作る（2026-12-06 の改訂で本文を足したので、改訂より前の run の課題は使わず、改訂後に1回だけ新しく作る。リストの Work Item はこの課題とコメントを再利用する）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題とコメントは残る。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED。Agent はプロジェクトの設定を変えない）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #52 の節と同じく `stty rows 25 cols 100` で固定する（詳細の本文の領域は 98 桁 x 9 行、コメントのパネルにフォーカスがあるときの本文は 98 桁 x 6 行。詳細とコメントの `PgDn` は 10 行進む）。
+- 動作（設計書「本文の表示」>「Markdown の見た目（2026-12-05 決定、2026-12-06 改訂）」）: 段落・引用・リストの中の改行は改行になる。見出しは `#` を出さずレベルごとの色と太字（`NO_COLOR` では `#` が残る）。深さ 0 の区切り線は本文の領域の幅いっぱいの `─`（`NO_COLOR` でも同じ）。引用の `>`、表の罫線、リンクの `文字 (URL)` は形を保って色だけ変わる。参照リンクは解決せず、`[参照][r]` と定義の行 `[r]: URL` が文字のまま出る。自動リンク（前後が空白の URL・メール・課題キーと `[[KEY-1]]`）は色だけで文字は変わらない。表の直後の `[タイトル]` の行は表の罫線の外（下）に出る。`||` は空のセル。リストは今の表示（`- `。自前の描画はリストの Work Item）。コードブロック（リストの中を含む）は Work Item #54 では今の表示（```` ``` ```` の行で囲む。背景や言語名の行は次の Issue）。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+"$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown でなければ BLOCKED
+cat > "$T/wi54-body.md" <<'MD'
+# wi54 見出し1
+
+段落の一行目
+段落の二行目
+段落の三行目
+
+## wi54 見出し2
+
+> 引用の一行目
+> 引用の二行目
+> 引用の三行目
+
+### wi54 見出し3
+
+- リストの項目
+  ```
+  let in_list = 1;
+  ```
+- 二つ目の項目
+
+| 名前 | 状態 |
+| --- | --- |
+| 日本語の名前 | 未対応 |
+| ascii | done |
+[wi54 表のタイトル]
+
+| 列1 | 列2 | 列3 |
+| --- | --- | --- |
+| 結合 || 右 |
+
+自動リンク https://example.com/auto と wi54@example.com と BLG-104 と [[BLG-104]] の行
+日本語に続くBLG-104 と `https://example.com/code` の行
+
+インライン [文字](https://example.com/a) と参照 [参照][r] の段落
+
+---
+
+```rust
+fn main() { let long_line = "wi54 長い行 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 末尾"; }
+```
+
+制御文字: &#x1b;[1m 終わり
+
+- 箇条書き1
+
+  段落1
+  - 箇条書き2
+
+    段落2
+    - 箇条書き2-1
+    - 箇条書き2-2
+
+      段落2-2
+
+1. 箇条書き1
+2. 箇条書き2
+   1. 箇条書き2-1
+      1. 箇条書き2-1-1
+
+- スクロール確認の行 01
+- スクロール確認の行 02
+- スクロール確認の行 03
+- スクロール確認の行 04
+- スクロール確認の行 05
+- スクロール確認の行 06
+- スクロール確認の行 07
+- スクロール確認の行 08
+- スクロール確認の行 09
+- スクロール確認の行 10
+
+[r]: https://example.com/r
+
+wi54 最後の行
+MD
+cp "$T/wi54-body.md" "$EV/wi54-body.md"
+$R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json
+$R "$EV" priority-json "$BL" priority list --json
+TAG="[bl-verify] wi54 $(date +%Y%m%d-%H%M%S)"
+$R "$EV" create-m "$BL" issue create -p "$P" --title "$TAG" --issue-type "$(jq -r '.items[0].name' "$EV/issue-type-json.stdout")" \
+  --priority "$(jq -r '.items[0].name' "$EV/priority-json.stdout")" --body-file "$T/wi54-body.md" --json
+M=$(jq -r .issueKey "$EV/create-m.stdout")
+$R "$EV" comment-m "$BL" issue comment add "$M" --body-file "$T/wi54-body.md" --json
+$R "$EV" view-m "$BL" issue view "$M" --json
+jq --rawfile b "$T/wi54-body.md" '.description == $b' "$EV/view-m.stdout"   # true
+jq --rawfile b "$T/wi54-body.md" '.content == $b' "$EV/comment-m.stdout"    # true
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+```
+
+`stty rows 25 cols 100` の前に pane の実際の桁が 100 以上あること（`stty size`）を確かめ、足りなければ M6 と同じく `pane.resize --direction left` で広げる（実際の幅より大きく `stty` すると画面が崩れる。2026-12-06 は分割直後が 49 桁で、左へ 600px で 100 桁）。制御文字は文字参照 `&#x1b;` で入れる（Backlog は保存時に ESC を落とすが、文字参照の文字列は残る。整形で ESC に戻ったものを `bl` がもう一度無害化する）。M は作ったばかりなので課題一覧の先頭にある。本文は 100 列で約 80 行（98 桁の整形で 80 行。区切り線は 42 行目）になり、詳細の本文の領域（9 行）を超える。
+
+画面の本文の行は、`sed -n 11,19p <詳細の画面>`（詳細の本文の領域）、`sed -n 18,23p <コメントの画面>`（コメントにフォーカスがあるときの本文）で取り出し、`sed 's/^│//; s/ *│$//'` で罫線を外して比べる。区切り線の `─` の数は `grep '^│─*│$' <画面> | sed 's/^│//; s/│$//' | grep -o '─' | wc -l`（行ごとに数える。詳細のパネルの属性の表の下の線も同じ形なので、本文の区切り線はその次の行）。
+
+### M. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| M1 詳細の本文（色あり、100 列） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `m1a-list`（先頭行が `$M`）。`hc keys "$TT" enter`、3秒後に `m1b-detail`。続けて `pageup` を8回（先頭へ）、`m2-top`。`down` を9回ずつ送るたびに 0.8 秒後に `m2-step1` 〜 `m2-step9` を保存し、本文の領域の行をつないで `m2-detail-body-all.txt` にする | 見出しの行が `wi54 見出し1`、`wi54 見出し2`、`wi54 見出し3`（`# `、`## `、`### ` で始まる行がない）。`段落の一行目`、`段落の二行目`、`段落の三行目` が別の行。引用の3行が `> ` で始まる。表が罫線（`┌`、`│ 名前 … │ 状態 … │`、`├…┼…┤`、`└`）で `\| --- \|` の行がない。`インライン 文字 (https://example.com/a) と参照 [参照][r] の段落` と `[r]: https://example.com/r` の行（参照リンクは解決せず文字のまま）。`[wi54 表のタイトル]` が1つ目の表の `└` の行の後（空行を挟んだ次の行）に出て、罫線の中にない。2つ目の表の行が `│ 結合 │     │ 右  │`（`||` は空のセル）。`自動リンク https://example.com/auto と wi54@example.com と BLG-104 と [[BLG-104]] の行` と `日本語に続くBLG-104 と https://example.com/code の行` が原文の文字のまま（色は自動テスト）。リストは今の表示（`- 箇条書き1`、字下げのない `段落1`、`    - 箇条書き2`、`1. 箇条書き1` など `tui-markdown` の形）。深さ 0 の区切り線が `─` だけの行で、数が 98（本文の領域の幅）。リストの中のコードとコードブロックは今の表示（```` ``` ```` と `let in_list = 1;`、```` ```rust ```` の行と、98 桁で折り返す長い行）。`制御文字: \u{1b}[1m 終わり` | 画面のテキスト。`grep -hE '^│#{1,3} ' m1b-detail.screen m2-*.screen` が何も出さない。区切り線の `─` の数 |
+| M2 詳細の本文を最後まで | `m1b-detail` の後、`hc keys "$TT" pagedown` を1回ずつ9回、そのたびに 0.6 秒後に `m2-pd1` 〜 `m2-pd9` | 本文が 10 行ずつ進み、`wi54 最後の行` が本文の領域の最下行（`sed -n 19p`）に出た後は、`pagedown` を送っても画面が変わらない | `sed -n 19p m2-pd<n>.screen` と、最後の2つの画面の `diff` が何も出さない |
+| M3 コメントの本文 | `hc keys "$TT" tab`、0.8 秒後に `m3-comment-top`。`down` を5回ずつ16回送り、そのたびに `m3-cstep<n>` を保存して本文の行をつなぐ（`m3-comment-body-all.txt`）。`pagedown pagedown`、`m3-comment-end` | コメントのパネルの1行目が `<自分の名前>  <登録日時 JST>`、空行の後に M1 と同じ本文（`#` のない見出し、段落の改行、`> `、罫線の表、`文字 (…)`、文字のままの `[参照][r]` と `[r]: …`、表の下の `[wi54 表のタイトル]`、自動リンクの行、98 個の `─`、今の表示のコードブロック、`\u{1b}[1m`）。最後に `wi54 最後の行` がパネルの最下行に出て、それより進まない | 画面のテキスト（M1 と同じ照合） |
+| M4 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`m4-after-q` | `bl exit=0` | 画面 |
+| M5 `NO_COLOR` | `hc send "$TT" "clear; NO_COLOR=1 $BLT"`、4秒後に `enter`、3秒後に `m5a-no-color`。`pagedown` を1回ずつ2回（`m5-pd1`、`m5-pd2`）。`pagedown` をもう2回（区切り線が見えるまで）進めて `m5b-no-color-rule`（`q` で終えて起動し直したなら `pagedown` 4回）。`q`、`echo "bl exit=$?"` | 1行目が `[<種別>] $M …`（色なし）。見出しが `# wi54 見出し1`、`## wi54 見出し2`、`### wi54 見出し3`。区切り線は `─` が 98 個。他の行は M1 と同じ。`bl exit=0` | 画面のテキスト。`grep -hE '^│#{1,3} ' m5*.screen` が3つの見出しを出す |
+| M6 広い pane | `HA do pane.resize --direction left --pane "$PANE" --px 400`（右に分割した `$PANE` の左の境界を動かして広げる）、`hc send "$TT" "clear; stty size"` で桁を見て、140 を超えたら `--direction right --px <差の px>` で戻す（2026-12-05 の初回は 400px で 159 桁、`right` 138px で 140 桁）。ウィンドウが狭く resize で 140 桁に届かないときは、`HA do pane.zoom --pane "$PANE"`（自分の pane だけを表示。pane を閉じると戻る。2026-12-06 は 101 桁が上限で、zoom で 213 桁）で広げてから `stty` で 140 桁にする。`hc send "$TT" "clear; stty rows 25 cols 140; stty size; $BLT"`（`$T/work` で）、4秒後に `enter`、3秒後に `pagedown` 4回、`m6a-wide-rule`。`pagedown` 4回、`m6b-wide-detail-end`。`tab` と `pagedown` 8回、`m6c-wide-comment-end`。`q`、`echo "bl exit=$?"` | m6a: 区切り線の `─` が本文の領域の幅（140 桁なら 138）と同じ数。長いコードの行が折り返さずに1行に入る。m6b/m6c: `wi54 最後の行` が最下行。`bl exit=0`。140 桁にできなければ取れた幅で、`─` の数が幅 − 2 と一致することを見て、幅を record に書く | `stty size` の桁と `─` の数 |
+| M7 利用者の端末（ユーザー） | ユーザーが truecolor の端末で `bl` を起動し、Markdown の本文の課題（M）の詳細とコメントを読む。`NO_COLOR=1 bl` でも開く | 見出しの色（レベルごとに違う）と太字が読みやすい。引用（灰色）、表の罫線と見出し、リンクに色がある。自動リンクの行の URL・メール・`BLG-104`・`[[BLG-104]]` にリンクと同じ色があり、`日本語に続くBLG-104` とコードの中の URL にはない。`NO_COLOR` では色がない。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる。M6 で広げた幅は pane と一緒に消える）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`m2-detail-body-all.txt`、`m3-comment-body-all.txt`、`wi54-body.md`、`text-formatting-rule.txt`、`create-m.*`、`comment-m.*`、`view-m.*`、`*-json.*`、`pane.txt`（M6 の resize の値と桁）、`source.txt`、`record.md`。`record.md` に、課題キー M、各ケースの期待と観測（`#` の有無、区切り線の `─` の数と本文の領域の幅、リンクの行、制御文字の表記、最後の行の位置、`bl exit=`）、M6 の幅、429 の有無、未確認の範囲（色、M7）を書く。
+
+### 注意
+
+- 作る課題は M の1件、コメントは1件だけ（2026-12-06 の改訂後に1回）。やり直すときは改訂後に作った同じ M を使い（新しい run でも作り直さない。準備の `create-m`/`comment-m` を飛ばして `M=<キー>` とし、`view-m` で本文が今の `wi54-body.md` と一致することを確かめる）、record に前の run と課題キーを書く。
+- 色は `hc read` で見えない。見出しのレベルごとの色と太字、引用・表・リンクの色、`NO_COLOR` で色がないことは、自動テスト（`tui::view::tests::markdown_headings_hide_marker_with_color_and_keep_it_without`、`markdown_quote_table_and_link_keep_their_marks_and_are_colored`）が保証する。他の自動テスト: 改行（`markdown_line_breaks_inside_blocks_are_kept`）、区切り線（`markdown_top_level_rule_fills_width_and_nested_rules_stay`。リストと引用の中の区切り線は今の `---`）、参照リンクを解決しない（`markdown_reference_links_are_not_resolved`、ラベルの中の改行は `markdown_shortcut_and_collapsed_labels_keep_line_breaks_inside`）、自動リンクの色と対象外と `NO_COLOR`（`markdown_autolinks_are_colored_like_links`）、表のタイトルと `||`（`markdown_table_title_is_shown_below_the_table`）、無害化（`markdown_project_body_is_formatted`）、Backlog 記法の原文（`backlog_notation_project_body_is_shown_as_is`）。
+- `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
