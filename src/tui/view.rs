@@ -25,7 +25,7 @@ pub const MIN_WIDTH: u16 = 100;
 pub const MIN_HEIGHT: u16 = 25;
 
 /// 本文のタブを置き換える空白。端末へ出すときにタブは消えるため。
-const TAB: &str = "    ";
+pub(super) const TAB: &str = "    ";
 
 /// 描画で分かった、スクロールの上限と課題一覧に見えている行数と幅。`Msg::DetailScrollLimit`、
 /// `Msg::CommentsScrollLimit`、`Msg::IssueListRows`、`Msg::IssueListWidth` で状態へ戻す。
@@ -2184,12 +2184,13 @@ mod tests {
             ["[1]: 注", "", rule.as_str(), "", "本文[1]"]
         );
         // 空の定義が閉じていないコードブロックに入るときは、足さずに整形し直す（脚注は解決しない）。
+        // 色ありでは一番外のコードブロックが別の片になるので、`NO_COLOR` で確かめる。
         assert_eq!(
             text_lines(&body_text(
                 "[^1]: 注\n\n---\n\n本文[^1]\n\n```\ncode 閉じない",
                 true,
                 10,
-                true
+                false
             )),
             [
                 "[1]: 注",
@@ -2479,6 +2480,270 @@ mod tests {
         state.detail.scroll = limits.detail;
         let screen = buffer_text(&draw_buffer(&state, 100, 40, true));
         assert!(screen.contains("● 最後の項目"), "{screen}");
+    }
+
+    /// span の文字・前景・背景。
+    type SpanColors = (String, Option<Color>, Option<Color>);
+
+    /// 各行の、各 span の文字・前景・背景（行の style を重ねる）。
+    fn code_spans(text: &Text) -> Vec<Vec<SpanColors>> {
+        text.lines
+            .iter()
+            .map(|line| {
+                line.spans
+                    .iter()
+                    .map(|s| {
+                        let style = line.style.patch(s.style);
+                        (s.content.to_string(), style.fg, style.bg)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// 行がどれも `width` 桁ちょうどで、全 span に同じ背景があることを確かめ、その背景を返す。
+    fn assert_code_block_background(text: &Text, width: usize) -> Color {
+        let bg = code_spans(text)[0][0].2.expect("背景がある");
+        for (line, spans) in text.lines.iter().zip(code_spans(text)) {
+            assert_eq!(line.width(), width, "{:?}", text_lines(text));
+            assert!(spans.iter().all(|s| s.2 == Some(bg)), "{spans:?}");
+        }
+        bg
+    }
+
+    #[test]
+    fn markdown_top_level_code_block_has_background_margins_language_and_blank_line() {
+        let text = body_text("前\n\n```rust\nfn main() {}\n```\n\n後", true, 20, true);
+        let lines = text_lines(&text);
+        assert_eq!(
+            lines,
+            [
+                "前",
+                "",
+                " rust               ",
+                " fn main() {}       ",
+                "                    ",
+                "",
+                "後"
+            ]
+        );
+        let code = Text::from(text.lines[2..5].to_vec());
+        let bg = assert_code_block_background(&code, 20);
+        // 段落の行には背景がない。
+        assert_ne!(span_style(&text, "前").bg, Some(bg));
+        // 言語名がない（インデントのコードブロックを含む）ときは、上の行が背景だけの行。
+        for src in ["```\nx\n```", "    x"] {
+            let text = body_text(src, true, 10, true);
+            assert_eq!(
+                text_lines(&text),
+                ["          ", " x        ", "          "],
+                "{src}"
+            );
+            assert_eq!(assert_code_block_background(&text, 10), bg);
+        }
+    }
+
+    #[test]
+    fn markdown_code_block_wraps_long_wide_and_tab_lines_inside_margins() {
+        let text = body_text(
+            "```text\nabcdefghijklmnopqrstuvwxyz\n全角の文字が続く行\n\tタブ\n```",
+            true,
+            12,
+            true,
+        );
+        assert_eq!(
+            text_lines(&text),
+            [
+                " text       ",
+                " abcdefghij ",
+                " klmnopqrst ",
+                " uvwxyz     ",
+                // 全角は 2 桁。10 桁に 5 文字。
+                " 全角の文字 ",
+                " が続く行   ",
+                // タブは空白 4 桁に置き換えてから折り返す。
+                "     タブ   ",
+                "            ",
+            ]
+        );
+        assert_code_block_background(&text, 12);
+        // 全角が 1 桁だけ余るときは次の行へ送り、余りは背景の空白で埋める。
+        let text = body_text("```\na全角の文字が続く\n```", true, 12, true);
+        assert_eq!(
+            text_lines(&text),
+            [
+                "            ",
+                " a全角の文  ",
+                " 字が続く   ",
+                "            "
+            ]
+        );
+        assert_code_block_background(&text, 12);
+        let text = body_text("```\nab全角の文字が続く\n```", true, 12, true);
+        assert_eq!(
+            text_lines(&text),
+            [
+                "            ",
+                " ab全角の文 ",
+                " 字が続く   ",
+                "            "
+            ]
+        );
+        assert_code_block_background(&text, 12);
+        // 異体字セレクタ（VS16）の付いた文字は、文字列としての幅（2 桁）で数える。
+        let text = body_text("```\n⚠\u{fe0f}⚠\u{fe0f}⚠\u{fe0f}\n```", true, 6, true);
+        assert_eq!(text.lines.len(), 4, "{:?}", text_lines(&text));
+        assert_code_block_background(&text, 6);
+    }
+
+    /// 一番外のコードブロックの、言語名の行と下の空行を除いた、空白でない文字の前景（重なりなし）。
+    fn code_fgs(src: &str) -> Vec<Option<Color>> {
+        let text = body_text(src, true, 60, true);
+        let mut fgs: Vec<Option<Color>> = code_spans(&text)[1..text.lines.len() - 1]
+            .iter()
+            .flatten()
+            .filter(|s| !s.0.trim().is_empty())
+            .map(|s| s.1)
+            .collect();
+        fgs.sort_by_key(|fg| format!("{fg:?}"));
+        fgs.dedup();
+        fgs
+    }
+
+    #[test]
+    fn markdown_code_block_is_highlighted_only_for_a_known_language() {
+        let code = "fn main() {\n    let s = \"x\"; // c\n}\n";
+        let rust = code_fgs(&format!("```rust\n{code}```"));
+        assert!(rust.len() > 2, "{rust:?}");
+        assert!(rust.iter().all(Option::is_some), "{rust:?}");
+        // info string の最初の語だけを言語名にする。
+        assert_eq!(code_fgs(&format!("```rust ignore\n{code}```")), rust);
+        // 言語名がない・見つからないときは単色。
+        let plain = code_fgs(&format!("```\n{code}```"));
+        assert_eq!(plain.len(), 1, "{plain:?}");
+        assert!(plain[0].is_some());
+        assert_eq!(code_fgs(&format!("```no-such-language\n{code}```")), plain);
+        assert_eq!(
+            text_lines(&body_text("```no-such-language\nx\n```", true, 22, true))[0],
+            " no-such-language     "
+        );
+    }
+
+    #[test]
+    fn markdown_code_block_is_highlighted_for_typescript_and_csharp() {
+        let typescript =
+            "const n: number = 1; // c\nexport function f(s: string) { return \"x\"; }\n";
+        let tsx = "const e = <div className=\"x\">{n}</div>; // c\n";
+        let csharp = "public class A { int N = 1; string S = \"x\"; } // c\n";
+        let plain = code_fgs(&format!("```no-such-language\n{csharp}```"));
+        assert_eq!(plain.len(), 1, "{plain:?}");
+        for (language, code) in [
+            ("ts", typescript),
+            ("typescript", typescript),
+            ("tsx", tsx),
+            ("cs", csharp),
+            ("c#", csharp),
+            ("csharp", csharp),
+            ("CSharp", csharp),
+        ] {
+            let src = format!("```{language}\n{code}```");
+            let colors = code_fgs(&src);
+            assert!(colors.len() > 2, "{language}: {colors:?}");
+            assert!(colors.iter().all(Option::is_some), "{language}: {colors:?}");
+            // 言語名の行は原文の語のまま。
+            assert_eq!(
+                text_lines(&body_text(&src, true, 22, true))[0],
+                format!(" {language:<20} ")
+            );
+        }
+        // 別名の `csharp` は `cs` と同じ色付け（span ごとの前景が同じ）。
+        let spans = |language: &str| {
+            let src = format!("```{language}\n{csharp}```");
+            code_spans(&body_text(&src, true, 60, true))[1..].to_vec()
+        };
+        assert_eq!(spans("csharp"), spans("cs"));
+        assert_eq!(spans("CSharp"), spans("cs"));
+    }
+
+    #[test]
+    fn markdown_code_block_highlighting_is_the_same_when_kept() {
+        // 2 回目は保持した色付けを使う。幅を変えても折り返しはやり直す。
+        let src = "```rust\nfn kept_highlighting() { let s = \"x\"; }\n```";
+        let first = body_text(src, true, 30, true);
+        assert_eq!(body_text(src, true, 30, true), first);
+        assert_eq!(
+            text_lines(&body_text(src, true, 60, true))[1],
+            format!(" {:<58} ", "fn kept_highlighting() { let s = \"x\"; }")
+        );
+    }
+
+    #[test]
+    fn markdown_code_block_without_color_keeps_fences_and_no_style() {
+        let text = body_text("```rust\nfn main() {}\n```", true, 20, false);
+        assert_eq!(text_lines(&text), ["```rust", "fn main() {}", "```"]);
+        assert!(
+            code_spans(&text)
+                .iter()
+                .flatten()
+                .all(|s| s.1.is_none() && s.2.is_none())
+        );
+    }
+
+    #[test]
+    fn markdown_code_blocks_inside_lists_and_quotes_keep_the_current_display() {
+        let color_bg = code_spans(&body_text("```\nx\n```", true, 20, true))[0][0].2;
+        let list = body_text("- a\n\n  ```rust\n  fn a() {}\n  ```", true, 20, true);
+        assert_eq!(
+            text_lines(&list),
+            ["● a", "", "  ```rust", "  fn a() {}", "  ```"]
+        );
+        let quote = body_text("> ```rust\n> fn a() {}\n> ```", true, 20, true);
+        assert_eq!(text_lines(&quote), ["> ```rust", "> fn a() {}", "> ```"]);
+        for text in [list, quote] {
+            assert!(
+                code_spans(&text).iter().flatten().all(|s| s.2 != color_bg),
+                "{:?}",
+                text_lines(&text)
+            );
+        }
+    }
+
+    #[test]
+    fn markdown_code_block_sanitizes_control_characters_before_wrapping() {
+        let text = body_text("```\n\u{1b}[31mx\u{7}\n```", true, 12, true);
+        assert_eq!(
+            text_lines(&text),
+            [
+                "            ",
+                " \\u{1b}[31m ",
+                " x\\u{7}     ",
+                "            "
+            ]
+        );
+        assert_code_block_background(&text, 12);
+    }
+
+    #[test]
+    fn detail_body_scrolls_to_the_last_line_of_a_long_wrapped_code_block() {
+        let mut src = String::from("```rust\n");
+        // 40 行の画面を確実に超える行数（debug の syntect は遅いので多くしない）。
+        for n in 1..=30 {
+            src.push_str(&format!(
+                "let value_{n} = \"全角の長い文字列が続いて幅で折り返す行\"; // {}\n",
+                "x".repeat(60)
+            ));
+        }
+        src.push_str("let last = 0;\n```");
+        let mut state = state_with_detail(true, &src);
+        let mut terminal = Terminal::new(TestBackend::new(100, 40)).unwrap();
+        let mut limits = ScrollLimits::default();
+        terminal
+            .draw(|frame| limits = draw(frame, &state, true))
+            .unwrap();
+        assert!(limits.detail > 0);
+        state.detail.scroll = limits.detail;
+        let screen = buffer_text(&draw_buffer(&state, 100, 40, true));
+        assert!(screen.contains(" let last = 0;"), "{screen}");
     }
 
     #[test]

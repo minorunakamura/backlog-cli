@@ -1,12 +1,21 @@
-//! Markdown の本文の整形。`tui-markdown` に渡す前に原文を加工し、一番外の区切り線は自前で描く。
-//! 方針は `docs/designs/backlog-cli.md` の「Markdown の見た目」。
+//! Markdown の本文の整形。`tui-markdown` に渡す前に原文を加工し、一番外のコードブロック（色ありのとき）・
+//! 区切り線・リストは自前で描く。方針は `docs/designs/backlog-cli.md` の「Markdown の見た目」。
 
+use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::{Arc, LazyLock, Mutex};
 
-use pulldown_cmark::{Event, Options as ParseOptions, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Options as ParseOptions, Parser, Tag, TagEnd};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span, Text};
+use syntect::easy::HighlightLines;
+use syntect::highlighting::{Theme, ThemeSet};
+use syntect::parsing::{SyntaxReference, SyntaxSet};
+use syntect::util::LinesWithEndings;
 use tui_markdown::StyleSheet;
+
+use super::view::TAB;
+use crate::sanitize::sanitize;
 
 /// Markdown の本文を整形する。`color` が偽なら既定の `StyleSheet`（見出しの `#` が残る）を使う。
 /// 色の除去と制御文字の再無害化は呼び出し元で行う。
@@ -45,24 +54,27 @@ fn blocks_text(
             item.start = item.start.min(item.end);
         }
     }
-    // 片を分ける範囲（区切り線は `None`、リストは `Some`）を原文の順に並べ、最後に原文の終わりを置く。
+    // 片を分ける範囲を原文の順に並べ、最後に原文の終わりを置く。区切り線とコードブロックは一番外だけ、
+    // コードブロックは色ありのときだけ（`NO_COLOR` では `tui-markdown` の ``` で囲む表示）。
     let rules = scanned.rules.iter().filter(|_| depth == 0);
-    let mut stops: Vec<(Range<usize>, Option<&ListScan>)> = rules
-        .map(|rule| (rule.clone(), None))
+    let code_blocks = scanned.code_blocks.iter().filter(|_| depth == 0 && color);
+    let mut stops: Vec<(Range<usize>, Stop)> = rules
+        .map(|rule| (rule.clone(), Stop::Rule))
         .chain(
             scanned
                 .lists
                 .iter()
-                .map(|list| (list.range.clone(), Some(list))),
+                .map(|list| (list.range.clone(), Stop::List(list))),
         )
+        .chain(code_blocks.map(|code| (code.range.clone(), Stop::Code(code))))
         .collect();
     stops.sort_by_key(|(range, _)| range.start);
-    stops.push((src.len()..src.len(), None));
+    stops.push((src.len()..src.len(), Stop::End));
 
-    // 片・区切り線・リストを原文の順に並べる（真はリスト）。
+    // 片・区切り線・リスト・コードブロックを原文の順に並べる（真はリスト）。
     let mut blocks: Vec<(bool, Vec<Line<'static>>)> = Vec::new();
     let mut start = 0;
-    for (stop, list) in &stops {
+    for (stop, kind) in &stops {
         let piece = start..stop.start;
         let stubs = footnote_stubs(&scanned, &piece);
         let source = piece_source(src, piece.clone(), &scanned, &stubs);
@@ -79,15 +91,16 @@ fn blocks_text(
             }
         }
         blocks.push((false, lines));
-        match list {
-            Some(list) => blocks.push((
+        match kind {
+            Stop::List(list) => blocks.push((
                 true,
                 list_lines(src, list, &scanned, width, color, depth, outer_footnotes),
             )),
-            None if stop.start < src.len() => {
+            Stop::Rule => {
                 blocks.push((false, vec![Line::raw("─".repeat(usize::from(width)))]));
             }
-            None => {}
+            Stop::Code(code) => blocks.push((false, code_block_lines(code, width))),
+            Stop::End => {}
         }
         start = stop.end;
     }
@@ -102,6 +115,183 @@ fn blocks_text(
         lines.extend(block);
     }
     lines
+}
+
+/// 原文を片に分ける位置の種類。
+enum Stop<'a> {
+    Rule,
+    List(&'a ListScan),
+    Code(&'a CodeScan),
+    /// 原文の終わり。
+    End,
+}
+
+/// コードブロックの背景（GitHub の dark の配色に寄せた固定の色）。
+const CODE_BACKGROUND: Color = Color::Rgb(0x26, 0x2c, 0x36);
+/// 言語名がない・文法の集合で見つからないコードの文字の色。
+const CODE_FOREGROUND: Color = Color::Rgb(0xe6, 0xed, 0xf3);
+/// コードブロックの上の行の言語名の色。
+const CODE_LANGUAGE: Color = Color::Rgb(0x8b, 0x94, 0x9e);
+/// syntect の配色（同梱の dark の配色。前景色だけ使う）。
+const CODE_THEME: &str = "base16-ocean.dark";
+
+/// コードブロックの文法の集合（two-face の bat の文法）。初めてコードブロックを描くときに1回だけ読む。
+static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
+
+/// 言語名の別名（大文字小文字を区別しない）→ 文法の集合で見つかる語。
+const LANGUAGE_ALIASES: &[(&str, &str)] = &[("csharp", "cs")];
+
+/// 言語名を別名の表で置き換えてから文法の集合で探す。
+fn find_syntax(language: &str) -> Option<&'static SyntaxReference> {
+    let token = LANGUAGE_ALIASES
+        .iter()
+        .find(|(alias, _)| alias.eq_ignore_ascii_case(language))
+        .map_or(language, |(_, token)| token);
+    SYNTAX_SET.find_syntax_by_token(token)
+}
+
+/// syntect の配色。初めてコードブロックを描くときに1回だけ読む。
+static CODE_THEME_DATA: LazyLock<Theme> = LazyLock::new(|| {
+    ThemeSet::load_defaults()
+        .themes
+        .remove(CODE_THEME)
+        .unwrap_or_default()
+});
+
+/// 一番外のコードブロックを描く（色ありのときだけ）。本文の幅いっぱいの背景、左右 1 桁の余白、
+/// 上の行に言語名（なければ背景だけの行）、下に背景だけの行。長い行は文字の位置で折り返す。
+/// タブの置換と制御文字の無害化は折り返しの前に行い、どの行も `width` 桁ちょうどにする
+/// （`Paragraph::line_count` で数えるスクロールの上限と描画を一致させるため）。
+fn code_block_lines(code: &CodeScan, width: u16) -> Vec<Line<'static>> {
+    // shortcut: 幅が 3 桁より狭いと行が幅を超える（中身の幅が 1 で全角も同じ）。極小の本文の幅で問題になったら直す。
+    let inner = usize::from(width).saturating_sub(2).max(1);
+    let background = Style::new().bg(CODE_BACKGROUND);
+
+    let mut rows: Vec<Vec<(String, Style)>> = Vec::new();
+    let label = code.language.as_deref().unwrap_or_default();
+    rows.extend(wrap_chars(
+        vec![(sanitize(label), background.fg(CODE_LANGUAGE))],
+        inner,
+    ));
+    for line in highlighted_code(code).iter() {
+        let pieces = line
+            .iter()
+            .map(|(text, fg)| {
+                let text = text.trim_end_matches(['\n', '\r']).replace('\t', TAB);
+                (sanitize(&text), background.fg(*fg))
+            })
+            .collect();
+        rows.extend(wrap_chars(pieces, inner));
+    }
+    rows.push(Vec::new());
+
+    rows.into_iter()
+        .map(|row| {
+            let used: usize = row.iter().map(|(text, _)| Span::raw(text).width()).sum();
+            let mut spans = vec![Span::styled(" ", background)];
+            spans.extend(
+                row.into_iter()
+                    .map(|(text, style)| Span::styled(text, style)),
+            );
+            spans.push(Span::styled(
+                " ".repeat(inner.saturating_sub(used) + 1),
+                background,
+            ));
+            Line::from(spans)
+        })
+        .collect()
+}
+
+/// 色付けしたコードの行（折り返し前。各行は (原文の文字, 前景) の並び）。
+type HighlightedCode = Arc<Vec<Vec<(String, Color)>>>;
+
+/// 色付けの保持のキー（言語名、コードの中身）。
+type HighlightKey = (Option<String>, String);
+
+/// これより多くのコードブロックの色付けを保持したら全部捨てる。
+const HIGHLIGHT_CACHE_LIMIT: usize = 64;
+
+/// 色付けの結果の保持（キーは (言語名, コードの中身)）。syntect の色付けは 200 行で約 50ms かかり、
+/// 本文は描き直しのたびに整形し直すため、同じコードブロックの色付けをやり直さない。
+/// shortcut: 上限を超えたら全部捨てる（最近使ったものも捨てる）。多くの課題を行き来して遅れが目立ったら、捨て方を変える。
+static HIGHLIGHT_CACHE: LazyLock<Mutex<HashMap<HighlightKey, HighlightedCode>>> =
+    LazyLock::new(Mutex::default);
+
+/// コードブロックの中身を、言語名が文法の集合で見つかれば色付けし、なければ単色にする（結果は保持する）。
+fn highlighted_code(code: &CodeScan) -> HighlightedCode {
+    let key: HighlightKey = (code.language.clone(), code.text.clone());
+    // 保持が使えない（別の描画が panic して poison された）ときは、保持せずに色付けする。
+    if let Ok(cache) = HIGHLIGHT_CACHE.lock()
+        && let Some(lines) = cache.get(&key)
+    {
+        return Arc::clone(lines);
+    }
+    let lines = Arc::new(highlight_code(code));
+    if let Ok(mut cache) = HIGHLIGHT_CACHE.lock() {
+        if cache.len() >= HIGHLIGHT_CACHE_LIMIT {
+            cache.clear();
+        }
+        cache.insert(key, Arc::clone(&lines));
+    }
+    lines
+}
+
+fn highlight_code(code: &CodeScan) -> Vec<Vec<(String, Color)>> {
+    let syntax = code.language.as_deref().and_then(find_syntax);
+    let mut highlighter = syntax.map(|syntax| HighlightLines::new(syntax, &CODE_THEME_DATA));
+    LinesWithEndings::from(&code.text)
+        .map(|line| {
+            match highlighter
+                .as_mut()
+                .and_then(|h| h.highlight_line(line, &SYNTAX_SET).ok())
+            {
+                Some(ranges) => ranges
+                    .into_iter()
+                    .map(|(style, text)| {
+                        let fg = style.foreground;
+                        (text.to_string(), Color::Rgb(fg.r, fg.g, fg.b))
+                    })
+                    .collect(),
+                None => {
+                    // 文法の読みに失敗した行から後ろは単色にする。
+                    highlighter = None;
+                    vec![(line.to_string(), CODE_FOREGROUND)]
+                }
+            }
+        })
+        .collect()
+}
+
+/// 文字の並びを表示幅 `width` 以下の行に、文字の位置で折り返す。空の並びは空の行 1 つ。
+/// 幅は `Line::width` と同じく片の文字列ごとに数える（異体字セレクタなどで、1 文字ずつ数えた合計と違うことがある）。
+fn wrap_chars(pieces: Vec<(String, Style)>, width: usize) -> Vec<Vec<(String, Style)>> {
+    let mut rows: Vec<Vec<(String, Style)>> = vec![Vec::new()];
+    // 今の行の幅（片の文字列ごとの幅の合計）。
+    let mut used = 0;
+    for (text, style) in pieces {
+        for c in text.chars() {
+            let row = rows.last_mut().expect("空でない");
+            // c を足した後の行の幅。同じ色の片には続けて足すので、その片の文字列の幅の差だけ変える。
+            let after = match row.last() {
+                Some((last, last_style)) if *last_style == style => {
+                    used - Span::raw(last).width() + Span::raw(format!("{last}{c}")).width()
+                }
+                _ => used + Span::raw(c.to_string()).width(),
+            };
+            used = if after > width && !row.is_empty() {
+                rows.push(Vec::new());
+                Span::raw(c.to_string()).width()
+            } else {
+                after
+            };
+            let row = rows.last_mut().expect("空でない");
+            match row.last_mut() {
+                Some((last, last_style)) if *last_style == style => last.push(c),
+                _ => row.push((c.to_string(), style)),
+            }
+        }
+    }
+    rows
 }
 
 /// リストの続きの行・段落・入れ子・折り返しの字下げの幅（1 段）。
@@ -391,6 +581,17 @@ struct Scan {
     footnote_definitions: Vec<(usize, String)>,
     /// 一番外のリスト（引用の中は含まない）。
     lists: Vec<ListScan>,
+    /// 一番外のコードブロック（引用とリストの中は含まない）。
+    code_blocks: Vec<CodeScan>,
+}
+
+/// 一番外のコードブロックの範囲と中身。
+struct CodeScan {
+    range: Range<usize>,
+    /// info string の最初の語。インデントのコードブロックと info string が空のときは `None`。
+    language: Option<String>,
+    /// 中身（フェンスと字下げを除いた行。各行は改行で終わる）。
+    text: String,
 }
 
 /// 一番外のリストの範囲と項目。
@@ -436,7 +637,9 @@ fn scan(src: &str) -> Scan {
         footnote_references: Vec::new(),
         footnote_definitions: Vec::new(),
         lists: Vec::new(),
+        code_blocks: Vec::new(),
     };
+    let mut in_top_level_code = false;
     for (event, range) in events.by_ref() {
         match event {
             Event::Start(tag) => {
@@ -464,11 +667,28 @@ fn scan(src: &str) -> Scan {
                             .push((range.start, label.to_string()));
                     }
                     Tag::TableRow => last_table_row = Some(range),
+                    Tag::CodeBlock(kind) if depth == 0 => {
+                        let language = match kind {
+                            CodeBlockKind::Fenced(info) => {
+                                info.split_whitespace().next().map(str::to_string)
+                            }
+                            CodeBlockKind::Indented => None,
+                        };
+                        scan.code_blocks.push(CodeScan {
+                            range: range.clone(),
+                            language,
+                            text: String::new(),
+                        });
+                        in_top_level_code = true;
+                    }
                     _ => {}
                 }
                 depth += 1;
             }
             Event::End(tag) => {
+                if tag == TagEnd::CodeBlock {
+                    in_top_level_code = false;
+                }
                 if tag == TagEnd::Table
                     && let Some(row) = last_table_row.take()
                 {
@@ -481,6 +701,11 @@ fn scan(src: &str) -> Scan {
                     }
                 }
                 depth = depth.saturating_sub(1);
+            }
+            Event::Text(text) if in_top_level_code => {
+                if let Some(code) = scan.code_blocks.last_mut() {
+                    code.text.push_str(&text);
+                }
             }
             Event::SoftBreak => scan.insertions.push((range.start, "\\".to_string())),
             Event::Rule if depth == 0 => scan.rules.push(range),

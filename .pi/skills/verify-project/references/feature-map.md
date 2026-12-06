@@ -1583,7 +1583,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: 準備で `bl-cli issue create --body-file` で課題 M を1件（件名 `[bl-verify] wi54 <日時>`）と、`bl-cli issue comment add "$M" --body-file` で同じ本文のコメントを1件だけ作る（2026-12-06 の改訂で本文を足したので、改訂より前の run の課題は使わず、改訂後に1回だけ新しく作る。リストの Work Item はこの課題とコメントを再利用する）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題とコメントは残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED。Agent はプロジェクトの設定を変えない）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #52 の節と同じく `stty rows 25 cols 100` で固定する（詳細の本文の領域は 98 桁 x 9 行、コメントのパネルにフォーカスがあるときの本文は 98 桁 x 6 行。詳細とコメントの `PgDn` は 10 行進む）。
-- 動作（設計書「本文の表示」>「Markdown の見た目（2026-12-05 決定、2026-12-06 改訂）」）: 段落・引用・リストの中の改行は改行になる。見出しは `#` を出さずレベルごとの色と太字（`NO_COLOR` では `#` が残る）。深さ 0 の区切り線は本文の領域の幅いっぱいの `─`（`NO_COLOR` でも同じ）。引用の `>`、表の罫線、リンクの `文字 (URL)` は形を保って色だけ変わる。参照リンクは解決せず、`[参照][r]` と定義の行 `[r]: URL` が文字のまま出る。自動リンク（前後が空白の URL・メール・課題キーと `[[KEY-1]]`）は色だけで文字は変わらない。表の直後の `[タイトル]` の行は表の罫線の外（下）に出る。`||` は空のセル。リストは今の表示（`- `。自前の描画はリストの Work Item。#56 の後は #56 の節の形で、この節の期待のうちリストの形は #56 の節に委ねる）。コードブロック（リストの中を含む）は Work Item #54 では今の表示（```` ``` ```` の行で囲む。背景や言語名の行は次の Issue）。
+- 動作（設計書「本文の表示」>「Markdown の見た目（2026-12-05 決定、2026-12-06 改訂）」）: 段落・引用・リストの中の改行は改行になる。見出しは `#` を出さずレベルごとの色と太字（`NO_COLOR` では `#` が残る）。深さ 0 の区切り線は本文の領域の幅いっぱいの `─`（`NO_COLOR` でも同じ）。引用の `>`、表の罫線、リンクの `文字 (URL)` は形を保って色だけ変わる。参照リンクは解決せず、`[参照][r]` と定義の行 `[r]: URL` が文字のまま出る。自動リンク（前後が空白の URL・メール・課題キーと `[[KEY-1]]`）は色だけで文字は変わらない。表の直後の `[タイトル]` の行は表の罫線の外（下）に出る。`||` は空のセル。リストは今の表示（`- `。自前の描画はリストの Work Item。#56 の後は #56 の節の形で、この節の期待のうちリストの形は #56 の節に委ねる）。コードブロック（リストの中を含む）は Work Item #54 では今の表示（```` ``` ```` の行で囲む）。#55 の後は、一番外のコードブロックは色ありで背景・余白・言語名の行の形（#55 の節）になり、この節の期待のうちコードブロックの形は #55 の節に委ねる（リストの中のコードと `NO_COLOR` は今の表示のまま）。
 
 ### 準備
 
@@ -1688,7 +1688,7 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| M1 詳細の本文（色あり、100 列） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `m1a-list`（先頭行が `$M`）。`hc keys "$TT" enter`、3秒後に `m1b-detail`。続けて `pageup` を8回（先頭へ）、`m2-top`。`down` を9回ずつ送るたびに 0.8 秒後に `m2-step1` 〜 `m2-step9` を保存し、本文の領域の行をつないで `m2-detail-body-all.txt` にする | 見出しの行が `wi54 見出し1`、`wi54 見出し2`、`wi54 見出し3`（`# `、`## `、`### ` で始まる行がない）。`段落の一行目`、`段落の二行目`、`段落の三行目` が別の行。引用の3行が `> ` で始まる。表が罫線（`┌`、`│ 名前 … │ 状態 … │`、`├…┼…┤`、`└`）で `\| --- \|` の行がない。`インライン 文字 (https://example.com/a) と参照 [参照][r] の段落` と `[r]: https://example.com/r` の行（参照リンクは解決せず文字のまま）。`[wi54 表のタイトル]` が1つ目の表の `└` の行の後（空行を挟んだ次の行）に出て、罫線の中にない。2つ目の表の行が `│ 結合 │     │ 右  │`（`||` は空のセル）。`自動リンク https://example.com/auto と wi54@example.com と BLG-104 と [[BLG-104]] の行` と `日本語に続くBLG-104 と https://example.com/code の行` が原文の文字のまま（色は自動テスト）。リストは今の表示（`- 箇条書き1`、字下げのない `段落1`、`    - 箇条書き2`、`1. 箇条書き1` など `tui-markdown` の形。#56 の後は #56 の節の形）。深さ 0 の区切り線が `─` だけの行で、数が 98（本文の領域の幅）。リストの中のコードとコードブロックは今の表示（```` ``` ```` と `let in_list = 1;`、```` ```rust ```` の行と、98 桁で折り返す長い行）。`制御文字: \u{1b}[1m 終わり` | 画面のテキスト。`grep -hE '^│#{1,3} ' m1b-detail.screen m2-*.screen` が何も出さない。区切り線の `─` の数 |
+| M1 詳細の本文（色あり、100 列） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `m1a-list`（先頭行が `$M`）。`hc keys "$TT" enter`、3秒後に `m1b-detail`。続けて `pageup` を8回（先頭へ）、`m2-top`。`down` を9回ずつ送るたびに 0.8 秒後に `m2-step1` 〜 `m2-step9` を保存し、本文の領域の行をつないで `m2-detail-body-all.txt` にする | 見出しの行が `wi54 見出し1`、`wi54 見出し2`、`wi54 見出し3`（`# `、`## `、`### ` で始まる行がない）。`段落の一行目`、`段落の二行目`、`段落の三行目` が別の行。引用の3行が `> ` で始まる。表が罫線（`┌`、`│ 名前 … │ 状態 … │`、`├…┼…┤`、`└`）で `\| --- \|` の行がない。`インライン 文字 (https://example.com/a) と参照 [参照][r] の段落` と `[r]: https://example.com/r` の行（参照リンクは解決せず文字のまま）。`[wi54 表のタイトル]` が1つ目の表の `└` の行の後（空行を挟んだ次の行）に出て、罫線の中にない。2つ目の表の行が `│ 結合 │     │ 右  │`（`||` は空のセル）。`自動リンク https://example.com/auto と wi54@example.com と BLG-104 と [[BLG-104]] の行` と `日本語に続くBLG-104 と https://example.com/code の行` が原文の文字のまま（色は自動テスト）。リストは今の表示（`- 箇条書き1`、字下げのない `段落1`、`    - 箇条書き2`、`1. 箇条書き1` など `tui-markdown` の形。#56 の後は #56 の節の形）。深さ 0 の区切り線が `─` だけの行で、数が 98（本文の領域の幅）。リストの中のコードとコードブロックは今の表示（```` ``` ```` と `let in_list = 1;`、```` ```rust ```` の行と、98 桁で折り返す長い行。#55 の後は一番外の ```` ```rust ```` のブロックは #55 の節の C1 の形）。`制御文字: \u{1b}[1m 終わり` | 画面のテキスト。`grep -hE '^│#{1,3} ' m1b-detail.screen m2-*.screen` が何も出さない。区切り線の `─` の数 |
 | M2 詳細の本文を最後まで | `m1b-detail` の後、`hc keys "$TT" pagedown` を1回ずつ9回、そのたびに 0.6 秒後に `m2-pd1` 〜 `m2-pd9` | 本文が 10 行ずつ進み、`wi54 最後の行` が本文の領域の最下行（`sed -n 19p`）に出た後は、`pagedown` を送っても画面が変わらない | `sed -n 19p m2-pd<n>.screen` と、最後の2つの画面の `diff` が何も出さない |
 | M3 コメントの本文 | `hc keys "$TT" tab`、0.8 秒後に `m3-comment-top`。`down` を5回ずつ16回送り、そのたびに `m3-cstep<n>` を保存して本文の行をつなぐ（`m3-comment-body-all.txt`）。`pagedown pagedown`、`m3-comment-end` | コメントのパネルの1行目が `<自分の名前>  <登録日時 JST>`、空行の後に M1 と同じ本文（`#` のない見出し、段落の改行、`> `、罫線の表、`文字 (…)`、文字のままの `[参照][r]` と `[r]: …`、表の下の `[wi54 表のタイトル]`、自動リンクの行、98 個の `─`、今の表示のコードブロック、`\u{1b}[1m`）。最後に `wi54 最後の行` がパネルの最下行に出て、それより進まない | 画面のテキスト（M1 と同じ照合） |
 | M4 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`m4-after-q` | `bl exit=0` | 画面 |
@@ -1763,4 +1763,85 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる。L3 で�
 
 - 課題とコメントは作らない。M の本文が `wi54-body.md` と違うときは BLOCKED として止まり、作り直さない。
 - 色は `hc read` で見えない。番号の色、記号が無色、`NO_COLOR` で色がないこと、項目の中の自動リンクの色は自動テストが保証する: `tui::view::tests::markdown_top_level_list_is_drawn_with_bullets_and_indent`、`markdown_list_numbers_are_colored_and_start_from_the_source_number`、`markdown_list_items_keep_tasks_loose_lazy_code_and_tables`、`markdown_long_list_items_wrap_with_indent`、`markdown_long_numbered_list_items_wrap_with_two_column_indent`、`markdown_lists_inside_quotes_stay_and_autolinks_are_colored_in_items`、`markdown_footnotes_resolve_across_lists`、`detail_body_scrolls_to_the_last_line_of_a_long_wrapped_list`。
+- `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
+
+## Work Item #55: Markdown の本文のコードブロック
+
+- 担当: C1〜C6 と C8 は Agent（Worker が実行し、Root が自分で再実行して照合する）。C7（truecolor の端末で背景色・見出しの色と leaf に近い読みやすさ、TS・TSX・C# のコードの色の目視、Plan 全体の最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。課題の本文の確認は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: Work Item #54 の節で作った課題 M を再利用し、新しい課題は作らない。M のキーは Map に書かず、実行時に `M=<キー>` で指定する（キーは #54・#56・#55 の節の run の `record.md`。git 管理外）。再計画 3（2026-12-07）で、M に下の `wi55-comment.md` のコメントを `bl-cli issue comment add "$M" --body-file` で1件だけ足す（M のコメントが `wi54-body.md` の1件だけのときだけ。足した後の run では足さない）。`bl` は GET だけ。
+- 前提: Work Item #56 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key、先頭のプロジェクトの `textFormattingRule` が `markdown`、M の本文が今の `wi54-body.md` と一致。なければ BLOCKED。tmux で代用しない。課題を作り直さない）。M のコメントは古い順に2件で、1件目が `wi54-body.md`、2件目が `wi55-comment.md` と一致する（コメントを足す前は1件目だけ）。違えば BLOCKED。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末、端末の大きさと本文の領域の行の取り出し方は Work Item #56 の節と同じ（`stty rows 25 cols 100`。詳細の本文は 98 桁 x 9 行で `sed -n 11,19p`、コメントにフォーカスがあるときの本文は `sed -n 18,23p`。`PgDn` は 10 行進む）。
+- 動作（設計書「本文の表示」>「Markdown の見た目」のコードブロック）: 一番外のコードブロックは、色ありのとき本文の幅いっぱいに背景を塗り、左右 1 桁の余白、上の行に言語名（なければ背景だけの行）、下に背景だけの行 1 行を出す。長い行は余白と背景を保って文字の位置で折り返す（表示幅で数える）。言語名は info string の最初の語を別名の表（`csharp` → C#。大文字小文字を区別しない。表はこの 1 つだけ）で置き換えてから、two-face の文法の集合（bat の文法。TypeScript・TSX・C# を含む）で探し、見つかれば syntect で前景を色付けする。言語名の行には原文の語を出す。`NO_COLOR` では今と同じ ```` ``` ```` の行で囲む。リストと引用の中のコードは今の表示。初めてコードブロックを描くときに文法と配色を読み、色付けの結果は保持する。
+
+`wi54-body.md` の一番外のコードブロックは ```` ```rust ```` の1行（表示幅 115 桁）。100 列（本文 98 桁、中身 96 桁）では2行に折り返す: 1行目 `fn main() { let long_line = "wi54 長い行 0123456789 0123456789 0123456789 0123456789 0123456789`、2行目 `0123456789 末尾"; }`。140 列（本文 138 桁、中身 136 桁）では折り返さない。
+
+### 準備
+
+Work Item #56 の節の準備のうち、`$T/wi54-body.md` を Map から作り、`M=<キー>`、`view-m` で本文の一致を確かめるところまで同じ（`comments-m` の確かめ方は下で置き換える）。続けて:
+
+```sh
+cat > "$T/wi55-comment.md" <<'MD'
+wi55 TypeScript と C# のコードブロック
+
+```ts
+const count: number = 1; // ts
+export function greet(name: string): string { return "hi " + name; }
+```
+
+```tsx
+const App = () => <div className="app">{count}</div>; // tsx
+export default App;
+```
+
+```csharp
+public class Greeter { // csharp
+    public string Greet(string name) => $"hi {name}";
+}
+```
+
+```cs
+public static int Twice(int n) { return n * 2; } // cs
+```
+
+wi55 最後の行
+MD
+cp "$T/wi55-comment.md" "$EV/wi55-comment.md"
+$R "$EV" comments-before "$BL" issue comment list "$M" --order asc --json
+N=$(jq '.items | length' "$EV/comments-before.stdout")
+C1=$(jq --rawfile b "$T/wi54-body.md" '.items[0].content == $b' "$EV/comments-before.stdout")
+# コメントが wi54-body.md の1件だけなら1件だけ足す。2件なら足さない（前の run で足した）
+if [ "$N" = 1 ] && [ "$C1" = true ]; then $R "$EV" comment-add "$BL" issue comment add "$M" --body-file "$T/wi55-comment.md" --json; fi
+$R "$EV" comments-m "$BL" issue comment list "$M" --order asc --json
+jq --rawfile a "$T/wi54-body.md" --rawfile b "$T/wi55-comment.md" \
+  '(.items | length) == 2 and .items[0].content == $a and .items[1].content == $b' "$EV/comments-m.stdout"   # true（でなければ BLOCKED）
+```
+
+コメントを足すと M の更新日時が変わり、M は課題一覧の先頭に来る（他の課題が後で更新されたときは `down` で選ぶ）。詳細を開くとコメントのパネルは最新の `コメント 2/2`（`wi55-comment.md`）を出す。`wi54-body.md` のコメント（`コメント 1/2`）へは、コメントのパネルで `←` で移る。
+
+### C. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| C1 詳細のコードブロック（色あり、100 列） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && stty size && $BLT"`、4秒後に `c1a-list`。M を選び、`hc keys "$TT" enter` の直前と、詳細の本文（`wi54 見出し1`）が画面に出た時刻を 0.1 秒ごとの `hc read` で記録する（`c1-open-time.txt`。起動後の初回の詳細を開くときの遅れ。API の取得を含む）。`c1b-detail`。続けてコメントのパネルのタイトルが `コメント 2/2` になるまで 0.1 秒ごとに `hc read` で待ち、その時間を `c1-comment-time.txt` に記録して `c1c-comment-loaded`（debug build では TS のコメントの最初の色付けが数秒かかり、その間は画面が止まるので、待たずに `down` を送ると step が進まない）。`down` を9回ずつ送るたびに 0.8 秒後に `c1-step<n>` を保存し（画面が変わらなくなるまで）、本文の領域の行をつないで `c1-detail-body-all.txt` | 区切り線の `─` の行の後、空行を挟んで: `│ rust`（左の余白 1 桁の言語名の行）、`│ fn main() { let long_line = "wi54 長い行 0123456789 0123456789 0123456789 0123456789 0123456789`、`│ 0123456789 末尾"; }`（折り返した行も左の余白 1 桁）、背景だけの行（罫線を外すと空）、空行、`制御文字: \u{1b}[1m 終わり`。```` ```rust ```` の行がない。リストの中のコードは今の表示（`  ```` ``` ````、`  let in_list = 1;`、`  ```` ``` ````）。`wi54 最後の行` が本文の領域の最下行に出た後は画面が変わらない。初回の詳細を開く時間（enter から本文が出るまで）を record に書く（目安: 1 秒以内。C5 の `NO_COLOR` と比べる） | 画面のテキスト（`sed -n 11,19p`、罫線の `│` の直後の空白の数で余白を見る）。`c1-open-time.txt` |
+| C2 コメントのコードブロック | C8 の後、`hc keys "$TT" left`（`コメント 1/2` へ）、0.8 秒後に `c2-comment-top`。`down` を6回ずつ送り、そのたびに `c2-cstep<n>`（画面が変わらなくなるまで。20 回まで。`c2-comment-body-all.txt`）。`pagedown pagedown`、`c2-comment-end` | パネルのタイトルが `コメント 1/2`。C1 と同じコードブロックの形。最後に `wi54 最後の行` がパネルの最下行に出て、それより進まない | 画面のテキスト（`sed -n 18,23p`）。`grep -c "コメント 1/2" c2-comment-top.screen` |
+| C3 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`c3-after-q` | `bl exit=0` | 画面 |
+| C4 広い pane（140 列） | pane を 140 桁以上にする（Work Item #54 の節の M6 と同じ。`pane.resize` か `pane.zoom`）。`hc send "$TT" "clear; stty rows 25 cols 140; stty size; $BLT"`、4秒後に `enter`、C1 と同じく `コメント 2/2` が出るまで待って `c4a-wide`（`c4-comment-time.txt`）。C1 と同じく `down` 9回ずつで `c4-step<n>` をつないで `c4-detail-body-all.txt`。`q` | `│ rust` の行、`│ fn main() { let long_line = "wi54 長い行 … 0123456789 末尾"; }` が1行（折り返さない）、その下に背景だけの行。`wi54 最後の行` が最下行。背景が 138 桁いっぱいかは `hc read` で見えない（自動テストとユーザーの目視） | `stty size` の桁と画面のテキスト |
+| C5 `NO_COLOR` | `hc send "$TT" "clear; stty rows 25 cols 100; NO_COLOR=1 $BLT"`、4秒後に、C1 と同じく enter から本文が出るまでの時刻を記録（`c5-open-time.txt`）、`c5a-no-color`。`down` 9回ずつで `c5-step<n>` をつないで `c5-detail-body-all.txt`。`q`、`echo "bl exit=$?"`（`c5-after-q`） | 一番外のコードブロックが今の表示: ```` ```rust ````、98 桁で折り返す長い行（`fn main() { let long_line = …` の後、続きが列 0 から）、```` ``` ````。言語名だけの行と余白がない。`bl exit=0` | 画面のテキスト |
+| C6 描き直しの追従 | C1 の `c1-step<n>` の取得（`down` 9回を連打し 0.8 秒後に読む）で、毎回の画面が 9 行ずつ進んでいる（キーが落ちたり遅れたりしない） | 連続する step の本文の領域が 9 行ずれて重なる | `c1-detail-body-all.txt` の行の並び |
+| C8 TypeScript と C# のコメント（再計画 3） | C1 の後、`hc keys "$TT" tab`、0.8 秒後に `c8-comment-top`。`down` を6回ずつ送り、そのたびに `c8-cstep<n>`（画面が変わらなくなるまで。20 回まで。`c8-comment-body-all.txt`） | パネルのタイトルが `コメント 2/2`。`wi55 TypeScript と C# のコードブロック` の後、4 つのコードブロックが順に、左の余白 1 桁の言語名の行（` ts`、` tsx`、` csharp`、` cs`。原文の語のまま）、左の余白 1 桁のコードの行（` const count: number = 1; // ts` など、原文の行のまま）、背景だけの行（罫線を外すと空）で出て、ブロックの間に空行。```` ``` ```` の行がない。最後に `wi55 最後の行` がパネルの最下行に出て、それより進まない。色（TS・TSX・C# の複数の前景色、`csharp` と `cs` で同じ色）は `hc read` で見えないので自動テストが保証する | 画面のテキスト（`sed -n 18,23p`）。`grep -c "コメント 2/2" c8-comment-top.screen` |
+| C7 利用者の端末（ユーザー） | ユーザーが truecolor の端末で `bl` を起動し、M の詳細とコメントを読む（leaf の同じ本文と見比べる）。`j`/`↓` を連打してスクロールする。`NO_COLOR=1 bl` でも開く | コードブロックの背景色が本文と見分けられ、文字が読める。言語名の行と下の空行、余白、折り返した行の背景が幅いっぱい。`rust` のコードと、`コメント 2/2` の TS・TSX・C#（`csharp` と `cs`）のコードに色があり読める。見出しの色と全体が leaf に近く読みやすい。スクロールが遅れない。`NO_COLOR` では ```` ``` ```` で色がない。Plan 全体の最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる。C4 で広げた幅は pane と一緒に消える）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`c1-detail-body-all.txt`、`c2-comment-body-all.txt`、`c4-detail-body-all.txt`、`c5-detail-body-all.txt`、`c8-comment-body-all.txt`、`c1-open-time.txt`、`c1-comment-time.txt`、`c4-comment-time.txt`、`c5-open-time.txt`、`wi54-body.md`、`wi55-comment.md`、`text-formatting-rule.txt`、`view-m.*`、`comments-before.*`、`comment-add.*`（足した run だけ）、`comments-m.*`、`pane.txt`（C4 の幅）、`source.txt`、`record.md`。`record.md` に、課題キー M と、それを作った #54 の run、本文の一致の結果、各ケースの期待と観測（言語名の行、余白、折り返し位置、背景だけの行、リストの中のコード、`NO_COLOR` の ```` ``` ````、最後の行の位置、初回の詳細を開く時間、`bl exit=`、C8 の言語名の行と余白）、コメントを足したか（足した run とコメントの ID）、C4 の幅、429 の有無、未確認の範囲（色と背景、C7）を書く。
+
+### 注意
+
+- 課題は作らない。コメントは準備の条件のときだけ1件足す（再計画 3 の1回だけ）。M の本文とコメントが準備の期待と違うときは BLOCKED として止まり、作り直さない。コメントを足した後は、#54 の節の M3 と #56 の節の L2（コメントのパネル）は最新の `コメント 2/2` から始まるので、`wi54-body.md` のコメントは `←` で `コメント 1/2` に移って見る。
+- 色と背景は `hc read` で見えない（背景だけの行と行末の空白は空に見える）。背景が幅いっぱいで全セルに付くこと、左右の余白、言語名の行と下の空行、長い行・全角・タブの折り返し、言語名ありで複数の前景色・なしで単色、`NO_COLOR` で ```` ``` ```` と色なし、リストと引用の中は今の表示、制御文字の無害化、色付けの保持で表示が変わらないこと、スクロールの上限は自動テストが保証する: `tui::view::tests::markdown_top_level_code_block_has_background_margins_language_and_blank_line`、`markdown_code_block_wraps_long_wide_and_tab_lines_inside_margins`、`markdown_code_block_is_highlighted_only_for_a_known_language`、`markdown_code_block_is_highlighted_for_typescript_and_csharp`（`ts`・`typescript`・`tsx`・`cs`・`c#`・`csharp`・`CSharp` で複数の前景色、`csharp` と `cs` で同じ色、言語名の行は原文の語）、`markdown_code_block_highlighting_is_the_same_when_kept`、`markdown_code_block_without_color_keeps_fences_and_no_style`、`markdown_code_blocks_inside_lists_and_quotes_keep_the_current_display`、`markdown_code_block_sanitizes_control_characters_before_wrapping`、`detail_body_scrolls_to_the_last_line_of_a_long_wrapped_code_block`。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
