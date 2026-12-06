@@ -11,15 +11,59 @@ use tui_markdown::StyleSheet;
 /// Markdown の本文を整形する。`color` が偽なら既定の `StyleSheet`（見出しの `#` が残る）を使う。
 /// 色の除去と制御文字の再無害化は呼び出し元で行う。
 pub(super) fn markdown_text(src: &str, width: u16, color: bool) -> Text<'static> {
-    let src = &unresolve_reference_definitions(src);
-    let scanned = scan(src);
+    Text::from(blocks_text(
+        &unresolve_reference_definitions(src),
+        width,
+        color,
+        0,
+        &[],
+    ))
+}
 
-    // 一番外の区切り線で原文を片に分け、片と区切り線を原文の順に並べる。
-    let mut blocks: Vec<Vec<Line<'static>>> = Vec::new();
+/// 原文を一番外の区切り線（`depth` が 0 のときだけ）とリストで片に分けて整形する。
+/// `depth` はリストの入れ子の深さ（リストの項目の中身を再帰で整形するときに 1 ずつ増える）。
+/// `outer_footnotes` は、この原文の外（項目を囲む原文）で定義された脚注の label。
+fn blocks_text(
+    src: &str,
+    width: u16,
+    color: bool,
+    depth: usize,
+    outer_footnotes: &[String],
+) -> Vec<Line<'static>> {
+    // 外の定義の空の定義を足して読む（定義のない `[^1]` は参照にならないため）。足した定義は原文の終わりより後ろなので、
+    // どの片にも入らず「片の外の定義」になる。
+    let stubs: String = outer_footnotes
+        .iter()
+        .map(|label| format!("\n\n[^{label}]: "))
+        .collect();
+    let mut scanned = scan(&format!("{src}{stubs}"));
+    // 空の定義を足したため、原文の終わりで終わるリストの範囲が足した部分まで伸びることがある。原文の中に切り詰める。
+    for list in &mut scanned.lists {
+        list.range.end = list.range.end.min(src.len());
+        for item in &mut list.items {
+            item.end = item.end.min(src.len());
+            item.start = item.start.min(item.end);
+        }
+    }
+    // 片を分ける範囲（区切り線は `None`、リストは `Some`）を原文の順に並べ、最後に原文の終わりを置く。
+    let rules = scanned.rules.iter().filter(|_| depth == 0);
+    let mut stops: Vec<(Range<usize>, Option<&ListScan>)> = rules
+        .map(|rule| (rule.clone(), None))
+        .chain(
+            scanned
+                .lists
+                .iter()
+                .map(|list| (list.range.clone(), Some(list))),
+        )
+        .collect();
+    stops.sort_by_key(|(range, _)| range.start);
+    stops.push((src.len()..src.len(), None));
+
+    // 片・区切り線・リストを原文の順に並べる（真はリスト）。
+    let mut blocks: Vec<(bool, Vec<Line<'static>>)> = Vec::new();
     let mut start = 0;
-    let end = src.len()..src.len();
-    for rule in scanned.rules.iter().chain(std::iter::once(&end)) {
-        let piece = start..rule.start;
+    for (stop, list) in &stops {
+        let piece = start..stop.start;
         let stubs = footnote_stubs(&scanned, &piece);
         let source = piece_source(src, piece.clone(), &scanned, &stubs);
         let mut lines = render_piece(&source, width, color);
@@ -29,27 +73,169 @@ pub(super) fn markdown_text(src: &str, width: u16, color: bool) -> Text<'static>
             let source = piece_source(src, piece, &scanned, &[]);
             lines = render_piece(&source, width, color);
         }
-        blocks.push(lines);
-        if rule.start < src.len() {
-            blocks.push(vec![Line::raw("─".repeat(usize::from(width)))]);
+        if color {
+            for line in &mut lines {
+                color_autolinks(line);
+            }
         }
-        start = rule.end;
+        blocks.push((false, lines));
+        match list {
+            Some(list) => blocks.push((
+                true,
+                list_lines(src, list, &scanned, width, color, depth, outer_footnotes),
+            )),
+            None if stop.start < src.len() => {
+                blocks.push((false, vec![Line::raw("─".repeat(usize::from(width)))]));
+            }
+            None => {}
+        }
+        start = stop.end;
     }
 
     // ブロックの間に空行を1行置く（`tui-markdown` のブロックの間と同じ）。空の片は飛ばす。
+    // 項目の中では入れ子のリストの前に空行を置かない（`tui-markdown` と同じ）。
     let mut lines = Vec::new();
-    for block in blocks.into_iter().filter(|b| !b.is_empty()) {
-        if !lines.is_empty() {
+    for (is_list, block) in blocks.into_iter().filter(|(_, b)| !b.is_empty()) {
+        if !lines.is_empty() && !(is_list && depth > 0) {
             lines.push(Line::default());
         }
         lines.extend(block);
     }
-    if color {
-        for line in &mut lines {
-            color_autolinks(line);
+    lines
+}
+
+/// リストの続きの行・段落・入れ子・折り返しの字下げの幅（1 段）。
+const LIST_INDENT: usize = 2;
+
+/// 一番外のリストを、項目ごとに記号（番号）と字下げで描く。項目の間に空行は置かない（`tui-markdown` と同じ）。
+fn list_lines(
+    src: &str,
+    list: &ListScan,
+    scanned: &Scan,
+    width: u16,
+    color: bool,
+    depth: usize,
+    outer_footnotes: &[String],
+) -> Vec<Line<'static>> {
+    let mut footnotes = outer_footnotes.to_vec();
+    footnotes.extend(scanned.footnote_definitions.iter().map(|(_, l)| l.clone()));
+    let bullet = match depth {
+        0 => "●",
+        1 => "○",
+        _ => "▸",
+    };
+    let mut lines = Vec::new();
+    for (number, item) in (list.start.unwrap_or(1)..).zip(&list.items) {
+        let marker = match list.start {
+            Some(_) => Span::styled(
+                format!("{number}. "),
+                if color {
+                    Style::new().fg(Color::Rgb(0x7e, 0xe7, 0x87))
+                } else {
+                    Style::new()
+                },
+            ),
+            None => Span::raw(format!("{bullet} ")),
+        };
+        // 字下げは記号・番号の幅によらず 2 桁。
+        // shortcut: 幅が記号の幅＋1 桁より狭いと行が幅を超える（中身の幅が 1 で全角も同じ）。極小の本文の幅で問題になったら直す。
+        let inner_width = width.saturating_sub(LIST_INDENT as u16).max(1);
+        let first_width = usize::from(width).saturating_sub(marker.width()).max(1);
+        // 項目の字下げ（中身の1行目の列）を、続きの行から最大その数の空白だけ外す。lazy な継続行はそのまま。
+        // shortcut: タブの字下げは外さない。タブで字下げした項目が崩れたら列の計算にタブを入れる。
+        let line_start = src[..item.start].rfind('\n').map_or(0, |at| at + 1);
+        let column = item.start - line_start;
+        let content: String = src[item.clone()]
+            .split_inclusive('\n')
+            .enumerate()
+            .map(|(i, line)| {
+                let spaces = if i == 0 {
+                    0
+                } else {
+                    line.bytes().take(column).take_while(|&b| b == b' ').count()
+                };
+                &line[spaces..]
+            })
+            .collect();
+        let mut item_lines = blocks_text(&content, inner_width, color, depth + 1, &footnotes);
+        if item_lines.is_empty() {
+            item_lines.push(Line::default());
+        }
+        // 行の style（コードブロックの背景）は span に移し、差し込む記号と字下げに掛からないようにする。
+        let mut item_lines = item_lines.into_iter().map(|line| {
+            let spans = line
+                .spans
+                .into_iter()
+                .map(|span| Span::styled(span.content, line.style.patch(span.style)))
+                .collect();
+            Line {
+                spans,
+                style: Style::new(),
+                ..line
+            }
+        });
+        // 1 行目は記号を付けて幅に収まるように折り返し、はみ出した分は字下げの幅で折り返し直す。
+        let mut first = wrap_line(item_lines.next().unwrap_or_default(), first_width);
+        let mut head = first.remove(0);
+        head.spans.insert(0, marker);
+        lines.push(head);
+        let rest = first.into_iter().reduce(|mut joined, row| {
+            joined.spans.extend(row.spans);
+            joined
+        });
+        for line in rest.into_iter().chain(item_lines) {
+            for mut row in wrap_line(line, usize::from(inner_width)) {
+                if row.width() > 0 {
+                    row.spans.insert(0, Span::raw(" ".repeat(LIST_INDENT)));
+                }
+                lines.push(row);
+            }
         }
     }
-    Text::from(lines)
+    lines
+}
+
+/// 行を表示幅 `width` 以下に折り返す。空白の後ろで切るのを優先し、空白がなければ文字で切る。
+/// span の style と行の style は保つ。
+fn wrap_line(line: Line<'static>, width: usize) -> Vec<Line<'static>> {
+    if line.width() <= width {
+        return vec![line];
+    }
+    let char_width = |c: char| Span::raw(&*c.encode_utf8(&mut [0; 4])).width();
+    let mut rows: Vec<Vec<(char, Style)>> = Vec::new();
+    let mut row: Vec<(char, Style)> = Vec::new();
+    let mut row_width = 0;
+    for span in &line.spans {
+        for c in span.content.chars() {
+            let w = char_width(c);
+            while row_width + w > width && !row.is_empty() {
+                let rest = match row.iter().rposition(|(c, _)| c.is_whitespace()) {
+                    Some(at) => row.split_off(at + 1),
+                    None => Vec::new(),
+                };
+                rows.push(std::mem::replace(&mut row, rest));
+                row_width = row.iter().map(|&(c, _)| char_width(c)).sum();
+            }
+            row.push((c, span.style));
+            row_width += w;
+        }
+    }
+    rows.push(row);
+    rows.into_iter()
+        .map(|row| {
+            let mut spans: Vec<Span<'static>> = Vec::new();
+            for (c, style) in row {
+                match spans.last_mut() {
+                    Some(last) if last.style == style => last.content.to_mut().push(c),
+                    _ => spans.push(Span::styled(c.to_string(), style)),
+                }
+            }
+            Line {
+                spans,
+                ..line.clone()
+            }
+        })
+        .collect()
 }
 
 /// Backlog が自動でリンクにする語（前後が空白か行の端の URL・メールアドレス・課題キーと、`[[KEY-1]]`）に
@@ -201,8 +387,19 @@ struct Scan {
     rules: Vec<Range<usize>>,
     /// 脚注の参照の位置と label。
     footnote_references: Vec<(usize, String)>,
-    /// 一番外の脚注の定義の開始位置と label。
+    /// 一番外と一番外のリストの項目の中の、脚注の定義の開始位置と label。
     footnote_definitions: Vec<(usize, String)>,
+    /// 一番外のリスト（引用の中は含まない）。
+    lists: Vec<ListScan>,
+}
+
+/// 一番外のリストの範囲と項目。
+struct ListScan {
+    range: Range<usize>,
+    /// 番号付きのリストの開始番号。箇条書きは `None`。
+    start: Option<u64>,
+    /// 各項目の中身（記号の後ろから項目の終わりまで）の範囲。
+    items: Vec<Range<usize>>,
 }
 
 /// 参照リンクの定義の先頭に `\` を挿入して普通の文字の段落にする（Backlog は参照リンクを解決しない）。
@@ -238,12 +435,31 @@ fn scan(src: &str) -> Scan {
         rules: Vec::new(),
         footnote_references: Vec::new(),
         footnote_definitions: Vec::new(),
+        lists: Vec::new(),
     };
     for (event, range) in events.by_ref() {
         match event {
             Event::Start(tag) => {
                 match tag {
-                    Tag::FootnoteDefinition(label) if depth == 0 => {
+                    Tag::List(start) if depth == 0 => scan.lists.push(ListScan {
+                        range: range.clone(),
+                        start,
+                        items: Vec::new(),
+                    }),
+                    Tag::Item if depth == 1 => {
+                        if let Some(list) = scan.lists.last_mut() {
+                            let start = item_content_start(src, range.start);
+                            list.items.push(start..range.end.max(start));
+                        }
+                    }
+                    // 一番外のリストの項目の中の定義も、項目の外の片から参照できるよう集める。
+                    Tag::FootnoteDefinition(label)
+                        if depth == 0
+                            || scan
+                                .lists
+                                .last()
+                                .is_some_and(|l| l.range.contains(&range.start)) =>
+                    {
                         scan.footnote_definitions
                             .push((range.start, label.to_string()));
                     }
@@ -277,6 +493,28 @@ fn scan(src: &str) -> Scan {
     }
     scan.insertions.sort_by_key(|(at, _)| *at);
     scan
+}
+
+/// 項目の中身の開始位置（`item` は項目の開始位置。行頭の字下げを含む）。記号の後ろの空白が 1〜4 個ならその後ろ、
+/// 5 個以上（中身がコードブロック）なら空白 1 個の後ろ、空白がなければ記号の直後。
+/// shortcut: 記号の後ろのタブは数えない。タブで区切った項目が崩れたらタブの幅を入れる。
+fn item_content_start(src: &str, item: usize) -> usize {
+    let item = item + src[item..].bytes().take_while(|&b| b == b' ').count();
+    let rest = &src[item..];
+    let marker = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .map_or(rest.len(), |digits| digits + 1)
+        .min(rest.len());
+    let spaces = rest[marker..].bytes().take_while(|&b| b == b' ').count();
+    let at_line_end =
+        rest[marker + spaces..].starts_with(['\n', '\r']) || marker + spaces == rest.len();
+    item + marker
+        + match spaces {
+            _ if at_line_end => spaces.min(1),
+            1..=4 => spaces,
+            0 => 0,
+            _ => 1,
+        }
 }
 
 /// 片の中で参照され、定義が片の外にだけある脚注の label（重複なし、参照の順）。
