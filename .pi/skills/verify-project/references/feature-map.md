@@ -599,7 +599,7 @@ SHIM=$(mktemp -d -t bl-open); printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > %s/
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | D1 詳細が出る | `hc send "$TT" "clear; PATH=$SHIM:\$PATH $BLT"`、3秒後に `hc keys "$TT" enter`（ポップアップでプロジェクトを開く）、4秒後に `d1a-list`。課題一覧で `$D1` の行まで `down` を送り（行の位置は d1a の画面から数える）、`enter`、3秒後に `d1b-detail` | 詳細の画面の上に「詳細 $D1」のパネル。種別のバッジ・課題キー・開始日・期限日・状態のバッジの行、件名、`作成者 …  登録日 …`、属性の表、区切り線、本文（形の詳細は Work Item #30 の節） | 画面のテキスト |
-| D2 Markdown の整形 | d1b の画面 | 見出しが `概要`、`リスト` の行（`#` は出ない。Work Item #54 以降。`NO_COLOR` では `## 概要`、`### リスト`）。リストが `- 項目その1` と入れ子、番号つき。表が罫線（`┌`、`│`、`┼`）で囲まれ、`\| --- \|` の行が出ない。コードブロックが ```` ```rust ```` と `fn main() {` の行。日本語の幅がずれず、右の罫線が揃う | 画面のテキスト（表とコードブロックが画面に入らなければ D6 のスクロール後の画面で見る） |
+| D2 Markdown の整形 | d1b の画面 | 見出しが `概要`、`リスト` の行（`#` は出ない。Work Item #54 以降。`NO_COLOR` では `## 概要`、`### リスト`）。リストが `- 項目その1` と入れ子、番号つき（#56 の後は `●`/`○` の形。#56 の節）。表が罫線（`┌`、`│`、`┼`）で囲まれ、`\| --- \|` の行が出ない。コードブロックが ```` ```rust ```` と `fn main() {` の行。日本語の幅がずれず、右の罫線が揃う | 画面のテキスト（表とコードブロックが画面に入らなければ D6 のスクロール後の画面で見る） |
 | D3 制御文字 | d1b の画面 | 件名が `[bl-verify] blverifydetail D1 \u{9b}31m`、本文の行が `ここに CSI があります: \u{9b}2J 終わり`（D6 の画面）。課題一覧の件名の列も `\u{9b}31m`。画面の色が変わったり消えたりしない | 画面のテキスト。d1-view.json に U+009B があること（`jq '[.summary, .description \| explode[] \| select(. == 155)] \| length'` が 2） |
 | D4 JST | d1b の画面 | `登録日 <created+9h>`（`YYYY-MM-DD HH:MM`）。期待は d1-view.json の `.created` を9時間進めた値。更新日時は出ない | 期待を `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'` で作り、画面と比べる |
 | D5 別の課題へ移る | `hc keys "$TT" esc down enter`、3秒後に `d5a-next`。`hc keys "$TT" esc up enter`、3秒後に `d5b-back` | d5a: 詳細のタイトルと件名が、一覧で選んだ次の課題に変わる（d1b と違う）。d5b: `$D1` の詳細に戻る | 詳細のタイトルのキー。前の課題の内容が残らないこと。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::detail_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する（画面では応答の順を作れない） |
@@ -1583,7 +1583,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: 準備で `bl-cli issue create --body-file` で課題 M を1件（件名 `[bl-verify] wi54 <日時>`）と、`bl-cli issue comment add "$M" --body-file` で同じ本文のコメントを1件だけ作る（2026-12-06 の改訂で本文を足したので、改訂より前の run の課題は使わず、改訂後に1回だけ新しく作る。リストの Work Item はこの課題とコメントを再利用する）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題とコメントは残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED。Agent はプロジェクトの設定を変えない）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #52 の節と同じく `stty rows 25 cols 100` で固定する（詳細の本文の領域は 98 桁 x 9 行、コメントのパネルにフォーカスがあるときの本文は 98 桁 x 6 行。詳細とコメントの `PgDn` は 10 行進む）。
-- 動作（設計書「本文の表示」>「Markdown の見た目（2026-12-05 決定、2026-12-06 改訂）」）: 段落・引用・リストの中の改行は改行になる。見出しは `#` を出さずレベルごとの色と太字（`NO_COLOR` では `#` が残る）。深さ 0 の区切り線は本文の領域の幅いっぱいの `─`（`NO_COLOR` でも同じ）。引用の `>`、表の罫線、リンクの `文字 (URL)` は形を保って色だけ変わる。参照リンクは解決せず、`[参照][r]` と定義の行 `[r]: URL` が文字のまま出る。自動リンク（前後が空白の URL・メール・課題キーと `[[KEY-1]]`）は色だけで文字は変わらない。表の直後の `[タイトル]` の行は表の罫線の外（下）に出る。`||` は空のセル。リストは今の表示（`- `。自前の描画はリストの Work Item）。コードブロック（リストの中を含む）は Work Item #54 では今の表示（```` ``` ```` の行で囲む。背景や言語名の行は次の Issue）。
+- 動作（設計書「本文の表示」>「Markdown の見た目（2026-12-05 決定、2026-12-06 改訂）」）: 段落・引用・リストの中の改行は改行になる。見出しは `#` を出さずレベルごとの色と太字（`NO_COLOR` では `#` が残る）。深さ 0 の区切り線は本文の領域の幅いっぱいの `─`（`NO_COLOR` でも同じ）。引用の `>`、表の罫線、リンクの `文字 (URL)` は形を保って色だけ変わる。参照リンクは解決せず、`[参照][r]` と定義の行 `[r]: URL` が文字のまま出る。自動リンク（前後が空白の URL・メール・課題キーと `[[KEY-1]]`）は色だけで文字は変わらない。表の直後の `[タイトル]` の行は表の罫線の外（下）に出る。`||` は空のセル。リストは今の表示（`- `。自前の描画はリストの Work Item。#56 の後は #56 の節の形で、この節の期待のうちリストの形は #56 の節に委ねる）。コードブロック（リストの中を含む）は Work Item #54 では今の表示（```` ``` ```` の行で囲む。背景や言語名の行は次の Issue）。
 
 ### 準備
 
@@ -1688,7 +1688,7 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| M1 詳細の本文（色あり、100 列） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `m1a-list`（先頭行が `$M`）。`hc keys "$TT" enter`、3秒後に `m1b-detail`。続けて `pageup` を8回（先頭へ）、`m2-top`。`down` を9回ずつ送るたびに 0.8 秒後に `m2-step1` 〜 `m2-step9` を保存し、本文の領域の行をつないで `m2-detail-body-all.txt` にする | 見出しの行が `wi54 見出し1`、`wi54 見出し2`、`wi54 見出し3`（`# `、`## `、`### ` で始まる行がない）。`段落の一行目`、`段落の二行目`、`段落の三行目` が別の行。引用の3行が `> ` で始まる。表が罫線（`┌`、`│ 名前 … │ 状態 … │`、`├…┼…┤`、`└`）で `\| --- \|` の行がない。`インライン 文字 (https://example.com/a) と参照 [参照][r] の段落` と `[r]: https://example.com/r` の行（参照リンクは解決せず文字のまま）。`[wi54 表のタイトル]` が1つ目の表の `└` の行の後（空行を挟んだ次の行）に出て、罫線の中にない。2つ目の表の行が `│ 結合 │     │ 右  │`（`||` は空のセル）。`自動リンク https://example.com/auto と wi54@example.com と BLG-104 と [[BLG-104]] の行` と `日本語に続くBLG-104 と https://example.com/code の行` が原文の文字のまま（色は自動テスト）。リストは今の表示（`- 箇条書き1`、字下げのない `段落1`、`    - 箇条書き2`、`1. 箇条書き1` など `tui-markdown` の形）。深さ 0 の区切り線が `─` だけの行で、数が 98（本文の領域の幅）。リストの中のコードとコードブロックは今の表示（```` ``` ```` と `let in_list = 1;`、```` ```rust ```` の行と、98 桁で折り返す長い行）。`制御文字: \u{1b}[1m 終わり` | 画面のテキスト。`grep -hE '^│#{1,3} ' m1b-detail.screen m2-*.screen` が何も出さない。区切り線の `─` の数 |
+| M1 詳細の本文（色あり、100 列） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `m1a-list`（先頭行が `$M`）。`hc keys "$TT" enter`、3秒後に `m1b-detail`。続けて `pageup` を8回（先頭へ）、`m2-top`。`down` を9回ずつ送るたびに 0.8 秒後に `m2-step1` 〜 `m2-step9` を保存し、本文の領域の行をつないで `m2-detail-body-all.txt` にする | 見出しの行が `wi54 見出し1`、`wi54 見出し2`、`wi54 見出し3`（`# `、`## `、`### ` で始まる行がない）。`段落の一行目`、`段落の二行目`、`段落の三行目` が別の行。引用の3行が `> ` で始まる。表が罫線（`┌`、`│ 名前 … │ 状態 … │`、`├…┼…┤`、`└`）で `\| --- \|` の行がない。`インライン 文字 (https://example.com/a) と参照 [参照][r] の段落` と `[r]: https://example.com/r` の行（参照リンクは解決せず文字のまま）。`[wi54 表のタイトル]` が1つ目の表の `└` の行の後（空行を挟んだ次の行）に出て、罫線の中にない。2つ目の表の行が `│ 結合 │     │ 右  │`（`||` は空のセル）。`自動リンク https://example.com/auto と wi54@example.com と BLG-104 と [[BLG-104]] の行` と `日本語に続くBLG-104 と https://example.com/code の行` が原文の文字のまま（色は自動テスト）。リストは今の表示（`- 箇条書き1`、字下げのない `段落1`、`    - 箇条書き2`、`1. 箇条書き1` など `tui-markdown` の形。#56 の後は #56 の節の形）。深さ 0 の区切り線が `─` だけの行で、数が 98（本文の領域の幅）。リストの中のコードとコードブロックは今の表示（```` ``` ```` と `let in_list = 1;`、```` ```rust ```` の行と、98 桁で折り返す長い行）。`制御文字: \u{1b}[1m 終わり` | 画面のテキスト。`grep -hE '^│#{1,3} ' m1b-detail.screen m2-*.screen` が何も出さない。区切り線の `─` の数 |
 | M2 詳細の本文を最後まで | `m1b-detail` の後、`hc keys "$TT" pagedown` を1回ずつ9回、そのたびに 0.6 秒後に `m2-pd1` 〜 `m2-pd9` | 本文が 10 行ずつ進み、`wi54 最後の行` が本文の領域の最下行（`sed -n 19p`）に出た後は、`pagedown` を送っても画面が変わらない | `sed -n 19p m2-pd<n>.screen` と、最後の2つの画面の `diff` が何も出さない |
 | M3 コメントの本文 | `hc keys "$TT" tab`、0.8 秒後に `m3-comment-top`。`down` を5回ずつ16回送り、そのたびに `m3-cstep<n>` を保存して本文の行をつなぐ（`m3-comment-body-all.txt`）。`pagedown pagedown`、`m3-comment-end` | コメントのパネルの1行目が `<自分の名前>  <登録日時 JST>`、空行の後に M1 と同じ本文（`#` のない見出し、段落の改行、`> `、罫線の表、`文字 (…)`、文字のままの `[参照][r]` と `[r]: …`、表の下の `[wi54 表のタイトル]`、自動リンクの行、98 個の `─`、今の表示のコードブロック、`\u{1b}[1m`）。最後に `wi54 最後の行` がパネルの最下行に出て、それより進まない | 画面のテキスト（M1 と同じ照合） |
 | M4 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`m4-after-q` | `bl exit=0` | 画面 |
@@ -1708,4 +1708,59 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる。M6 で�
 
 - 作る課題は M の1件、コメントは1件だけ（2026-12-06 の改訂後に1回）。やり直すときは改訂後に作った同じ M を使い（新しい run でも作り直さない。準備の `create-m`/`comment-m` を飛ばして `M=<キー>` とし、`view-m` で本文が今の `wi54-body.md` と一致することを確かめる）、record に前の run と課題キーを書く。
 - 色は `hc read` で見えない。見出しのレベルごとの色と太字、引用・表・リンクの色、`NO_COLOR` で色がないことは、自動テスト（`tui::view::tests::markdown_headings_hide_marker_with_color_and_keep_it_without`、`markdown_quote_table_and_link_keep_their_marks_and_are_colored`）が保証する。他の自動テスト: 改行（`markdown_line_breaks_inside_blocks_are_kept`）、区切り線（`markdown_top_level_rule_fills_width_and_nested_rules_stay`。リストと引用の中の区切り線は今の `---`）、参照リンクを解決しない（`markdown_reference_links_are_not_resolved`、ラベルの中の改行は `markdown_shortcut_and_collapsed_labels_keep_line_breaks_inside`）、自動リンクの色と対象外と `NO_COLOR`（`markdown_autolinks_are_colored_like_links`）、表のタイトルと `||`（`markdown_table_title_is_shown_below_the_table`）、無害化（`markdown_project_body_is_formatted`）、Backlog 記法の原文（`backlog_notation_project_body_is_shown_as_is`）。
+- `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
+
+## Work Item #56: Markdown の本文の一番外のリスト
+
+- 担当: L1〜L5 は Agent（Worker が実行し、Root が自分で再実行して照合する）。L6（truecolor の端末で leaf と見比べる目視、番号の色、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。課題の本文の確認は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: なし。Work Item #54 の節で作った課題 M とそのコメントを再利用し、新しく作らない。M のキーは Map に書かず、実行時に `M=<キー>` で指定する（キーは #54 の節の run の `record.md`。git 管理外）。`bl` と `bl-cli` は GET だけ。
+- 前提: Work Item #54 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key、先頭のプロジェクトの `textFormattingRule` が `markdown`。なければ BLOCKED。tmux で代用しない。Agent はプロジェクトの設定を変えない）。M の本文が今の `wi54-body.md` と一致しなければ BLOCKED（課題を作り直さず、理由を record に書く）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。端末の大きさと本文の領域の行の取り出し方は Work Item #54 の節と同じ（`stty rows 25 cols 100`。詳細の本文は 98 桁 x 9 行で `sed -n 11,19p`、コメントにフォーカスがあるときの本文は `sed -n 18,23p`。`PgDn` は 10 行進む）。
+- 動作（設計書「本文の表示」>「Markdown の見た目」のリスト）: 一番外のリストは記号 `●`（深さ 1）`○`（深さ 2）`▸`（深さ 3 以上）と番号 `N.`（原文の開始番号から。番号だけ色付き）で描く。項目の続きの行・段落・入れ子・幅での折り返しは、記号・番号の幅によらず 2 桁ずつ字下げする（番号付きも同じ。2 行目以降が 1 行目の本文より左になる）。空行は `tui-markdown` の規則（項目の間と入れ子のリストの前には入らず、項目の中の段落の間に入る）。項目の中のコードブロックは今の表示（```` ``` ````）のまま字下げされる。引用の中のリストは今の表示。`NO_COLOR` では同じ形で色なし。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて、Work Item #54 の節のヒアドキュメントから `$T/wi54-body.md` を作る（課題の作成とコメントの追加の行は実行しない）:
+
+```sh
+awk '/^cat > "\$T\/wi54-body.md" <<.MD.$/{f=1;next} f&&/^MD$/{exit} f' .pi/skills/verify-project/references/feature-map.md > "$T/wi54-body.md"
+"$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown でなければ BLOCKED
+cp "$T/wi54-body.md" "$EV/wi54-body.md"
+M=<#54 の節の run の record.md にある課題キー>
+$R "$EV" view-m "$BL" issue view "$M" --json
+$R "$EV" comments-m "$BL" issue comment list "$M" --json
+jq --rawfile b "$T/wi54-body.md" '.description == $b' "$EV/view-m.stdout"                     # true
+jq --rawfile b "$T/wi54-body.md" '[.items[] | select(.content == $b)] | length' "$EV/comments-m.stdout"   # 1
+awk '{ print length($0) }' "$T/wi54-body.md" | sort -n | tail -1   # リストの項目に 98 桁を超えるものがないこと（長い行はコードブロックの中だけ）
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+```
+
+M が課題一覧の先頭にないとき（他の課題が後で更新されたとき）は、課題一覧で M の行まで `down` で選ぶ（`m1a-list` で行の位置を見る）。
+
+### L. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| L1 詳細の本文（色あり、100 列） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && stty size && $BLT"`、4秒後に `l1a-list`。M を選んで `enter`、3秒後に `l1b-detail`。`pagedown` を1回ずつ送り、そのたびに 0.8 秒後に `l1-pd<n>`（次の `pagedown` で画面が変わらなくなるまで。10 回まで）。続けて `pageup` を8回（先頭へ）、`l1-top`。`down` を9回ずつ送るたびに 0.8 秒後に `l1-step<n>` を保存し（画面が変わらなくなるまで）、本文の領域の行をつないで `l1-detail-body-all.txt` にする（`pagedown` は 10 行進み本文の領域は 9 行なので、`pagedown` の画面をつなぐと1行ずつ抜ける） | 手本の例が次の形（空行は自動テスト `markdown_top_level_list_is_drawn_with_bullets_and_indent` の手本の位置）: `● 箇条書き1`、`  段落1`、`  ○ 箇条書き2`、`    段落2`、`    ▸ 箇条書き2-1`、`    ▸ 箇条書き2-2`、`      段落2-2`、`1. 箇条書き1`、`2. 箇条書き2`、`  1. 箇条書き2-1`、`    1. 箇条書き2-1-1`（番号付きも 2 桁の字下げ）。`### wi54 見出し3` の後のリストが `● リストの項目`、字下げした ```` ``` ````・`let in_list = 1;`・```` ``` ````、`● 二つ目の項目`。`● スクロール確認の行 01` 〜 `● スクロール確認の行 10`。`- ` で始まる行がない。`wi54 最後の行` が本文の領域の最下行（`sed -n 19p`）に出た後は画面が変わらない | 画面のテキスト（`sed -n 11,19p`、`sed 's/^│//; s/ *│$//'`）。最後の2つの画面の `diff` が何も出さない |
+| L2 コメントの本文 | `hc keys "$TT" tab`、0.8 秒後に `l2-comment-top`。`down` を6回ずつ送り、そのたびに 0.8 秒後に `l2-cstep<n>` を保存して本文の行をつなぐ（画面が変わらなくなるまで。20 回まで。`l2-comment-body-all.txt`）。`pagedown pagedown`、`l2-comment-end` | L1 と同じリストの形。最後に `wi54 最後の行` がパネルの最下行に出て、それより進まない | 画面のテキスト（`sed -n 18,23p`） |
+| L3 広い pane（140 列） | `hc keys "$TT" q`。pane を 140 桁以上にする（Work Item #54 の節の M6 と同じ。`pane.resize` か `pane.zoom`）。`hc send "$TT" "clear; stty rows 25 cols 140; stty size; $BLT"`、4秒後に `enter`、3秒後に `l3a-wide`。`pagedown` を1回ずつ送って `l3-pd<n>`（画面が変わらなくなるまで）。`pageup` を10回、`l3-top`。L1 と同じく `down` 9回ずつで `l3-step<n>` をつないで `l3-detail-body-all.txt`。`q` | L1 と同じリストの形（140 桁でも字下げの桁は同じ 2 桁ずつ）。`wi54 最後の行` が最下行 | `stty size` の桁と画面のテキスト |
+| L4 `NO_COLOR` | `hc send "$TT" "clear; stty rows 25 cols 100; NO_COLOR=1 $BLT"`、4秒後に `enter`、3秒後に `l4a-no-color`。L1 と同じく `down` 9回ずつで `l4-step<n>` をつないで `l4-detail-body-all.txt`（画面が変わらなくなるまで） | 1行目が `[<種別>] $M …`（色なし）。L1 と同じリストの形（`●`/`○`/`▸`、`1.`、2 桁ずつの字下げ） | 画面のテキスト |
+| L5 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`l5-after-q` | `bl exit=0` | 画面 |
+| L6 利用者の端末（ユーザー） | ユーザーが truecolor の端末で `bl` を起動し、M の詳細とコメントを leaf の同じ本文と見比べる。`NO_COLOR=1 bl` でも開く | 記号と箇条書きの字下げは leaf と同じ形で読みやすい。番号付きの字下げは leaf と違い箇条書きと同じ 2 桁にしたので、その形で読みやすいかを見る。番号に色（緑）があり、記号は色なし。`NO_COLOR` では色がない。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+長い項目の折り返し: `wi54-body.md` のリストには 98 桁（140 列では 138 桁）を超える項目がないので、折り返した行の字下げは実端末では確かめない（課題を新しく作らない）。自動テスト `markdown_long_list_items_wrap_with_indent`（全角を含む長い項目と入れ子の項目の折り返し）、`markdown_long_numbered_list_items_wrap_with_two_column_indent`（`9.`・`10.` の長い項目の 1 行目が幅に収まり、続きの行が 2 桁）と `detail_body_scrolls_to_the_last_line_of_a_long_wrapped_list`（折り返しを含めたスクロールの上限）が保証する。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる。L3 で広げた幅は pane と一緒に消える）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`l1-detail-body-all.txt`、`l2-comment-body-all.txt`、`l3-detail-body-all.txt`、`l4-detail-body-all.txt`、`wi54-body.md`、`text-formatting-rule.txt`、`view-m.*`、`comments-m.*`、`pane.txt`（L3 の幅）、`source.txt`、`record.md`。`record.md` に、課題キー M と、それを作った #54 の run、本文の一致の結果、各ケースの期待と観測（手本の例の行、コードブロックの字下げ、スクロール確認の行、最後の行の位置、`bl exit=`）、L3 の幅、429 の有無、未確認の範囲（色、長い項目の折り返し、L6）を書く。
+
+### 注意
+
+- 課題とコメントは作らない。M の本文が `wi54-body.md` と違うときは BLOCKED として止まり、作り直さない。
+- 色は `hc read` で見えない。番号の色、記号が無色、`NO_COLOR` で色がないこと、項目の中の自動リンクの色は自動テストが保証する: `tui::view::tests::markdown_top_level_list_is_drawn_with_bullets_and_indent`、`markdown_list_numbers_are_colored_and_start_from_the_source_number`、`markdown_list_items_keep_tasks_loose_lazy_code_and_tables`、`markdown_long_list_items_wrap_with_indent`、`markdown_long_numbered_list_items_wrap_with_two_column_indent`、`markdown_lists_inside_quotes_stay_and_autolinks_are_colored_in_items`、`markdown_footnotes_resolve_across_lists`、`detail_body_scrolls_to_the_last_line_of_a_long_wrapped_list`。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。

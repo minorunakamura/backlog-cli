@@ -1939,8 +1939,8 @@ mod tests {
                     "> 引用1",
                     "> 引用2",
                     "",
-                    "- 項目1",
-                    "続き",
+                    "● 項目1",
+                    "  続き",
                 ]
             );
         }
@@ -1979,8 +1979,7 @@ mod tests {
                     "",
                     rule.as_str(),
                     "",
-                    "- ",
-                    "---",
+                    "● ---",
                     "",
                     "> ---",
                     "",
@@ -2047,7 +2046,7 @@ mod tests {
             [
                 "[参照][r]",
                 "",
-                "- [r]: https://r.example",
+                "● [r]: https://r.example",
                 "",
                 "> [r]: https://q.example"
             ]
@@ -2204,6 +2203,282 @@ mod tests {
                 "```"
             ]
         );
+    }
+
+    /// Feature Map の #54 節の `wi54-body.md` のリスト（Backlog のヘルプの例。loose で空行を含む）。
+    const LIST_EXAMPLE: &str = "- 箇条書き1\n\n  段落1\n  - 箇条書き2\n\n    段落2\n    - 箇条書き2-1\n    - 箇条書き2-2\n\n      段落2-2\n\n1. 箇条書き1\n2. 箇条書き2\n   1. 箇条書き2-1\n      1. 箇条書き2-1-1\n";
+
+    #[test]
+    fn markdown_top_level_list_is_drawn_with_bullets_and_indent() {
+        // 空行は `tui-markdown` の規則と同じ（項目の中の段落の間だけ。入れ子のリストの前と項目の間には入らない）。
+        for color in [true, false] {
+            assert_eq!(
+                text_lines(&body_text(LIST_EXAMPLE, true, 40, color)),
+                [
+                    "● 箇条書き1",
+                    "",
+                    "  段落1",
+                    "  ○ 箇条書き2",
+                    "",
+                    "    段落2",
+                    "    ▸ 箇条書き2-1",
+                    "    ▸ 箇条書き2-2",
+                    "",
+                    "      段落2-2",
+                    "",
+                    "1. 箇条書き1",
+                    "2. 箇条書き2",
+                    "  1. 箇条書き2-1",
+                    "    1. 箇条書き2-1-1",
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn markdown_list_numbers_are_colored_and_start_from_the_source_number() {
+        let src = "3. 三\n4. 四";
+        let text = body_text(src, true, 40, true);
+        assert_eq!(text_lines(&text), ["3. 三", "4. 四"]);
+        assert!(span_style(&text, "3. ").fg.is_some());
+        // `NO_COLOR` では同じ形で色なし。
+        let text = body_text(src, true, 40, false);
+        assert_eq!(text_lines(&text), ["3. 三", "4. 四"]);
+        assert_eq!(span_style(&text, "3. ").fg, None);
+        // 番号の幅によらず、続きの行は 2 桁の字下げ（1 行目の本文より左になる）。
+        assert_eq!(
+            text_lines(&body_text(
+                "9. 九\n   続き\n10. 十\n    続き",
+                true,
+                40,
+                true
+            )),
+            ["9. 九", "  続き", "10. 十", "  続き"]
+        );
+    }
+
+    #[test]
+    fn markdown_list_items_keep_tasks_loose_lazy_code_and_tables() {
+        for color in [true, false] {
+            let lines = |src: &str| text_lines(&body_text(src, true, 20, color));
+            assert_eq!(lines("- [ ] 未\n- [x] 済み"), ["● [ ] 未", "● [x] 済み"]);
+            // loose（項目の間の空行と第2段落）と lazy な継続行。
+            assert_eq!(
+                lines("- a\nlazy\n\n- b\n\n  第2段落"),
+                ["● a", "  lazy", "● b", "", "  第2段落"]
+            );
+            // 項目の中のコードブロックは今の `tui-markdown` の表示のまま字下げする。
+            assert_eq!(
+                lines("- a\n\n  ```\n  x\n  ```\n- b"),
+                ["● a", "", "  ```", "  x", "  ```", "● b"]
+            );
+            // 項目の中の表は字下げを引いた幅（表は幅いっぱいの列を持つので右端が幅に収まる）。
+            let table = lines(
+                "- 表\n\n  | 列A | 列B |\n  | --- | --- |\n  | 長い長い長い値 | 長い長い長い値 |",
+            );
+            assert!(
+                table.iter().skip(2).all(|l| l.starts_with("  ")),
+                "{table:?}"
+            );
+            assert!(table.iter().any(|l| l.starts_with("  ┌")), "{table:?}");
+            assert!(
+                table.iter().all(|l| Line::raw(l.as_str()).width() <= 20),
+                "{table:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn markdown_long_list_items_wrap_with_indent() {
+        let src = "- 全角の長い項目の文字が続く とても長い ascii words here\n  - 入れ子の項目も長くて折り返す全角の文字列";
+        for color in [true, false] {
+            let text = body_text(src, true, 16, color);
+            let lines = text_lines(&text);
+            assert!(lines.len() > 4, "{lines:?}");
+            assert!(
+                lines.iter().all(|l| Line::raw(l.as_str()).width() <= 16),
+                "{lines:?}"
+            );
+            assert!(lines[0].starts_with("● "), "{lines:?}");
+            let nested = lines.iter().position(|l| l.starts_with("  ○ ")).unwrap();
+            assert!(
+                lines[1..nested]
+                    .iter()
+                    .all(|l| l.starts_with("  ") && !l.starts_with("   ")),
+                "{lines:?}"
+            );
+            assert!(
+                lines[nested + 1..].iter().all(|l| l.starts_with("    ")),
+                "{lines:?}"
+            );
+            // 文字は失わない（空白の位置で切った行の末尾の空白は残る）。
+            let joined: String = lines
+                .iter()
+                .map(|l| l.trim_start_matches(['●', '○', ' ']))
+                .collect();
+            assert!(joined.contains("とても長い"), "{joined}");
+            assert!(joined.contains("全角の文字列"), "{joined}");
+        }
+        // 折り返しの後ろの行の自動リンクも色が付く。
+        let link = span_style(
+            &body_text("[文字](https://u.example)", true, 40, true),
+            "文字",
+        )
+        .fg;
+        let text = body_text("- 全角の長い項目の文字が続く BLG-1", true, 16, true);
+        let lines = text_lines(&text);
+        assert!(
+            lines[0].starts_with("● ") && !lines[0].contains("BLG-1"),
+            "{lines:?}"
+        );
+        assert_eq!(span_style(&text, "BLG-1").fg, link, "{lines:?}");
+    }
+
+    #[test]
+    fn markdown_long_numbered_list_items_wrap_with_two_column_indent() {
+        let src = "9. 全角の長い項目の文字が続く とても長い ascii words here\n10. 十番目の項目も長くて折り返す全角の文字列です";
+        for color in [true, false] {
+            let lines = text_lines(&body_text(src, true, 15, color));
+            assert!(
+                lines.iter().all(|l| Line::raw(l.as_str()).width() <= 15),
+                "{lines:?}"
+            );
+            let tenth = lines.iter().position(|l| l.starts_with("10. ")).unwrap();
+            assert!(lines[0].starts_with("9. "), "{lines:?}");
+            assert!(tenth > 1 && tenth + 1 < lines.len(), "{lines:?}");
+            assert!(
+                lines[1..tenth]
+                    .iter()
+                    .chain(&lines[tenth + 1..])
+                    .all(|l| l.starts_with("  ") && !l.starts_with("   ")),
+                "{lines:?}"
+            );
+            // 文字は失わない。
+            let joined: String = lines
+                .iter()
+                .flat_map(|l| {
+                    l.strip_prefix("9. ")
+                        .or(l.strip_prefix("10. "))
+                        .unwrap_or(l)
+                        .chars()
+                })
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            assert_eq!(
+                joined,
+                "全角の長い項目の文字が続くとても長いasciiwordshere十番目の項目も長くて折り返す全角の文字列です"
+            );
+        }
+    }
+
+    #[test]
+    fn markdown_lists_inside_quotes_stay_and_autolinks_are_colored_in_items() {
+        for color in [true, false] {
+            assert_eq!(
+                text_lines(&body_text("> - a\n> - b", true, 20, color)),
+                ["> - a", "> - b"]
+            );
+        }
+        let link = span_style(
+            &body_text("[文字](https://u.example)", true, 40, true),
+            "文字",
+        )
+        .fg;
+        let text = body_text(
+            "- 見て BLG-1 と https://a.example\n  - 入れ子 BLG-2",
+            true,
+            40,
+            true,
+        );
+        for content in ["BLG-1", "https://a.example", "BLG-2"] {
+            assert_eq!(span_style(&text, content).fg, link, "{content}");
+        }
+    }
+
+    #[test]
+    fn markdown_footnotes_resolve_across_lists() {
+        let src = "本文[^1]\n\n- 項目[^1]\n\n  [^2]: 注2\n\n後[^2]\n\n[^1]: 注1";
+        assert_eq!(
+            text_lines(&body_text(src, true, 20, true)),
+            [
+                "本文[1]",
+                "",
+                "● 項目[1]",
+                "",
+                "  [2]: 注2",
+                "",
+                "後[2]",
+                "",
+                "[1]: 注1"
+            ]
+        );
+    }
+
+    #[test]
+    fn markdown_list_items_ending_with_a_nested_list_and_outer_footnotes_do_not_panic() {
+        assert_eq!(
+            text_lines(&body_text("[^1]: 注\n\n- a\n  - b", true, 20, true)),
+            ["[1]: 注", "", "● a", "  ○ b"]
+        );
+        assert_eq!(
+            text_lines(&body_text(
+                "本文[^1]\n\n- a\n  - b[^1]\n\n[^1]: 注",
+                true,
+                20,
+                true
+            )),
+            ["本文[1]", "", "● a", "  ○ b[1]", "", "[1]: 注"]
+        );
+    }
+
+    #[test]
+    fn markdown_indented_list_items_get_one_marker() {
+        for color in [true, false] {
+            let lines = |src: &str| text_lines(&body_text(src, true, 20, color));
+            assert_eq!(lines("- a\n    - b"), ["● a", "  ○ b"]);
+            assert_eq!(lines(" - a"), ["● a"]);
+            assert_eq!(lines("1. a\n  - b"), ["1. a", "", "● b"]);
+        }
+    }
+
+    #[test]
+    fn markdown_list_markers_and_indent_have_no_code_background() {
+        let text = body_text("- ```\n  x\n  y\n  ```", true, 20, true);
+        assert_eq!(text_lines(&text), ["● ```", "  x", "  y", "  ```"]);
+        let code_bg = span_style(&text, "x").bg;
+        assert!(code_bg.is_some());
+        assert_eq!(span_style(&text, "y").bg, code_bg);
+        assert_eq!(span_style(&text, "● ").bg, None);
+        assert_eq!(span_style(&text, "  ").bg, None);
+    }
+
+    #[test]
+    fn markdown_list_other_markers_and_empty_items() {
+        for color in [true, false] {
+            let lines = |src: &str| text_lines(&body_text(src, true, 20, color));
+            assert_eq!(lines("* a\n* b"), ["● a", "● b"]);
+            assert_eq!(lines("+ a\n+ b"), ["● a", "● b"]);
+            assert_eq!(lines("1) a\n2) b"), ["1. a", "2. b"]);
+            assert_eq!(lines("-\n- b"), ["● ", "● b"]);
+            assert_eq!(lines("-\n  foo"), ["● foo"]);
+        }
+    }
+
+    #[test]
+    fn detail_body_scrolls_to_the_last_line_of_a_long_wrapped_list() {
+        let item = "全角の長い項目の文字が続いて幅で折り返す ".repeat(8);
+        let mut src: String = (1..=30).map(|n| format!("- {n} {item}\n")).collect();
+        src.push_str("- 最後の項目");
+        let mut state = state_with_detail(true, &src);
+        let mut terminal = Terminal::new(TestBackend::new(100, 40)).unwrap();
+        let mut limits = ScrollLimits::default();
+        terminal
+            .draw(|frame| limits = draw(frame, &state, true))
+            .unwrap();
+        assert!(limits.detail > 0);
+        state.detail.scroll = limits.detail;
+        let screen = buffer_text(&draw_buffer(&state, 100, 40, true));
+        assert!(screen.contains("● 最後の項目"), "{screen}");
     }
 
     #[test]
