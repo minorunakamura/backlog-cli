@@ -1195,7 +1195,8 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
 
     let description = sanitize(&detail.description);
     let markdown = is_markdown(state);
-    let text = body_text(&description, markdown, body_area.width, color);
+    let keys = project_keys(state);
+    let text = body_text(&description, markdown, body_area.width, color, &keys);
     let body = Paragraph::new(text).wrap(Wrap { trim: false });
     let lines = u16::try_from(body.line_count(body_area.width)).unwrap_or(u16::MAX);
     let max_scroll = lines.saturating_sub(body_area.height);
@@ -1215,6 +1216,11 @@ fn is_markdown(state: &State) -> bool {
         .chain(&state.projects)
         .find(|p| p.id == issue.project_id)
         .is_some_and(|p| p.markdown)
+}
+
+/// 課題キーの色付けに使う、取得済みのプロジェクトのキー。
+fn project_keys(state: &State) -> Vec<&str> {
+    state.projects.iter().map(|p| p.key.as_str()).collect()
 }
 
 /// 開いている課題のコメントを1件。返り値はスクロールの上限。
@@ -1250,7 +1256,15 @@ fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, c
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let content = sanitize(&comment.content);
-    let text = comment_text(comment, &content, is_markdown(state), inner.width, color);
+    let keys = project_keys(state);
+    let text = comment_text(
+        comment,
+        &content,
+        is_markdown(state),
+        inner.width,
+        color,
+        &keys,
+    );
     let body = Paragraph::new(text).wrap(Wrap { trim: false });
     let lines = u16::try_from(body.line_count(inner.width)).unwrap_or(u16::MAX);
     let max_scroll = lines.saturating_sub(inner.height);
@@ -1266,6 +1280,7 @@ fn comment_text<'a>(
     markdown: bool,
     width: u16,
     color: bool,
+    keys: &[&str],
 ) -> Text<'a> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut lines = vec![Line::styled(
@@ -1314,7 +1329,7 @@ fn comment_text<'a>(
     if !content.is_empty() {
         text.lines.push(Line::raw(""));
         text.lines
-            .extend(body_text(content, markdown, width, color).lines);
+            .extend(body_text(content, markdown, width, color, keys).lines);
     }
     text
 }
@@ -1502,10 +1517,16 @@ fn or_dash(value: String) -> String {
 }
 
 /// 本文の表示。`markdown` なら整形し、そうでなければ原文のまま出す。`description` は無害化済み。
-/// `width` は表と区切り線の幅。
-fn body_text(description: &str, markdown: bool, width: u16, color: bool) -> Text<'_> {
+/// `width` は表と区切り線の幅。`keys` は課題キーの色付けに使うプロジェクトのキー。
+fn body_text<'a>(
+    description: &'a str,
+    markdown: bool,
+    width: u16,
+    color: bool,
+    keys: &[&str],
+) -> Text<'a> {
     let mut text = if markdown {
-        markdown_text(description, width, color)
+        markdown_text(description, width, color, keys)
     } else {
         Text::raw(description)
     };
@@ -1927,7 +1948,7 @@ mod tests {
     fn markdown_line_breaks_inside_blocks_are_kept() {
         let src = "段落1\n段落2 `code\nspan` 後\n行末\\\n次\n\n> 引用1\n> 引用2\n\n- 項目1\n  続き";
         for color in [true, false] {
-            let lines = text_lines(&body_text(src, true, 40, color));
+            let lines = text_lines(&body_text(src, true, 40, color, &[]));
             assert_eq!(
                 lines,
                 [
@@ -1949,7 +1970,7 @@ mod tests {
     #[test]
     fn markdown_headings_hide_marker_with_color_and_keep_it_without() {
         let src = "# 大見出し\n\n## 見出し";
-        let text = body_text(src, true, 40, true);
+        let text = body_text(src, true, 40, true, &[]);
         assert_eq!(text_lines(&text), ["大見出し", "", "見出し"]);
         let h1 = span_style(&text, "大見出し");
         let h2 = span_style(&text, "見出し");
@@ -1960,7 +1981,7 @@ mod tests {
         }
         assert_ne!(h1.fg, h2.fg);
 
-        let text = body_text(src, true, 40, false);
+        let text = body_text(src, true, 40, false, &[]);
         assert_eq!(text_lines(&text), ["# 大見出し", "", "## 見出し"]);
         let h2 = span_style(&text, "見出し");
         assert_eq!((h2.fg, h2.bg), (None, None));
@@ -1971,7 +1992,7 @@ mod tests {
         let src = "前\n\n---\n\n- ***\n\n> ---\n\n後\n\n***";
         let rule = "─".repeat(20);
         for color in [true, false] {
-            let lines = text_lines(&body_text(src, true, 20, color));
+            let lines = text_lines(&body_text(src, true, 20, color, &[]));
             assert_eq!(
                 lines,
                 [
@@ -1994,7 +2015,7 @@ mod tests {
     #[test]
     fn markdown_quote_table_and_link_keep_their_marks_and_are_colored() {
         let src = "> 引用\n\n| 列A |\n| --- |\n| 値 |\n\n[文字](https://example.com)";
-        let text = body_text(src, true, 40, true);
+        let text = body_text(src, true, 40, true, &[]);
         let lines = text_lines(&text);
         assert!(lines.contains(&"> 引用".to_string()), "{lines:?}");
         assert!(lines.contains(&"│ 列A │".to_string()), "{lines:?}");
@@ -2006,7 +2027,7 @@ mod tests {
             assert!(span_style(&text, content).fg.is_some(), "{content}");
         }
 
-        let text = body_text(src, true, 40, false);
+        let text = body_text(src, true, 40, false, &[]);
         assert_eq!(text_lines(&text), lines);
         for content in [">", "│", "文字", "https://example.com"] {
             let style = span_style(&text, content);
@@ -2023,7 +2044,8 @@ mod tests {
                 "[参照][r] と [r]\n\n[r]: https://r.example",
                 true,
                 20,
-                true
+                true,
+                &[]
             )),
             ["[参照][r] と [r]", "", "[r]: https://r.example"]
         );
@@ -2032,7 +2054,8 @@ mod tests {
                 "[参照][r]\n\n---\n\n[r]: https://r.example",
                 true,
                 20,
-                true
+                true,
+                &[]
             )),
             ["[参照][r]", "", rule.as_str(), "", "[r]: https://r.example"]
         );
@@ -2041,7 +2064,8 @@ mod tests {
                 "[参照][r]\n\n- [r]: https://r.example\n\n> [r]: https://q.example",
                 true,
                 40,
-                true
+                true,
+                &[]
             )),
             [
                 "[参照][r]",
@@ -2057,13 +2081,14 @@ mod tests {
                 "[r]:\n  https://r.example \"題\"\n\n[参照][r]",
                 true,
                 40,
-                false
+                false,
+                &[]
             )),
             ["[r]:", "https://r.example \"題\"", "", "[参照][r]"]
         );
         // インラインのリンクは今のまま。
         assert_eq!(
-            text_lines(&body_text("[文字](https://u.example)", true, 40, true)),
+            text_lines(&body_text("[文字](https://u.example)", true, 40, true, &[])),
             ["文字 (https://u.example)"]
         );
     }
@@ -2075,7 +2100,7 @@ mod tests {
             ("[foo\nbar]\n\n[foo bar]: /u", "[foo"),
             ("[foo\nbar][]\n\n[foo bar]: /u", "[foo"),
         ] {
-            let lines = text_lines(&body_text(src, true, 20, true));
+            let lines = text_lines(&body_text(src, true, 20, true, &[]));
             assert_eq!(lines[0], first, "{src:?}");
             assert!(lines[1].starts_with("bar]"), "{src:?} {lines:?}");
             assert_eq!(lines.last().map(String::as_str), Some("[foo bar]: /u"));
@@ -2086,7 +2111,7 @@ mod tests {
     fn markdown_autolinks_are_colored_like_links() {
         // Markdown のリンクと同じ色。
         let link = span_style(
-            &body_text("[文字](https://u.example)", true, 40, true),
+            &body_text("[文字](https://u.example)", true, 40, true, &[]),
             "文字",
         )
         .fg;
@@ -2095,21 +2120,24 @@ mod tests {
                    x[[BLG-2]]y と 日本語BLG-3 と 文字コードはUTF-8です と [[Home]]\n\
                    `https://code.example BLG-4` と [リンク BLG-5](https://l.example)\n\n\
                    ```\nhttps://block.example BLG-6\n```";
-        let text = body_text(src, true, 80, true);
+        // 課題キーは取得済みのプロジェクトのキー（ここでは `BLG`）のものだけ、前後の文字を問わず色を付ける。
+        let text = body_text(src, true, 80, true, &["BLG"]);
         for content in [
             "https://a.example/x?y=1",
             "a.b@example.com",
             "BLG-1",
-            "UTF-8",
             "[[BLG-2]]",
+            "BLG-3",
         ] {
             assert_eq!(span_style(&text, content).fg, link, "{content}");
         }
         for content in [
             "見て ",
             " と ",
+            " と UTF-8",
             "x",
-            "y と 日本語BLG-3 と 文字コードはUTF-8です と [[Home]]",
+            "y と 日本語",
+            " と 文字コードはUTF-8です と [[Home]]",
         ] {
             assert_ne!(span_style(&text, content).fg, link, "{content}");
         }
@@ -2118,13 +2146,18 @@ mod tests {
         assert_eq!(span_style(&text, "リンク BLG-5").fg, link);
         assert_ne!(span_style(&text, "https://block.example BLG-6").fg, link);
         // `[` が3つ続いても2文字目からの `[[BLG-7]]` に色を付け、文字は変えない。
-        let triple = body_text("[[[BLG-7]]", true, 40, true);
+        let triple = body_text("[[[BLG-7]]", true, 40, true, &["BLG"]);
         assert_eq!(span_style(&triple, "[[BLG-7]]").fg, link);
         assert_eq!(span_style(&triple, "[").fg, None);
         assert_eq!(text_lines(&triple), ["[[[BLG-7]]"]);
+        // プロジェクトの一覧が空（取得前）なら課題キーに色を付けない。URL とメールアドレスは付ける。
+        let text = body_text(src, true, 80, true, &[]);
+        assert_eq!(span_style(&text, "https://a.example/x?y=1").fg, link);
+        assert_eq!(span_style(&text, "a.b@example.com").fg, link);
+        assert_ne!(span_style(&text, " と BLG-1 と UTF-8").fg, link);
 
         // `NO_COLOR` では自動リンクなし（色なし、span も分けない）。
-        let text = body_text(src, true, 80, false);
+        let text = body_text(src, true, 80, false, &["BLG"]);
         assert!(
             text.lines
                 .iter()
@@ -2145,7 +2178,7 @@ mod tests {
     fn markdown_table_title_is_shown_below_the_table() {
         let src = "| 列A | 列B |\n| --- | --- |\n| x || y |\n[タイトル]";
         for color in [true, false] {
-            let lines = text_lines(&body_text(src, true, 40, color));
+            let lines = text_lines(&body_text(src, true, 40, color, &[]));
             let bottom = lines.iter().position(|l| l.starts_with('└')).unwrap();
             assert_eq!(lines[bottom + 1..], ["", "[タイトル]"], "{lines:?}");
             // `||` は結合せず空のセル。
@@ -2162,6 +2195,7 @@ mod tests {
             true,
             40,
             true,
+            &[],
         ));
         assert_eq!(
             lines.last().map(String::as_str),
@@ -2176,11 +2210,23 @@ mod tests {
         let rule = "─".repeat(20);
         // 定義は元の位置に1回だけ出る。
         assert_eq!(
-            text_lines(&body_text("本文[^1]\n\n---\n\n[^1]: 注", true, 20, true)),
+            text_lines(&body_text(
+                "本文[^1]\n\n---\n\n[^1]: 注",
+                true,
+                20,
+                true,
+                &[]
+            )),
             ["本文[1]", "", rule.as_str(), "", "[1]: 注"]
         );
         assert_eq!(
-            text_lines(&body_text("[^1]: 注\n\n---\n\n本文[^1]", true, 20, true)),
+            text_lines(&body_text(
+                "[^1]: 注\n\n---\n\n本文[^1]",
+                true,
+                20,
+                true,
+                &[]
+            )),
             ["[1]: 注", "", rule.as_str(), "", "本文[1]"]
         );
         // 空の定義が閉じていないコードブロックに入るときは、足さずに整形し直す（脚注は解決しない）。
@@ -2190,7 +2236,8 @@ mod tests {
                 "[^1]: 注\n\n---\n\n本文[^1]\n\n```\ncode 閉じない",
                 true,
                 10,
-                false
+                false,
+                &[]
             )),
             [
                 "[1]: 注",
@@ -2214,7 +2261,7 @@ mod tests {
         // 空行は `tui-markdown` の規則と同じ（項目の中の段落の間だけ。入れ子のリストの前と項目の間には入らない）。
         for color in [true, false] {
             assert_eq!(
-                text_lines(&body_text(LIST_EXAMPLE, true, 40, color)),
+                text_lines(&body_text(LIST_EXAMPLE, true, 40, color, &[])),
                 [
                     "● 箇条書き1",
                     "",
@@ -2239,11 +2286,11 @@ mod tests {
     #[test]
     fn markdown_list_numbers_are_colored_and_start_from_the_source_number() {
         let src = "3. 三\n4. 四";
-        let text = body_text(src, true, 40, true);
+        let text = body_text(src, true, 40, true, &[]);
         assert_eq!(text_lines(&text), ["3. 三", "4. 四"]);
         assert!(span_style(&text, "3. ").fg.is_some());
         // `NO_COLOR` では同じ形で色なし。
-        let text = body_text(src, true, 40, false);
+        let text = body_text(src, true, 40, false, &[]);
         assert_eq!(text_lines(&text), ["3. 三", "4. 四"]);
         assert_eq!(span_style(&text, "3. ").fg, None);
         // 番号の幅によらず、続きの行は 2 桁の字下げ（1 行目の本文より左になる）。
@@ -2252,7 +2299,8 @@ mod tests {
                 "9. 九\n   続き\n10. 十\n    続き",
                 true,
                 40,
-                true
+                true,
+                &[]
             )),
             ["9. 九", "  続き", "10. 十", "  続き"]
         );
@@ -2261,7 +2309,7 @@ mod tests {
     #[test]
     fn markdown_list_items_keep_tasks_loose_lazy_code_and_tables() {
         for color in [true, false] {
-            let lines = |src: &str| text_lines(&body_text(src, true, 20, color));
+            let lines = |src: &str| text_lines(&body_text(src, true, 20, color, &[]));
             assert_eq!(lines("- [ ] 未\n- [x] 済み"), ["● [ ] 未", "● [x] 済み"]);
             // loose（項目の間の空行と第2段落）と lazy な継続行。
             assert_eq!(
@@ -2293,7 +2341,7 @@ mod tests {
     fn markdown_long_list_items_wrap_with_indent() {
         let src = "- 全角の長い項目の文字が続く とても長い ascii words here\n  - 入れ子の項目も長くて折り返す全角の文字列";
         for color in [true, false] {
-            let text = body_text(src, true, 16, color);
+            let text = body_text(src, true, 16, color, &[]);
             let lines = text_lines(&text);
             assert!(lines.len() > 4, "{lines:?}");
             assert!(
@@ -2322,11 +2370,17 @@ mod tests {
         }
         // 折り返しの後ろの行の自動リンクも色が付く。
         let link = span_style(
-            &body_text("[文字](https://u.example)", true, 40, true),
+            &body_text("[文字](https://u.example)", true, 40, true, &[]),
             "文字",
         )
         .fg;
-        let text = body_text("- 全角の長い項目の文字が続く BLG-1", true, 16, true);
+        let text = body_text(
+            "- 全角の長い項目の文字が続く BLG-1",
+            true,
+            16,
+            true,
+            &["BLG"],
+        );
         let lines = text_lines(&text);
         assert!(
             lines[0].starts_with("● ") && !lines[0].contains("BLG-1"),
@@ -2339,7 +2393,7 @@ mod tests {
     fn markdown_long_numbered_list_items_wrap_with_two_column_indent() {
         let src = "9. 全角の長い項目の文字が続く とても長い ascii words here\n10. 十番目の項目も長くて折り返す全角の文字列です";
         for color in [true, false] {
-            let lines = text_lines(&body_text(src, true, 15, color));
+            let lines = text_lines(&body_text(src, true, 15, color, &[]));
             assert!(
                 lines.iter().all(|l| Line::raw(l.as_str()).width() <= 15),
                 "{lines:?}"
@@ -2376,12 +2430,12 @@ mod tests {
     fn markdown_lists_inside_quotes_stay_and_autolinks_are_colored_in_items() {
         for color in [true, false] {
             assert_eq!(
-                text_lines(&body_text("> - a\n> - b", true, 20, color)),
+                text_lines(&body_text("> - a\n> - b", true, 20, color, &[])),
                 ["> - a", "> - b"]
             );
         }
         let link = span_style(
-            &body_text("[文字](https://u.example)", true, 40, true),
+            &body_text("[文字](https://u.example)", true, 40, true, &[]),
             "文字",
         )
         .fg;
@@ -2390,6 +2444,7 @@ mod tests {
             true,
             40,
             true,
+            &["BLG"],
         );
         for content in ["BLG-1", "https://a.example", "BLG-2"] {
             assert_eq!(span_style(&text, content).fg, link, "{content}");
@@ -2400,7 +2455,7 @@ mod tests {
     fn markdown_footnotes_resolve_across_lists() {
         let src = "本文[^1]\n\n- 項目[^1]\n\n  [^2]: 注2\n\n後[^2]\n\n[^1]: 注1";
         assert_eq!(
-            text_lines(&body_text(src, true, 20, true)),
+            text_lines(&body_text(src, true, 20, true, &[])),
             [
                 "本文[1]",
                 "",
@@ -2418,7 +2473,7 @@ mod tests {
     #[test]
     fn markdown_list_items_ending_with_a_nested_list_and_outer_footnotes_do_not_panic() {
         assert_eq!(
-            text_lines(&body_text("[^1]: 注\n\n- a\n  - b", true, 20, true)),
+            text_lines(&body_text("[^1]: 注\n\n- a\n  - b", true, 20, true, &[])),
             ["[1]: 注", "", "● a", "  ○ b"]
         );
         assert_eq!(
@@ -2426,7 +2481,8 @@ mod tests {
                 "本文[^1]\n\n- a\n  - b[^1]\n\n[^1]: 注",
                 true,
                 20,
-                true
+                true,
+                &[]
             )),
             ["本文[1]", "", "● a", "  ○ b[1]", "", "[1]: 注"]
         );
@@ -2435,7 +2491,7 @@ mod tests {
     #[test]
     fn markdown_indented_list_items_get_one_marker() {
         for color in [true, false] {
-            let lines = |src: &str| text_lines(&body_text(src, true, 20, color));
+            let lines = |src: &str| text_lines(&body_text(src, true, 20, color, &[]));
             assert_eq!(lines("- a\n    - b"), ["● a", "  ○ b"]);
             assert_eq!(lines(" - a"), ["● a"]);
             assert_eq!(lines("1. a\n  - b"), ["1. a", "", "● b"]);
@@ -2444,7 +2500,7 @@ mod tests {
 
     #[test]
     fn markdown_list_markers_and_indent_have_no_code_background() {
-        let text = body_text("- ```\n  x\n  y\n  ```", true, 20, true);
+        let text = body_text("- ```\n  x\n  y\n  ```", true, 20, true, &[]);
         assert_eq!(text_lines(&text), ["● ```", "  x", "  y", "  ```"]);
         let code_bg = span_style(&text, "x").bg;
         assert!(code_bg.is_some());
@@ -2456,7 +2512,7 @@ mod tests {
     #[test]
     fn markdown_list_other_markers_and_empty_items() {
         for color in [true, false] {
-            let lines = |src: &str| text_lines(&body_text(src, true, 20, color));
+            let lines = |src: &str| text_lines(&body_text(src, true, 20, color, &[]));
             assert_eq!(lines("* a\n* b"), ["● a", "● b"]);
             assert_eq!(lines("+ a\n+ b"), ["● a", "● b"]);
             assert_eq!(lines("1) a\n2) b"), ["1. a", "2. b"]);
@@ -2513,7 +2569,13 @@ mod tests {
 
     #[test]
     fn markdown_top_level_code_block_has_background_margins_language_and_blank_line() {
-        let text = body_text("前\n\n```rust\nfn main() {}\n```\n\n後", true, 20, true);
+        let text = body_text(
+            "前\n\n```rust\nfn main() {}\n```\n\n後",
+            true,
+            20,
+            true,
+            &[],
+        );
         let lines = text_lines(&text);
         assert_eq!(
             lines,
@@ -2533,7 +2595,7 @@ mod tests {
         assert_ne!(span_style(&text, "前").bg, Some(bg));
         // 言語名がない（インデントのコードブロックを含む）ときは、上の行が背景だけの行。
         for src in ["```\nx\n```", "    x"] {
-            let text = body_text(src, true, 10, true);
+            let text = body_text(src, true, 10, true, &[]);
             assert_eq!(
                 text_lines(&text),
                 ["          ", " x        ", "          "],
@@ -2550,6 +2612,7 @@ mod tests {
             true,
             12,
             true,
+            &[],
         );
         assert_eq!(
             text_lines(&text),
@@ -2568,7 +2631,7 @@ mod tests {
         );
         assert_code_block_background(&text, 12);
         // 全角が 1 桁だけ余るときは次の行へ送り、余りは背景の空白で埋める。
-        let text = body_text("```\na全角の文字が続く\n```", true, 12, true);
+        let text = body_text("```\na全角の文字が続く\n```", true, 12, true, &[]);
         assert_eq!(
             text_lines(&text),
             [
@@ -2579,7 +2642,7 @@ mod tests {
             ]
         );
         assert_code_block_background(&text, 12);
-        let text = body_text("```\nab全角の文字が続く\n```", true, 12, true);
+        let text = body_text("```\nab全角の文字が続く\n```", true, 12, true, &[]);
         assert_eq!(
             text_lines(&text),
             [
@@ -2591,14 +2654,14 @@ mod tests {
         );
         assert_code_block_background(&text, 12);
         // 異体字セレクタ（VS16）の付いた文字は、文字列としての幅（2 桁）で数える。
-        let text = body_text("```\n⚠\u{fe0f}⚠\u{fe0f}⚠\u{fe0f}\n```", true, 6, true);
+        let text = body_text("```\n⚠\u{fe0f}⚠\u{fe0f}⚠\u{fe0f}\n```", true, 6, true, &[]);
         assert_eq!(text.lines.len(), 4, "{:?}", text_lines(&text));
         assert_code_block_background(&text, 6);
     }
 
     /// 一番外のコードブロックの、言語名の行と下の空行を除いた、空白でない文字の前景（重なりなし）。
     fn code_fgs(src: &str) -> Vec<Option<Color>> {
-        let text = body_text(src, true, 60, true);
+        let text = body_text(src, true, 60, true, &[]);
         let mut fgs: Vec<Option<Color>> = code_spans(&text)[1..text.lines.len() - 1]
             .iter()
             .flatten()
@@ -2624,7 +2687,13 @@ mod tests {
         assert!(plain[0].is_some());
         assert_eq!(code_fgs(&format!("```no-such-language\n{code}```")), plain);
         assert_eq!(
-            text_lines(&body_text("```no-such-language\nx\n```", true, 22, true))[0],
+            text_lines(&body_text(
+                "```no-such-language\nx\n```",
+                true,
+                22,
+                true,
+                &[]
+            ))[0],
             " no-such-language     "
         );
     }
@@ -2652,14 +2721,14 @@ mod tests {
             assert!(colors.iter().all(Option::is_some), "{language}: {colors:?}");
             // 言語名の行は原文の語のまま。
             assert_eq!(
-                text_lines(&body_text(&src, true, 22, true))[0],
+                text_lines(&body_text(&src, true, 22, true, &[]))[0],
                 format!(" {language:<20} ")
             );
         }
         // 別名の `csharp` は `cs` と同じ色付け（span ごとの前景が同じ）。
         let spans = |language: &str| {
             let src = format!("```{language}\n{csharp}```");
-            code_spans(&body_text(&src, true, 60, true))[1..].to_vec()
+            code_spans(&body_text(&src, true, 60, true, &[]))[1..].to_vec()
         };
         assert_eq!(spans("csharp"), spans("cs"));
         assert_eq!(spans("CSharp"), spans("cs"));
@@ -2669,17 +2738,17 @@ mod tests {
     fn markdown_code_block_highlighting_is_the_same_when_kept() {
         // 2 回目は保持した色付けを使う。幅を変えても折り返しはやり直す。
         let src = "```rust\nfn kept_highlighting() { let s = \"x\"; }\n```";
-        let first = body_text(src, true, 30, true);
-        assert_eq!(body_text(src, true, 30, true), first);
+        let first = body_text(src, true, 30, true, &[]);
+        assert_eq!(body_text(src, true, 30, true, &[]), first);
         assert_eq!(
-            text_lines(&body_text(src, true, 60, true))[1],
+            text_lines(&body_text(src, true, 60, true, &[]))[1],
             format!(" {:<58} ", "fn kept_highlighting() { let s = \"x\"; }")
         );
     }
 
     #[test]
     fn markdown_code_block_without_color_keeps_fences_and_no_style() {
-        let text = body_text("```rust\nfn main() {}\n```", true, 20, false);
+        let text = body_text("```rust\nfn main() {}\n```", true, 20, false, &[]);
         assert_eq!(text_lines(&text), ["```rust", "fn main() {}", "```"]);
         assert!(
             code_spans(&text)
@@ -2691,13 +2760,13 @@ mod tests {
 
     #[test]
     fn markdown_code_blocks_inside_lists_and_quotes_keep_the_current_display() {
-        let color_bg = code_spans(&body_text("```\nx\n```", true, 20, true))[0][0].2;
-        let list = body_text("- a\n\n  ```rust\n  fn a() {}\n  ```", true, 20, true);
+        let color_bg = code_spans(&body_text("```\nx\n```", true, 20, true, &[]))[0][0].2;
+        let list = body_text("- a\n\n  ```rust\n  fn a() {}\n  ```", true, 20, true, &[]);
         assert_eq!(
             text_lines(&list),
             ["● a", "", "  ```rust", "  fn a() {}", "  ```"]
         );
-        let quote = body_text("> ```rust\n> fn a() {}\n> ```", true, 20, true);
+        let quote = body_text("> ```rust\n> fn a() {}\n> ```", true, 20, true, &[]);
         assert_eq!(text_lines(&quote), ["> ```rust", "> fn a() {}", "> ```"]);
         for text in [list, quote] {
             assert!(
@@ -2710,7 +2779,7 @@ mod tests {
 
     #[test]
     fn markdown_code_block_sanitizes_control_characters_before_wrapping() {
-        let text = body_text("```\n\u{1b}[31mx\u{7}\n```", true, 12, true);
+        let text = body_text("```\n\u{1b}[31mx\u{7}\n```", true, 12, true, &[]);
         assert_eq!(
             text_lines(&text),
             [
@@ -2885,6 +2954,55 @@ mod tests {
             original: original.to_string(),
             new: new.to_string(),
         }
+    }
+
+    /// 画面で最初に `needle` が出るセルの文字色を、`needle` の文字ごとに並べる。
+    fn text_fg(buffer: &ratatui::buffer::Buffer, needle: &str) -> Vec<Option<Color>> {
+        for y in 0..buffer.area.height {
+            let mut cells = Vec::new();
+            let mut x = 0;
+            while x < buffer.area.width {
+                let cell = &buffer[(x, y)];
+                cells.push((cell.symbol().to_string(), cell.style().fg));
+                x += u16::try_from(Line::raw(cell.symbol()).width().max(1)).unwrap();
+            }
+            let row: Vec<&str> = cells.iter().map(|(s, _)| s.as_str()).collect();
+            let chars: Vec<String> = needle.chars().map(String::from).collect();
+            if let Some(at) = row.windows(chars.len()).position(|w| w == chars.as_slice()) {
+                return cells[at..at + chars.len()]
+                    .iter()
+                    .map(|(_, fg)| *fg)
+                    .collect();
+            }
+        }
+        panic!("{needle} がない: {}", buffer_text(buffer));
+    }
+
+    #[test]
+    fn issue_keys_of_fetched_projects_are_colored_in_detail_and_comment_bodies() {
+        let link = span_style(
+            &body_text("[文字](https://u.example)", true, 40, true, &[]),
+            "文字",
+        )
+        .fg;
+        // `state_with_detail` のプロジェクトの一覧は `AAA` だけ。
+        let mut state = with_comments(
+            state_with_detail(true, "本文 日本語AAA-12 と ZZZ-1 https://a.example"),
+            vec![comment(1, "コメント[[AAA-3]]x", Vec::new())],
+        );
+        let buffer = draw_buffer(&state, 100, 80, true);
+        assert_eq!(text_fg(&buffer, "AAA-12"), vec![link; 6]);
+        assert_eq!(text_fg(&buffer, "[[AAA-3]]"), vec![link; 9]);
+        assert_ne!(text_fg(&buffer, "語")[0], link);
+        assert!(!text_fg(&buffer, "ZZZ-1").contains(&link));
+        assert_ne!(text_fg(&buffer, "]]x")[2], link);
+
+        // プロジェクトの一覧が空なら課題キーに色を付けない（URL には付ける）。
+        state.projects.clear();
+        let buffer = draw_buffer(&state, 100, 80, true);
+        assert_eq!(text_fg(&buffer, "https://a.example"), vec![link; 17]);
+        assert!(!text_fg(&buffer, "AAA-12").contains(&link));
+        assert!(!text_fg(&buffer, "[[AAA-3]]").contains(&link));
     }
 
     #[test]

@@ -18,12 +18,13 @@ use super::view::TAB;
 use crate::sanitize::sanitize;
 
 /// Markdown の本文を整形する。`color` が偽なら既定の `StyleSheet`（見出しの `#` が残る）を使う。
-/// 色の除去と制御文字の再無害化は呼び出し元で行う。
-pub(super) fn markdown_text(src: &str, width: u16, color: bool) -> Text<'static> {
+/// 色の除去と制御文字の再無害化は呼び出し元で行う。`keys` は課題キーの色付けに使う取得済みのプロジェクトのキー。
+pub(super) fn markdown_text(src: &str, width: u16, color: bool, keys: &[&str]) -> Text<'static> {
     Text::from(blocks_text(
         &unresolve_reference_definitions(src),
         width,
         color,
+        keys,
         0,
         &[],
     ))
@@ -36,6 +37,7 @@ fn blocks_text(
     src: &str,
     width: u16,
     color: bool,
+    keys: &[&str],
     depth: usize,
     outer_footnotes: &[String],
 ) -> Vec<Line<'static>> {
@@ -71,6 +73,9 @@ fn blocks_text(
     stops.sort_by_key(|(range, _)| range.start);
     stops.push((src.len()..src.len(), Stop::End));
 
+    // リストの項目の外で定義された脚注（外の原文とこの原文）。
+    let mut list_footnotes = outer_footnotes.to_vec();
+    list_footnotes.extend(scanned.footnote_definitions.iter().map(|(_, l)| l.clone()));
     // 片・区切り線・リスト・コードブロックを原文の順に並べる（真はリスト）。
     let mut blocks: Vec<(bool, Vec<Line<'static>>)> = Vec::new();
     let mut start = 0;
@@ -87,14 +92,14 @@ fn blocks_text(
         }
         if color {
             for line in &mut lines {
-                color_autolinks(line);
+                color_autolinks(line, keys);
             }
         }
         blocks.push((false, lines));
         match kind {
             Stop::List(list) => blocks.push((
                 true,
-                list_lines(src, list, &scanned, width, color, depth, outer_footnotes),
+                list_lines(src, list, width, color, keys, depth, &list_footnotes),
             )),
             Stop::Rule => {
                 blocks.push((false, vec![Line::raw("─".repeat(usize::from(width)))]));
@@ -298,17 +303,16 @@ fn wrap_chars(pieces: Vec<(String, Style)>, width: usize) -> Vec<Vec<(String, St
 const LIST_INDENT: usize = 2;
 
 /// 一番外のリストを、項目ごとに記号（番号）と字下げで描く。項目の間に空行は置かない（`tui-markdown` と同じ）。
+/// `footnotes` は項目の外（リストを含む原文とその外）で定義された脚注の label。
 fn list_lines(
     src: &str,
     list: &ListScan,
-    scanned: &Scan,
     width: u16,
     color: bool,
+    keys: &[&str],
     depth: usize,
-    outer_footnotes: &[String],
+    footnotes: &[String],
 ) -> Vec<Line<'static>> {
-    let mut footnotes = outer_footnotes.to_vec();
-    footnotes.extend(scanned.footnote_definitions.iter().map(|(_, l)| l.clone()));
     let bullet = match depth {
         0 => "●",
         1 => "○",
@@ -347,7 +351,7 @@ fn list_lines(
                 &line[spaces..]
             })
             .collect();
-        let mut item_lines = blocks_text(&content, inner_width, color, depth + 1, &footnotes);
+        let mut item_lines = blocks_text(&content, inner_width, color, keys, depth + 1, footnotes);
         if item_lines.is_empty() {
             item_lines.push(Line::default());
         }
@@ -428,10 +432,10 @@ fn wrap_line(line: Line<'static>, width: usize) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// Backlog が自動でリンクにする語（前後が空白か行の端の URL・メールアドレス・課題キーと、`[[KEY-1]]`）に
-/// リンクの色を付ける。文字は変えず span を分けるだけ。コード（`StyleSheet::code` の背景）と
+/// Backlog が自動でリンクにする語（前後が空白か行の端の URL・メールアドレスと、`keys` のプロジェクトの課題キー・
+/// `[[KEY-1]]`。規則は `autolink_ranges`）にリンクの色を付ける。文字は変えず span を分けるだけ。コード（`StyleSheet::code` の背景）と
 /// Markdown のリンク（`StyleSheet::link` の色）の span、コードブロックの行は対象外。
-fn color_autolinks(line: &mut Line<'static>) {
+fn color_autolinks(line: &mut Line<'static>, keys: &[&str]) {
     let is_code = |style: Style| style.bg.is_some() && style.bg == ColorStyleSheet.code().bg;
     if is_code(line.style) {
         return;
@@ -446,7 +450,7 @@ fn color_autolinks(line: &mut Line<'static>) {
         }
         at = range.end;
     }
-    let links: Vec<Range<usize>> = autolink_ranges(&text)
+    let links: Vec<Range<usize>> = autolink_ranges(&text, keys)
         .into_iter()
         .filter(|m| !excluded.iter().any(|e| e.start < m.end && m.start < e.end))
         .collect();
@@ -485,16 +489,35 @@ fn color_autolinks(line: &mut Line<'static>) {
     line.spans = spans;
 }
 
-/// 自動リンクの語の範囲（バイト位置、位置の順で重ならない）。
-fn autolink_ranges(text: &str) -> Vec<Range<usize>> {
-    let mut ranges = Vec::new();
+/// 自動リンクの語の範囲（バイト位置、位置の順で重ならない）。`keys` は取得済みのプロジェクトのキー。
+/// URL とメールアドレスの語を先に決め、その外で課題キー（`[[KEY-1]]` は括弧ごと）を探す。
+fn autolink_ranges(text: &str, keys: &[&str]) -> Vec<Range<usize>> {
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    // 空白で区切った URL とメールアドレスの語。
+    let mut at = 0;
+    for word in text.split(char::is_whitespace) {
+        let range = at..at + word.len();
+        at = range.end + text[range.end..].chars().next().map_or(0, char::len_utf8);
+        let url = ["http://", "https://"]
+            .iter()
+            .any(|scheme| word.len() > scheme.len() && word.starts_with(scheme));
+        if url || is_email(word) {
+            ranges.push(range);
+        }
+    }
+    let free = |ranges: &[Range<usize>], range: &Range<usize>| {
+        !ranges
+            .iter()
+            .any(|r| r.start < range.end && range.start < r.end)
+    };
     // `[[KEY-1]]` は前後を問わない。
     let mut from = 0;
     while let Some(found) = text[from..].find("[[") {
         let start = from + found;
         let inner = start + 2;
         if let Some(close) = text[inner..].find("]]")
-            && is_issue_key(&text[inner..inner + close])
+            && issue_key_len(&text[inner..], keys) == Some(close)
+            && free(&ranges, &(start..inner + close + 2))
         {
             ranges.push(start..inner + close + 2);
             from = inner + close + 2;
@@ -503,37 +526,32 @@ fn autolink_ranges(text: &str) -> Vec<Range<usize>> {
             from = start + 1;
         }
     }
-    // 空白で区切った語。
-    let mut at = 0;
-    for word in text.split(char::is_whitespace) {
-        let range = at..at + word.len();
-        at = range.end + text[range.end..].chars().next().map_or(0, char::len_utf8);
-        let url = ["http://", "https://"]
-            .iter()
-            .any(|scheme| word.len() > scheme.len() && word.starts_with(scheme));
-        if (url || is_email(word) || is_issue_key(word))
-            && !ranges
-                .iter()
-                .any(|r: &Range<usize>| r.start < range.end && range.start < r.end)
+    // 課題キーは前後の文字を問わない。左から探し、同じ位置で始まるものは一番長いキーを採る。
+    let mut start = 0;
+    while start < text.len() {
+        if let Some(len) = issue_key_len(&text[start..], keys)
+            && free(&ranges, &(start..start + len))
         {
-            ranges.push(range);
+            ranges.push(start..start + len);
+            start += len;
+        } else {
+            start += text[start..].chars().next().map_or(1, char::len_utf8);
         }
     }
     ranges.sort_by_key(|r| r.start);
     ranges
 }
 
-/// `[A-Z][A-Z0-9_]*-[0-9]+`。
-fn is_issue_key(word: &str) -> bool {
-    let Some((project, number)) = word.split_once('-') else {
-        return false;
-    };
-    project.starts_with(|c: char| c.is_ascii_uppercase())
-        && project
-            .chars()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
-        && !number.is_empty()
-        && number.chars().all(|c| c.is_ascii_digit())
+/// `text` の先頭の課題キー（`keys` のどれか + `-` + 数字）の長さ（バイト）。キーが重なるときは一番長いもの。
+fn issue_key_len(text: &str, keys: &[&str]) -> Option<usize> {
+    keys.iter()
+        .filter(|key| !key.is_empty())
+        .filter_map(|key| {
+            let number = text.strip_prefix(key)?.strip_prefix('-')?;
+            let digits = number.bytes().take_while(u8::is_ascii_digit).count();
+            (digits > 0).then_some(key.len() + 1 + digits)
+        })
+        .max()
 }
 
 /// `local@domain.tld` の形（ASCII の範囲だけを見る）。
@@ -858,5 +876,83 @@ impl StyleSheet for ColorStyleSheet {
 
     fn table_border(&self) -> Style {
         Style::new().fg(Color::Rgb(0x6e, 0x76, 0x81))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `autolink_ranges` が拾う範囲の文字列。
+    fn autolinks<'a>(text: &'a str, keys: &[&str]) -> Vec<&'a str> {
+        autolink_ranges(text, keys)
+            .into_iter()
+            .map(|r| &text[r])
+            .collect()
+    }
+
+    #[test]
+    fn autolink_ranges_picks_issue_keys_of_listed_projects_regardless_of_neighbors() {
+        let keys = ["BLCLI"];
+        for (text, expected) in [
+            ("BLCLI-1", vec!["BLCLI-1"]),
+            ("BLCLI-99999999", vec!["BLCLI-99999999"]),
+            ("BLCLI-1a", vec!["BLCLI-1"]),
+            ("課題BLCLI-1を参照", vec!["BLCLI-1"]),
+            ("aBLCLI-1", vec!["BLCLI-1"]),
+            ("XBLCLI-1", vec!["BLCLI-1"]),
+            ("BLCLI-a1", vec![]),
+            ("BLCLI-aaa", vec![]),
+            ("blcli-1", vec![]),
+            ("ISO-9001", vec![]),
+            ("[[ISO-9001]]", vec![]),
+            ("BLCLI-1 と BLCLI-2", vec!["BLCLI-1", "BLCLI-2"]),
+        ] {
+            assert_eq!(autolinks(text, &keys), expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn autolink_ranges_takes_longest_key_among_leftmost_matches() {
+        assert_eq!(
+            autolinks("BLCLI-1 CLI-2", &["CLI", "BLCLI"]),
+            ["BLCLI-1", "CLI-2"]
+        );
+        assert_eq!(autolinks("BLCLI-1", &["BLCLI", "CLI"]), ["BLCLI-1"]);
+        // `BL-` の後ろが数字でないときは、その中の `CLI-1` を採る。
+        assert_eq!(autolinks("BLCLI-1", &["BL", "CLI"]), ["CLI-1"]);
+    }
+
+    #[test]
+    fn autolink_ranges_picks_no_issue_keys_without_projects() {
+        assert!(autolinks("BLCLI-1 [[BLCLI-1]]", &[]).is_empty());
+    }
+
+    #[test]
+    fn autolink_ranges_colors_bracketed_issue_key_with_brackets() {
+        let keys = ["BLCLI"];
+        assert_eq!(autolinks("x[[BLCLI-1]]y", &keys), ["[[BLCLI-1]]"]);
+        assert_eq!(autolinks("[[[BLCLI-1]]", &keys), ["[[BLCLI-1]]"]);
+        // 中身が課題キーちょうどでなければ括弧は含めない。
+        assert_eq!(autolinks("[[aBLCLI-1]]", &keys), ["BLCLI-1"]);
+        assert!(autolinks("[[Home]]", &keys).is_empty());
+    }
+
+    #[test]
+    fn autolink_ranges_keeps_url_and_email_words_and_skips_issue_keys_inside() {
+        let keys = ["BLCLI"];
+        assert_eq!(
+            autolinks("見て https://example.com/view/BLCLI-1 と", &keys),
+            ["https://example.com/view/BLCLI-1"]
+        );
+        assert_eq!(
+            autolinks(
+                "http://a.example a.b@example.com BLCLI-1@example.com",
+                &keys
+            ),
+            ["http://a.example", "a.b@example.com", "BLCLI-1@example.com"]
+        );
+        // 前後が空白でない URL・メールアドレスは今のまま拾わない。
+        assert!(autolinks("xhttps://a.example (a@example.com)", &[]).is_empty());
     }
 }
