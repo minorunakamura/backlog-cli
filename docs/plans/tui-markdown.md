@@ -1,10 +1,23 @@
-# bl TUI の Markdown の本文の表示を leaf に寄せる（2026-12-06 改訂、同日リストの字下げを再改訂）
+# bl TUI の Markdown の本文の表示を leaf に寄せる（2026-12-06 改訂、同日リストの字下げを再改訂、2026-12-07 コードブロックの言語を再改訂）
 
 ## 目的
 
 `bl` の詳細の本文とコメントの本文（Markdown のプロジェクト）を、[leaf](https://github.com/RivoLink/leaf) のように記号の少ない読みやすい表示にし、Backlog の Web 画面の解釈（[テキスト整形のルール（Markdown記法）](https://help-center.backlog.com/%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88%E6%95%B4%E5%BD%A2%E3%81%AE%E3%83%AB%E3%83%BC%E3%83%AB%EF%BC%88Markdown%E8%A8%98%E6%B3%95%EF%BC%89-6a1d4d7f3abb3ada78c5658a)）に合わせる。
 
-入力: ユーザーの依頼（2026-12-05）、2026-12-05 承認の Plan（このファイルの前の版。改訂で上書きし、必要な内容はこの版に含めた）、`docs/designs/backlog-cli.md` の「本文の表示」>「Markdown の見た目（2026-12-05 決定）」（未 commit）、Work Item #54 の Implementation の `REPLAN_REQUIRED`（2026-12-06。ユーザーの目視 M7 の指摘）、leaf でのリストの表示のスクリーンショット（ユーザー提供。下の「リスト」に形を書き写した）、Work Item #56 の Implementation の `REPLAN_REQUIRED`（2026-12-06。番号付きのリストの字下げを箇条書きに合わせたいユーザー要望）。
+入力: ユーザーの依頼（2026-12-05）、2026-12-05 承認の Plan（このファイルの前の版。改訂で上書きし、必要な内容はこの版に含めた）、`docs/designs/backlog-cli.md` の「本文の表示」>「Markdown の見た目（2026-12-05 決定）」（未 commit）、Work Item #54 の Implementation の `REPLAN_REQUIRED`（2026-12-06。ユーザーの目視 M7 の指摘）、leaf でのリストの表示のスクリーンショット（ユーザー提供。下の「リスト」に形を書き写した）、Work Item #56 の Implementation の `REPLAN_REQUIRED`（2026-12-06。番号付きのリストの字下げを箇条書きに合わせたいユーザー要望）、Work Item #55 の Implementation の `REPLAN_REQUIRED`（2026-12-06。C7 の目視で、TypeScript と C# のコードブロックの色付けを #55 に含めたいユーザー判断）。
+
+## 2026-12-07 再計画 3（#55。下の各節より優先する）
+
+| 変更 | 前の版 | 改訂 | 理由 |
+| --- | --- | --- | --- |
+| 文法の集合 | syntect の同梱の文法（`default-syntaxes`、75 個）。TypeScript がなく、`csharp` では C# が見つからない | crate `two-face`（`default-features = false`、`features = ["syntect-fancy"]`）の文法の集合（`two_face::syntax::extra_newlines()`、221 個）を、syntect の同梱の文法の代わりに使う。syntect の `default-syntaxes` は外してよい（使わないなら外す。Implementation が決める） | ユーザー判断（2026-12-07。two-face を採用） |
+| 新しい crate | syntect だけ | syntect と two-face の 2 つ。どちらも C の依存（Oniguruma）を入れない（`regex-fancy`） | 同上 |
+| 言語名 | info string の最初の語が syntect で見つかれば色付け | 最初の語を別名の表で置き換えてから文法の集合で探す。別名の表は `csharp` → C# の 1 つだけ（大文字小文字を区別しない）。`ts`/`typescript`/`tsx`/`cs`/`c#` は表なしで見つかる。言語名の行には原文の語をそのまま出す | ユーザー判断（別名は最小。要望が出たら足す） |
+| 大きさ・時間 | 計測して設計書に記録 | 同じく計測して記録し、上限は設けない。TypeScript の最初の色付けの遅れ（Probe で 200 行約 0.17〜0.32 秒）も許容して記録する | ユーザー判断 |
+
+副次的に、two-face にある他の言語（`toml`、`kotlin`、`swift`、`dockerfile`、`vue`、`fish` など）も色付く。これは許容し、個別には保証しない。配色（`base16-ocean.dark`、syntect の同梱）、背景・余白・言語名の行・折り返し・保持・`NO_COLOR` などその他の #55 の決定は変えない。
+
+Probe（2026-12-07、一時ディレクトリ、syntect 5.3.0 + two-face 0.5.3+bat-0.27.0、`syntect-fancy`）: 上の言語名がすべて見つかり（`csharp` は two-face でも見つからない。`jsx`、`powershell` もない）、TS・TSX・C# のコードが複数の前景色で色付けされ、`cargo tree` に `onig` は入らない。文法と配色だけの最小のバイナリは 1.01 MB から 1.64 MB、文法の読み込みは 0.9 ms から 1.7 ms。two-face は MIT OR Apache-2.0（文法ごとのライセンスは crate の `acknowledgement` にある）。
 
 ## 2026-12-06 再計画 2（#56。下の各節より優先する）
 
@@ -34,7 +47,7 @@
 | --- | --- | --- |
 | 段落の中の改行 | 改行する（Backlog の Web 画面と同じ） | 同じ |
 | 見出し | `#` を出さず、レベルごとの色と太字。下線なし | `#` を残す |
-| 一番外のコードブロック（#55） | 本文の幅いっぱいに背景色、左右 1 桁の余白、上の行に言語名、下に背景だけの空行 1 行。長い行は自前で折り返す。行番号なし。言語名があれば syntect で色付け | 今と同じ ```` ``` ```` の行で囲む |
+| 一番外のコードブロック（#55） | 本文の幅いっぱいに背景色、左右 1 桁の余白、上の行に言語名、下に背景だけの空行 1 行。長い行は自前で折り返す。行番号なし。言語名（別名の表で置き換えた後）が two-face の文法の集合で見つかれば syntect で色付け（再計画 3） | 今と同じ ```` ``` ```` の行で囲む |
 | 一番外の区切り線 | 本文の幅いっぱいの `─` | 同じ形 |
 | 一番外のリスト（新しい Work Item） | 記号 `●`（深さ 1）`○`（深さ 2）`▸`（深さ 3 以上）、番号は `1.` の形で色付き。続きの行・段落・入れ子・幅での折り返しは 2 桁の字下げ（番号の幅によらない） | 同じ形（色なし） |
 | 引用 | `>` を残し、色だけ変える | 同じ形 |
@@ -105,7 +118,7 @@ Backlog は「前後をスペースで区切られた URL やメールアドレ�
 ### 変えない決定（前の版のまま）
 
 - 自前で描くのは一番外のコードブロック・区切り線・リスト。引用の中のものは `tui-markdown` の表示のまま。
-- syntect は直接の依存にし、`regex-fancy`（pure Rust）を使う。`tui-markdown` の `highlight-code` は有効にしない（#55）。
+- syntect は直接の依存にし、`regex-fancy`（pure Rust）を使う。`tui-markdown` の `highlight-code` は有効にしない（#55）。文法の集合は two-face（再計画 3）。
 - 色は truecolor の端末を前提にした固定の値。Backlog 記法のプロジェクトの本文（原文のまま）は変えない。
 
 ### 確認済みの事実
@@ -118,11 +131,12 @@ Backlog は「前後をスペースで区切られた URL やメールアドレ�
 ## 制約・対象外
 
 - 対象外: leaf の取り込み・移植、引用の中のリスト・コードブロック・区切り線の自前の描画、リストの項目の中のコードブロック・区切り線の自前の描画、引用の `>` の置換、リンクを開く操作（OSC 8 を含む）・URL を隠すこと、参照リンクの解決、表のセルの結合、Wiki のページリンク、`#rev(...)` などの Backlog の拡張記法、Backlog 記法の変換、画像や参照先の取得、色の設定項目、ライトの配色、256 色への落とし込み、行番号。
-- 新しい crate は syntect だけ（#55）。`pulldown-cmark`（と必要なら `regex`）は `Cargo.lock` にある版を直接の依存にする。C の依存（Oniguruma）を入れない。
+- 新しい crate は syntect と two-face だけ（#55、再計画 3）。`pulldown-cmark`（と必要なら `regex`）は `Cargo.lock` にある版を直接の依存にする。C の依存（Oniguruma）を入れない。
 - 既存の動作（制御文字の無害化。文字参照から戻った制御文字の再無害化を含む、タブの置換、`NO_COLOR`、本文のスクロールの上限を描画と同じ規則で数えること、Backlog 記法は原文）は変えない。
 - 書込みはしない（表示だけ）。実 Backlog での確認で作る課題は Feature Map の節で決めた件数だけ（開発用スペース、`[bl-verify]` の件名）。public の repository なので、スペース URL、課題へのリンク、スクリーンショット、プロジェクトキーを文書に入れない。
 - 作業ツリーの未コミットの変更（`src/tui/markdown.rs`、`src/tui/view.rs`、`src/tui.rs`、`Cargo.toml`、`Cargo.lock`、`README.md`、`docs/designs/backlog-cli.md`、Feature Map、このファイル）は #54 の部分実装として保持し、その上で続ける。commit・stash・破棄を独断でしない。
 - 再計画 2 の時点（#54 は commit 済み）の作業ツリーの未コミットの変更（`src/tui/markdown.rs`、`src/tui/view.rs`、`README.md`、`docs/designs/backlog-cli.md`、Feature Map、このファイル）は #56 の部分実装（テスト 160 件通過）として保持し、字下げの変更をその上に積む。commit・stash・破棄を独断でしない。
+- 再計画 3 の時点（#56 は commit 済み）の作業ツリーの未コミットの変更（`Cargo.toml`、`Cargo.lock`、`src/tui/markdown.rs`、`src/tui/view.rs`、`README.md`、`docs/designs/backlog-cli.md`、Feature Map、このファイル）は #55 の部分実装として保持し、two-face の変更をその上に積む。commit・stash・破棄を独断でしない。
 
 ## 実装方針
 
@@ -144,7 +158,21 @@ Backlog は「前後をスペースで区切られた URL やメールアドレ�
 
 ### #55
 
-変えない（Issue #55 の What to build のとおり。一番外のコードブロックを片に分けて自前で描き、`NO_COLOR` では `tui-markdown` に任せる）。リストの項目の中のコードブロックは対象外（今の表示）。
+Issue #55 の What to build のとおり（一番外のコードブロックを片に分けて自前で描き、`NO_COLOR` では `tui-markdown` に任せる）。リストの項目の中のコードブロックは対象外（今の表示）。
+
+再計画 3: 作業ツリーの #55 の部分実装（正式なチェック通過、Feature Map の C1〜C6 確認済み、C7 未）を保持し、その上に積む。
+
+9. `Cargo.toml` に `two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }` を足し、理由のコメントを書く。syntect の features は two-face と矛盾しないようにする（`regex-fancy` のまま。`default-syntaxes` を使わなければ外す）。
+10. `src/tui/markdown.rs` の `SYNTAX_SET` を `two_face::syntax::extra_newlines()` にする（1 回だけ読むのは今のまま）。言語名を探す前に別名の表（`csharp` → `cs` などの C# が見つかる語。大文字小文字を区別しない）で置き換える。配色は今の `ThemeSet::load_defaults()` のまま。
+11. 計測をやり直す: 作業ツリーの今の版（syntect の同梱の文法）と two-face の版で、`cargo build --release --locked` の clean からのビルド時間と `target/release/bl` の大きさ、ts・cs の 200 行の最初の色付けの時間（release、一度だけ）を測り、設計書の「確認済みの事実」の #55 の計測を書き換える（前の計測の数値は比較の起点として残してよい）。
+
+**文書（再計画 3）**
+
+| 文書 | 更新 |
+| --- | --- |
+| `docs/designs/backlog-cli.md` | 「Markdown の見た目」の表と箇条書きの syntect の記述を two-face の文法の集合と別名の表に直す。「実装で確かめたこと」（#55）、「決定と理由」の syntect の行（two-face を足した理由と代償: 大きさ、最初の色付けの遅れ）、「確認済みの事実」の計測、`最終更新` |
+| `README.md` | 「言語名が分かれば文字に色を付ける」の近くに、TypeScript・C# を含むことを短く足す（必要なら） |
+| Feature Map の #55 の節 | 動作の説明（two-face と別名）、下の「実 Backlog と実端末での確認」の再計画 3 のケースと期待、証拠、自動テストの名前の一覧 |
 
 **文書**
 
@@ -191,7 +219,13 @@ Backlog は「前後をスペースで区切られた URL やメールアドレ�
 | 実 Backlog の課題とコメントでの表示（100 列と 140 列、`NO_COLOR=1`）、スクロール、`q` で終了 | 各 | herdr-app の pane での実操作（Agent。Feature Map の節） |
 | 色と読みやすさ、leaf との見比べ、最終受入 | 各 | ユーザー（truecolor の端末で目視） |
 
-コードブロック（#55）の保証は Issue #55 の Acceptance criteria と Verification のとおり（この改訂で変えない）。
+コードブロック（#55）の保証は Issue #55 の Acceptance criteria と Verification のとおり。再計画 3 で次を足す（期待を弱めない）。
+
+| 対象 | Work Item | 確かめ方 |
+| --- | --- | --- |
+| `ts`・`typescript`・`tsx`・`cs`・`c#`・`csharp`（と大文字の `CSharp`）のコードブロックが複数の前景色で色付けされる。`csharp` と `cs` の色が同じ。言語名の行は原文の語のまま。見つからない言語名（`no-such-language`）は今のまま単色 | #55 | 自動テスト（`markdown_code_block_is_highlighted_only_for_a_known_language` を広げるか、隣にテストを足す。`body_text` の `Text` の span の `fg`） |
+| `Cargo.lock` に `onig`/`onig_sys` が入らない | #55 | `cargo tree -i onig` が見つからない（Implementation の確認と record） |
+| 大きさ・ビルド時間・最初の色付けの時間 | #55 | 計測（上の実装方針 11）。上限なし、記録だけ |
 
 ### 保証しないこと
 
@@ -221,6 +255,7 @@ cargo test --locked --all-targets
 - #54 の期待（Agent）: Feature Map の #54 の節（作業ツリー）の M1〜M6 の期待を保ち、次を直す。参照リンクは `参照 [参照][r] の段落` と `[r]: https://example.com/r` の行が文字のまま出る。自動リンクの行の文字が変わらない（色は `hc read` で見えないので自動テストが保証）。`[タイトル]` が表の `└` の行の後の行に出る。リストは今の表示（`- `）。
 - リストの期待（Agent）: 手本の例が `●`/`○`/`▸` と `1.` で、続きの行・段落・入れ子が 2 桁ずつ字下げされる（番号付きも `  1. 箇条書き2-1`、`    1. 箇条書き2-1-1`。100 列と 140 列）。長い項目の折り返した行も字下げされる。`NO_COLOR=1` で同じ形。最後までスクロールでき、`q` で終了する。
 - 色・読みやすさはユーザーが目視する。
+- 再計画 3（#55）: Feature Map の #55 の節の課題 M に、```` ```ts ````、```` ```tsx ````、```` ```csharp ````、```` ```cs ```` の短いコードブロック（各数行）を含むコメントを 1 件だけ足す（新しい課題は作らない。本文は Feature Map の節に書く。前の run の C1〜C6 の観測は、そのコメントが末尾に増えることでコメントの期待（C2 の最後の行など）が変わるなら節の期待を直して、C1〜C6 を作業ツリーの最終の版で再実行する）。Agent の期待: 詳細のコメントに 4 つのコードブロックが言語名の行（`ts`、`tsx`、`csharp`、`cs`）と余白の形で出る（色は `hc read` で見えないので自動テストが保証）。ユーザーの C7: TS・TSX・C#（`csharp` と `cs`）のコードに色があり読めることを含めて目視し、Plan 全体の最終受入をする。
 
 ### 検証 Skill
 
@@ -229,7 +264,7 @@ cargo test --locked --all-targets
 - 分担: Worker は実装、正式なチェック、Feature Map の節の更新と実行。Root はその節を自分で実行して期待結果と照合し、証拠と後始末を確かめる。ユーザーは色と読みやすさの目視と最終受入。Worker の実行を Root の確認の代わりにせず、Agent の確認をユーザーの担当分の代わりにしない。
 - 証拠は `.pi/verification-evidence/<run>/`（git 管理外）。API key とスペース URL を含めない。
 
-**Implementation の裁量**: Implementation の Root は、その時点の手段を確かめ直し、上の保証の対象と期待結果を保ったまま、手順と小さな helper を具体化して補ってよい。ここに書いていない helper や節の追加だけでは再計画を求めない。API key、herdr-app の pane、権限が足りない、追加の install や利用者の環境の変更が要る、安全に分離して操作できないときは、理由と再開の条件を示して BLOCKED で止まる。保証の対象、期待結果、設計の決定（表の各要素の表示、自前で描く範囲、自動リンクの規則、参照リンクを解決しないこと、syntect と `regex-fancy`、`highlight-code` を使わない）を変える必要があれば再計画に戻る。成立しなかった手順を成功として扱わない。
+**Implementation の裁量**: Implementation の Root は、その時点の手段を確かめ直し、上の保証の対象と期待結果を保ったまま、手順と小さな helper を具体化して補ってよい。ここに書いていない helper や節の追加だけでは再計画を求めない。API key、herdr-app の pane、権限が足りない、追加の install や利用者の環境の変更が要る、安全に分離して操作できないときは、理由と再開の条件を示して BLOCKED で止まる。保証の対象、期待結果、設計の決定（表の各要素の表示、自前で描く範囲、自動リンクの規則、参照リンクを解決しないこと、syntect と two-face と `regex-fancy`、別名の表は `csharp` だけ、`highlight-code` を使わない）を変える必要があれば再計画に戻る。成立しなかった手順を成功として扱わない。
 
 ## リスク
 
@@ -239,4 +274,5 @@ cargo test --locked --all-targets
 | リストで片を分けると、脚注の定義がリストの外と中に分かれる | 今の脚注の片の仕組みをリストの片にも使う。テストに入れる |
 | 自前の折り返しと ratatui の折り返しが違い、スクロールの上限がずれる | 自前で折り返した行を幅以下にする。スクロールのテストで保証する |
 | 自動リンクの誤検出（`ISO-9001` のような語） | 規則どおりの範囲として許容する（色だけで文字は変えない） |
+| two-face の TypeScript の文法が `regex-fancy` で一部の構文の色付けに失敗する、または遅い | 失敗した行から後ろは単色にする今の処理を保つ。自動テストで色が付くことを確かめ、最初の色付けの時間を記録する（上限なし） |
 | 背景色・見出しの色が利用者の端末で見分けにくい | ユーザーの目視で確かめ、色の値を直す（固定の色の範囲） |
