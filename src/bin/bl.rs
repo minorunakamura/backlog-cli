@@ -386,6 +386,9 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
         Effect::OpenUrl { url } => Msg::BrowserOpened {
             result: open_url(&url),
         },
+        Effect::DownloadAttachment { key, id, name } => Msg::AttachmentDownloaded {
+            result: download_attachment(client, &key, id, &name),
+        },
         Effect::FetchCreateOptions {
             generation,
             project_id,
@@ -728,4 +731,163 @@ fn describe(err: &Error) -> String {
         ErrorKind::Network => "通信エラー",
     };
     format!("{label}: {}", err.message)
+}
+
+/// 添付を `$HOME/Downloads` に保存する。HOME がなければエラー。
+fn download_attachment(client: &Client, key: &str, id: u64, name: &str) -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .ok_or("保存できませんでした: HOME が設定されていません")?;
+    let path = format!("/issues/{}/attachments/{id}", api::path_segment(key));
+    save_new_file(&PathBuf::from(home).join("Downloads"), name, |file| {
+        client.download(&path, file).map_err(|e| describe(&e))
+    })
+}
+
+/// `dir` に添付の名前のファイルを新しく作り、`write` で書く。`dir` は作らない。
+/// 同じ名前があれば番号を付ける（`create_new` で開くので、競合しても上書きしない）。失敗したら書きかけを消す。
+fn save_new_file(
+    dir: &std::path::Path,
+    name: &str,
+    write: impl FnOnce(&mut std::fs::File) -> Result<(), String>,
+) -> Result<PathBuf, String> {
+    let name = download_file_name(name)?;
+    if !dir.is_dir() {
+        return Err(format!(
+            "保存できませんでした: 保存先がありません（{}）",
+            dir.display()
+        ));
+    }
+    for n in 0..u32::MAX {
+        let path = dir.join(numbered_file_name(name, n));
+        let mut file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(format!(
+                    "保存できませんでした: {} を作れません（{e}）",
+                    path.display()
+                ));
+            }
+        };
+        let result = write(&mut file).and_then(|_| {
+            file.sync_all()
+                .map_err(|e| format!("書込みに失敗しました（{e}）"))
+        });
+        return match result {
+            Ok(()) => Ok(path),
+            Err(message) => {
+                drop(file);
+                let _ = std::fs::remove_file(&path);
+                Err(format!("保存できませんでした: {message}"))
+            }
+        };
+    }
+    Err(format!(
+        "保存できませんでした: {name} の番号付きの名前が空いていません"
+    ))
+}
+
+/// 添付の名前から、保存するファイル名（`/` より後ろの最後の部分）を決める。空、`.`、`..` はエラー。
+fn download_file_name(name: &str) -> Result<&str, String> {
+    let last = name.rsplit('/').next().unwrap_or_default();
+    if matches!(last, "" | "." | "..") {
+        return Err(format!(
+            "保存できませんでした: 添付の名前（{name}）からファイル名を決められません"
+        ));
+    }
+    Ok(last)
+}
+
+/// 同じ名前があるときの `n` 番目の名前（`a.png` → `a (1).png`）。番号は拡張子の前に入れる。
+fn numbered_file_name(name: &str, n: u32) -> String {
+    match name.rsplit_once('.') {
+        _ if n == 0 => name.to_string(),
+        // 先頭のドットだけの名前（`.bashrc`）は拡張子なしとして扱う。
+        Some((stem, extension)) if !stem.is_empty() => format!("{stem} ({n}).{extension}"),
+        _ => format!("{name} ({n})"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_file_name_uses_only_the_last_part() {
+        assert_eq!(download_file_name("a/b/c.png"), Ok("c.png"));
+        assert_eq!(download_file_name("../x.png"), Ok("x.png"));
+        assert_eq!(download_file_name("c.png"), Ok("c.png"));
+        // `\` は区切りとして扱わない（`/` を含まないので保存先の外は指さない）。
+        assert_eq!(download_file_name("a\\b.png"), Ok("a\\b.png"));
+    }
+
+    #[test]
+    fn download_file_name_rejects_empty_dot_and_dot_dot() {
+        for name in ["dir/", "..", ".", "", "a/..", "a/."] {
+            assert!(download_file_name(name).is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn save_new_file_writes_the_content_and_numbers_instead_of_overwriting() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |data: &'static [u8]| {
+            move |file: &mut std::fs::File| {
+                use std::io::Write as _;
+                file.write_all(data).map_err(|e| e.to_string())
+            }
+        };
+        let first = save_new_file(dir.path(), "a/../b/c.png", write(b"one")).unwrap();
+        assert_eq!(first, dir.path().join("c.png"));
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        let second = save_new_file(dir.path(), "c.png", write(b"two")).unwrap();
+        assert_eq!(second, dir.path().join("c (1).png"));
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        assert_eq!(std::fs::read(&second).unwrap(), b"two");
+        let third = save_new_file(dir.path(), "c.png", write(b"3")).unwrap();
+        assert_eq!(third, dir.path().join("c (2).png"));
+    }
+
+    #[test]
+    fn save_new_file_does_not_create_a_missing_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("Downloads");
+        let err = save_new_file(&missing, "c.png", |_| Ok(())).unwrap_err();
+        assert!(err.contains("保存先がありません"), "{err}");
+        assert!(!missing.exists());
+    }
+
+    #[test]
+    fn save_new_file_removes_the_partial_file_on_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = save_new_file(dir.path(), "c.png", |file| {
+            use std::io::Write as _;
+            file.write_all(b"partial").unwrap();
+            Err("通信エラー: 途中で切れました".to_string())
+        })
+        .unwrap_err();
+        assert_eq!(err, "保存できませんでした: 通信エラー: 途中で切れました");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn save_new_file_rejects_a_name_outside_the_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(save_new_file(dir.path(), "a/..", |_| Ok(())).is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn numbered_file_name_puts_the_number_before_the_extension() {
+        assert_eq!(numbered_file_name("c.png", 0), "c.png");
+        assert_eq!(numbered_file_name("c.png", 1), "c (1).png");
+        assert_eq!(numbered_file_name("a.tar.gz", 1), "a.tar (1).gz");
+        assert_eq!(numbered_file_name("README", 2), "README (2)");
+        assert_eq!(numbered_file_name(".bashrc", 1), ".bashrc (1)");
+    }
 }

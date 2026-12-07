@@ -1625,9 +1625,10 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
     }
     let line = match (&state.error, state.focus) {
         (Some(message), _) => Line::styled(format!(" {}", one_line(message)), style.error),
-        (None, _) if state.search.is_none() && state.notice.is_some() => {
-            Line::raw(format!(" {}", state.notice.as_deref().unwrap_or_default()))
-        }
+        (None, _) if state.search.is_none() && state.notice.is_some() => Line::raw(format!(
+            " {}",
+            one_line(state.notice.as_deref().unwrap_or_default())
+        )),
         (None, _)
             if state
                 .search
@@ -1653,7 +1654,20 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
             Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了")
         }
         (None, Focus::Projects) => Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了"),
-        (None, _) if state.links.is_some() => Line::raw(" ↑↓選択 Enter開く Esc閉じる Ctrl+C終了"),
+        (None, _) if state.links.is_some() => {
+            let attachment = state.links.as_ref().is_some_and(|p| {
+                matches!(
+                    p.links.get(p.cursor).map(|l| &l.target),
+                    Some(LinkTarget::Attachment { .. })
+                )
+            });
+            let download = if attachment {
+                " dダウンロード"
+            } else {
+                ""
+            };
+            Line::raw(format!(" ↑↓選択 Enter開く{download} Esc閉じる Ctrl+C終了"))
+        }
         (None, Focus::Issues) => Line::raw(
             " ↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了",
         ),
@@ -3245,6 +3259,30 @@ mod tests {
             "{screen}"
         );
         assert!(screen.contains("x…│"), "{screen}");
+        // 保存の結果は、ポップアップを開いたまま下の行に出す（名前は無害化する）。
+        state.update(Msg::AttachmentDownloaded {
+            result: Ok("/d/a\u{1b}.png".into()),
+        });
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> 画像: a\\u{1b}.png  "), "{screen}");
+        assert_eq!(footer_line(&screen), " 保存しました: /d/a\\u{1b}.png");
+        // 次のキーで消え、添付の画像の行だけ dダウンロード を案内する。
+        press(&mut state, KeyCode::Char('k'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert_eq!(
+            footer_line(&screen),
+            " ↑↓選択 Enter開く dダウンロード Esc閉じる Ctrl+C終了",
+            "{screen}"
+        );
+        for _ in 0..2 {
+            press(&mut state, KeyCode::Char('j'));
+            let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+            assert_eq!(
+                footer_line(&screen),
+                " ↑↓選択 Enter開く Esc閉じる Ctrl+C終了",
+                "{screen}"
+            );
+        }
     }
 
     #[test]
