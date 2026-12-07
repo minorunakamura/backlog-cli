@@ -6,7 +6,8 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use pulldown_cmark::{
-    CodeBlockKind, Event, LinkType, Options as ParseOptions, Parser, Tag, TagEnd,
+    BrokenLink, CodeBlockKind, CowStr, Event, LinkType, Options as ParseOptions, Parser, Tag,
+    TagEnd,
 };
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span, Text};
@@ -16,7 +17,7 @@ use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 use tui_markdown::StyleSheet;
 
-use super::state::{BodyLink, LinkTarget};
+use super::state::{Attachment, BodyLink, LinkTarget};
 use super::view::TAB;
 use crate::sanitize::sanitize;
 
@@ -564,17 +565,20 @@ fn issue_key_len(text: &str, keys: &[&str]) -> Option<usize> {
 /// 本文のリンクの一覧（`l`）。行き先が同じものは 1 件にまとめ、本文に出た順に並べる。開いている課題 `opened_key` は出さない。
 /// `markdown` なら Markdown として読み、偽（Backlog 記法）なら原文にそのまま規則を当てる。`keys` は取得済みのプロジェクトのキー、
 /// `space_url` は同じスペースの課題の URL（`<space_url>/view/<課題キー>`）を課題として扱うための基底。
+/// `attachments` は開いている課題の添付。
 pub(super) fn body_links(
     body: &str,
     markdown: bool,
     keys: &[&str],
     space_url: &str,
     opened_key: &str,
+    attachments: &[Attachment],
 ) -> Vec<BodyLink> {
     let mut links = Links {
         keys,
         space_url,
         opened_key,
+        attachments,
         list: Vec::new(),
     };
     if !markdown {
@@ -584,13 +588,24 @@ pub(super) fn body_links(
     // コードとリンクの外の文字をつなげて `autolink_ranges` を当てる。コードとリンクの位置には空白でない印を置き、
     // 表示と同じく前後の語とつながったまま扱う（印を含む URL の語は拾わない）。ブロックの境目は改行。
     let mut free = String::new();
-    // Markdown のリンク（`free` での位置、行き先、添える文字）。
-    let mut marked: Vec<(usize, String, Option<String>)> = Vec::new();
+    // Markdown のリンクと画像（`free` での位置、行き先、添える文字）。
+    let mut marked: Vec<(usize, Mark)> = Vec::new();
     // 開いているリンク（行き先、添える文字、文字を添えるか）。
     let mut link: Option<(String, String, bool)> = None;
     let mut in_code_block = false;
     let source = unresolve_reference_definitions(body);
-    for event in Parser::new_ext(&source, parse_options()) {
+    // 定義のない `![..][名前]` は、名前が添付と一致するときだけ画像にする（行き先は名前）。
+    // `[参照][r]` は今のまま解決しない（callback はリンクか画像かを言わないので、`!` で始まるかで見分ける）。
+    let attachment_image = |broken: BrokenLink<'_>| {
+        let name = broken.reference.as_ref();
+        (broken.link_type == LinkType::Reference
+            && source[broken.span.clone()].starts_with('!')
+            && attachments.iter().any(|a| a.name == name))
+        .then(|| (CowStr::from(name.to_string()), CowStr::from("")))
+    };
+    let parser =
+        Parser::new_with_broken_link_callback(&source, parse_options(), Some(attachment_image));
+    for event in parser {
         match event {
             Event::Start(Tag::Link {
                 link_type,
@@ -604,8 +619,15 @@ pub(super) fn body_links(
             Event::End(TagEnd::Link) => {
                 if let Some((url, label, labeled)) = link.take() {
                     let label = Some(label.trim().to_string()).filter(|l| labeled && !l.is_empty());
-                    marked.push((free.len(), url, label));
+                    marked.push((free.len(), Mark::Link { url, label }));
                     free.push(EXCLUDED);
+                }
+            }
+            // 画像は今までどおりブロックの境目として扱い、alt の文字も今までどおり読む。リンクの中の画像も拾う。
+            Event::Start(Tag::Image { dest_url, .. }) if !in_code_block => {
+                marked.push((free.len(), Mark::Image(dest_url.to_string())));
+                if link.is_none() {
+                    free.push('\n');
                 }
             }
             Event::Start(Tag::CodeBlock(_)) => in_code_block = true,
@@ -653,15 +675,23 @@ pub(super) fn body_links(
         .filter(|r| !free[r.clone()].contains(EXCLUDED));
     let mut marked = marked.into_iter().peekable();
     for range in words {
-        while let Some((_, url, label)) = marked.next_if(|(at, _, _)| *at < range.start) {
-            links.push_url(&url, label);
+        while let Some((_, mark)) = marked.next_if(|(at, _)| *at < range.start) {
+            links.push_mark(mark);
         }
         links.push_words(&free, [range]);
     }
-    for (_, url, label) in marked {
-        links.push_url(&url, label);
+    for (_, mark) in marked {
+        links.push_mark(mark);
     }
     links.list
+}
+
+/// `body_links` で集める、Markdown のリンクと画像の行き先。
+enum Mark {
+    /// `[文字](URL)` などのリンク。`label` は添える文字。
+    Link { url: String, label: Option<String> },
+    /// `![..](行き先)` と、添付と一致する `![..][名前]`（行き先は名前）。
+    Image(String),
 }
 
 /// `body_links` で、コードとリンクの位置に置く印（空白でない文字）。
@@ -672,10 +702,32 @@ struct Links<'a> {
     keys: &'a [&'a str],
     space_url: &'a str,
     opened_key: &'a str,
+    attachments: &'a [Attachment],
     list: Vec<BodyLink>,
 }
 
 impl Links<'_> {
+    fn push_mark(&mut self, mark: Mark) {
+        match mark {
+            Mark::Link { url, label } => self.push_url(&url, label),
+            Mark::Image(dest) => self.push_image(&dest),
+        }
+    }
+
+    /// 画像を足す。行き先が添付の名前と完全に一致すれば添付の画像、`http`・`https` の URL なら外部の画像。
+    /// どちらでもなければ足さない。
+    fn push_image(&mut self, dest: &str) {
+        if let Some(a) = self.attachments.iter().find(|a| a.name == dest) {
+            let target = LinkTarget::Attachment {
+                id: a.id,
+                name: a.name.clone(),
+            };
+            self.push(target, None);
+        } else if is_web_url(dest) && !dest.chars().any(char::is_control) {
+            self.push(LinkTarget::Image(dest.to_string()), None);
+        }
+    }
+
     /// `text` の自動リンクの語（`autolink_ranges` の範囲）のうち、URL と課題キー（`[[KEY-1]]` を含む）を足す。
     /// メールアドレスは足さない。
     fn push_words(&mut self, text: &str, ranges: impl IntoIterator<Item = Range<usize>>) {
@@ -1084,6 +1136,117 @@ mod tests {
         }
     }
 
+    fn attachment(id: u64, name: &str) -> Attachment {
+        Attachment {
+            id,
+            name: name.to_string(),
+            size: 100,
+        }
+    }
+
+    fn image(id: u64, name: &str) -> BodyLink {
+        BodyLink {
+            target: LinkTarget::Attachment {
+                id,
+                name: name.to_string(),
+            },
+            label: None,
+        }
+    }
+
+    #[test]
+    fn body_links_mixes_images_with_links_in_body_order_and_lists_an_attachment_once() {
+        let attachments = [attachment(11, "a.png"), attachment(12, "b.png")];
+        let body = "BLCLI-2 ![x](b.png) https://a.example/x \
+                    ![外](https://img.example/c.png) [資料](https://d.example) ![y][a.png] ![z][b.png] \
+                    ![w](none.png) ![v](ftp://img.example/e.png)";
+        assert_eq!(
+            body_links(body, true, &["BLCLI"], SPACE, "BLCLI-1", &attachments),
+            [
+                issue("BLCLI-2"),
+                image(12, "b.png"),
+                url("https://a.example/x", None),
+                BodyLink {
+                    target: LinkTarget::Image("https://img.example/c.png".to_string()),
+                    label: None,
+                },
+                url("https://d.example", Some("資料")),
+                image(11, "a.png"),
+            ]
+        );
+    }
+
+    #[test]
+    fn body_links_keeps_other_references_unresolved_and_matches_names_case_sensitively() {
+        let attachments = [attachment(11, "a.png")];
+        let body = "[参照][a.png] [a.png] ![a.png] ![x][A.PNG] ![y][a.png][] BLCLI-2";
+        assert_eq!(
+            body_links(body, true, &["BLCLI"], SPACE, "BLCLI-1", &attachments),
+            [image(11, "a.png"), issue("BLCLI-2")]
+        );
+        // 画像の名前を拾わせるために参照リンクの読み方を変えない（`[BLCLI-3][a.png]` はリンクにならず、中の課題キーを拾う）。
+        assert_eq!(
+            body_links(
+                "[BLCLI-3][a.png]",
+                true,
+                &["BLCLI"],
+                SPACE,
+                "BLCLI-1",
+                &attachments
+            ),
+            [issue("BLCLI-3")]
+        );
+        // `!` をエスケープすると画像ではない。
+        assert_eq!(
+            body_links(r"\![x][a.png]", true, &[], SPACE, "", &attachments),
+            []
+        );
+        // リンクの中の画像も拾う。
+        assert_eq!(
+            body_links(
+                "[![x][a.png]](https://link.example)",
+                true,
+                &[],
+                SPACE,
+                "",
+                &attachments
+            ),
+            [image(11, "a.png"), url("https://link.example", Some("x"))]
+        );
+    }
+
+    #[test]
+    fn body_links_picks_images_in_lists_quotes_and_sentences_but_not_in_code() {
+        let attachments = [
+            attachment(11, "a.png"),
+            attachment(12, "b.png"),
+            attachment(13, "c.png"),
+            attachment(14, "d.png"),
+        ];
+        let body = "- 項目 ![x][a.png]\n\n> 引用 ![y](b.png)\n\n文の途中![z][c.png]の画像\n\n\
+                    `![c][d.png]`\n\n```\n![c](d.png)\n```";
+        assert_eq!(
+            body_links(body, true, &[], SPACE, "", &attachments),
+            [image(11, "a.png"), image(12, "b.png"), image(13, "c.png")]
+        );
+    }
+
+    #[test]
+    fn body_links_of_backlog_notation_pick_no_images() {
+        let attachments = [attachment(11, "a.png")];
+        assert_eq!(
+            body_links(
+                "![x][a.png] ![y](a.png) #image(a.png) https://a.example",
+                false,
+                &[],
+                SPACE,
+                "",
+                &attachments,
+            ),
+            [url("https://a.example", None)]
+        );
+    }
+
     #[test]
     fn body_links_lists_issue_keys_once_in_order_without_the_opened_issue() {
         assert_eq!(
@@ -1093,6 +1256,7 @@ mod tests {
                 &["BLCLI"],
                 SPACE,
                 "BLCLI-1",
+                &[],
             ),
             [issue("BLCLI-2"), issue("BLCLI-3")]
         );
@@ -1103,7 +1267,7 @@ mod tests {
         let body = "見て https://a.example/x と [資料](https://b.example/y) と a.b@example.com\n\n\
                     [最初](https://a.example/x) https://b.example/y [次](https://b.example/y) BLCLI-1";
         assert_eq!(
-            body_links(body, true, &["BLCLI"], SPACE, "BLCLI-9"),
+            body_links(body, true, &["BLCLI"], SPACE, "BLCLI-9", &[]),
             [
                 url("https://a.example/x", Some("最初")),
                 url("https://b.example/y", Some("資料")),
@@ -1119,7 +1283,7 @@ mod tests {
              {SPACE}/view/BLCLI-1 {SPACE}/view/ISO-1 {SPACE}/view/BLCLI-5a https://other.example/view/BLCLI-6"
         );
         assert_eq!(
-            body_links(&body, true, &["BLCLI"], SPACE, "BLCLI-1"),
+            body_links(&body, true, &["BLCLI"], SPACE, "BLCLI-1", &[]),
             [
                 issue("BLCLI-2"),
                 issue("BLCLI-3"),
@@ -1141,7 +1305,7 @@ mod tests {
                     [m](mailto:a@example.com) [f](ftp://f.example) [c](https://c.example/%0a) \
                     [x](https://x.example/\u{1b}) https://ok.example/\u{7} BLCLI-4 <https://auto.example>";
         assert_eq!(
-            body_links(body, true, &["BLCLI"], SPACE, "BLCLI-9"),
+            body_links(body, true, &["BLCLI"], SPACE, "BLCLI-9", &[]),
             [
                 url("https://c.example/%0a", Some("c")),
                 issue("BLCLI-4"),
@@ -1155,7 +1319,7 @@ mod tests {
         let body = "BLCLI-2 [[BLCLI-3]] {code}BLCLI-4{/code} https://a.example a@example.com \
                     [[リンク>https://b.example]] BLCLI-2 ISO-9001";
         assert_eq!(
-            body_links(body, false, &["BLCLI"], SPACE, "BLCLI-1"),
+            body_links(body, false, &["BLCLI"], SPACE, "BLCLI-1", &[]),
             [
                 issue("BLCLI-2"),
                 issue("BLCLI-3"),

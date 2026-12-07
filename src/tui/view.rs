@@ -980,7 +980,7 @@ fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
     frame.render_stateful_widget(list, list_area, &mut list_state);
 }
 
-/// リンクの一覧のポップアップ（`l`）。本文の領域の中央に重ねる。課題は課題キー、URL は URL、`[文字](URL)` は `文字 (URL)`。
+/// リンクの一覧のポップアップ（`l`）。本文の領域の中央に重ねる。課題は課題キー、URL は URL、`[文字](URL)` は `文字 (URL)`、画像は `画像: …`。
 /// 他人が書いた文字列なので無害化して 1 行にし、幅に入らなければ末尾を `…` にする。
 fn draw_links(frame: &mut Frame, popup: &LinkPopup, body: Rect, style: &Styles) {
     let rows = u16::try_from(popup.links.len()).unwrap_or(u16::MAX);
@@ -1006,11 +1006,13 @@ fn draw_links(frame: &mut Frame, popup: &LinkPopup, body: Rect, style: &Styles) 
     frame.render_stateful_widget(list, inner, &mut list_state);
 }
 
-/// リンクの一覧の1行の文字（無害化して 1 行にしたもの）。
+/// リンクの一覧の1行の文字（無害化して 1 行にしたもの）。画像は `画像: <ファイル名>`（添付）か `画像: <URL>`（外部）。
 fn link_label(link: &BodyLink) -> String {
     let target = match &link.target {
         LinkTarget::Issue(key) => key,
         LinkTarget::Url(url) => url,
+        LinkTarget::Attachment { name, .. } => return one_line(&format!("画像: {name}")),
+        LinkTarget::Image(url) => return one_line(&format!("画像: {url}")),
     };
     match &link.label {
         Some(label) => one_line(&format!("{label} ({target})")),
@@ -1711,8 +1713,9 @@ mod tests {
     const SPACE_URL: &str = "https://space.example.com";
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
-        Candidate, CommentPage, CreateCandidates, CreateOptions, DetailTarget, Effect, IssuePage,
-        IssueRow, Msg, NewIssue, Project, Resolved, Startup, UpdateOptions, description_diff,
+        Attachment, Candidate, CommentPage, CreateCandidates, CreateOptions, DetailTarget, Effect,
+        IssuePage, IssueRow, Msg, NewIssue, Project, Resolved, Startup, UpdateOptions,
+        description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -1891,6 +1894,7 @@ mod tests {
                 created_user: "作成\u{1b}者".to_string(),
                 created: "2026-12-01T15:30:00Z".to_string(),
                 description: description.to_string(),
+                attachments: Vec::new(),
             }),
         });
         state
@@ -3220,6 +3224,27 @@ mod tests {
         };
         let plain = buffer_text(&draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, false));
         assert_eq!(popup_rows(&plain), popup_rows(&screen), "{plain}");
+    }
+
+    #[test]
+    fn link_popup_shows_images_as_image_lines_sanitized_and_cut_to_the_width() {
+        let long = format!("https://img.example/{}.png", "x".repeat(120));
+        let body = format!("![image][a\u{1b}.png] AAA-2 ![外]({long})");
+        let mut state = state_with_detail(true, &body);
+        state.detail.shown.as_mut().unwrap().attachments = vec![Attachment {
+            id: 21,
+            name: "a\u{1b}.png".to_string(),
+            size: 10,
+        }];
+        press(&mut state, KeyCode::Char('l'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> 画像: a\\u{1b}.png  "), "{screen}");
+        assert!(screen.contains("│  AAA-2 "), "{screen}");
+        assert!(
+            screen.contains("│  画像: https://img.example/xxx"),
+            "{screen}"
+        );
+        assert!(screen.contains("x…│"), "{screen}");
     }
 
     #[test]
