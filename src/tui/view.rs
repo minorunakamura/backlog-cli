@@ -59,9 +59,11 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     .areas(area);
     draw_header(frame, state, title);
     // 詳細の画面は詳細とコメントを上下に置く。コメントにフォーカスがあれば 2:1（本文の 1/3）、
-    // なければ 5:1（その半分）。課題一覧の画面は一覧が本文の領域を全部使う。
-    let limits = if state.focus.on_detail_screen() {
-        let detail_share = if state.focus == Focus::Comments { 2 } else { 5 };
+    // なければ 5:1（その半分）。課題一覧の画面は一覧が本文の領域を全部使う。詳細の画面から開いた
+    // プロジェクトのポップアップの下には詳細の画面を描き、比は開く前のフォーカスで決める。
+    let limits = if state.detail_screen_shown() {
+        let comments_focused = state.projects_return.unwrap_or(state.focus) == Focus::Comments;
+        let detail_share = if comments_focused { 2 } else { 5 };
         let [detail, comments] =
             Layout::vertical([Constraint::Fill(detail_share), Constraint::Fill(1)]).areas(body);
         ScrollLimits {
@@ -3905,6 +3907,42 @@ mod tests {
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│検索: bbx"), "{screen}");
         assert!(!screen.contains("の名前"), "{screen}");
+    }
+
+    /// `screen` と同じ大きさで描いたときのスクロールの上限。
+    fn drawn_limits(state: &State) -> ScrollLimits {
+        let mut terminal = Terminal::new(TestBackend::new(100, 80)).unwrap();
+        let mut limits = None;
+        terminal
+            .draw(|frame| limits = Some(draw(frame, state, true)))
+            .unwrap();
+        limits.unwrap()
+    }
+
+    #[test]
+    fn project_popup_opened_on_detail_screen_is_drawn_over_the_detail_screen() {
+        let mut state = state_with_detail(true, "本文の一行目");
+        for focus in [Focus::Detail, Focus::Comments] {
+            state.focus = focus;
+            let limits_before = drawn_limits(&state);
+            press(&mut state, KeyCode::Char('P'));
+            assert_eq!(state.focus, Focus::Projects);
+            let screen = screen(&state);
+            assert!(screen.contains(" プロジェクト（取得中） "), "{screen}");
+            assert!(screen.contains("> 名前 (AAA)"), "{screen}");
+            assert!(screen.contains(" 詳細 AAA-1 "), "{screen}");
+            assert!(screen.contains("本文の一行目"), "{screen}");
+            assert!(screen.contains(" コメント"), "{screen}");
+            assert!(!screen.contains(" 課題 AAA "), "{screen}");
+            // スクロールの上限も詳細の画面のもの（開く前と同じ配置）。
+            let limits = drawn_limits(&state);
+            assert_eq!(
+                (limits.detail, limits.comments),
+                (limits_before.detail, limits_before.comments)
+            );
+            press(&mut state, KeyCode::Esc);
+            assert_eq!(state.focus, focus);
+        }
     }
 
     #[test]
