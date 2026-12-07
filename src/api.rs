@@ -43,6 +43,23 @@ impl Client {
         read_json(response, |status| (200..300).contains(&status))
     }
 
+    /// `path` の応答の本体を、メモリに溜めずに `out` へ流して書く（大きさの上限なし）。成功は 2xx。
+    pub fn download(&self, path: &str, out: &mut impl std::io::Write) -> Result<(), Error> {
+        let mut response = self
+            .agent
+            .get(format!("{}{path}", self.base_url))
+            .header("Backlog-API-Key", &self.api_key)
+            .call()
+            .map_err(|e| Error::network(format!("Backlog と通信できませんでした: {e}")))?;
+        let status = response.status().as_u16();
+        if !(200..300).contains(&status) {
+            return Err(api_error(status, response.body_mut().read_to_string().ok()));
+        }
+        std::io::copy(&mut response.body_mut().as_reader(), out)
+            .map(|_| ())
+            .map_err(|e| Error::network(format!("添付を読み書きできませんでした: {e}")))
+    }
+
     /// 課題の作成。`POST` で form を送り、成功は 201。失敗には書込みの結果（`write`）が付く。
     pub fn post_form(&self, path: &str, form: &[(&str, String)]) -> Result<Value, Error> {
         let request = self.agent.post(format!("{}{path}", self.base_url));
@@ -108,29 +125,33 @@ fn read_json(
     let status = response.status().as_u16();
     let body = response.body_mut().read_to_string();
     if !success(status) {
-        let errors = body
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|v| v.get("errors").cloned());
-        let detail = errors
-            .as_ref()
-            .and_then(|e| e.get(0))
-            .and_then(|e| e.get("message"))
-            .and_then(Value::as_str)
-            .map(|m| format!(": {m}"))
-            .unwrap_or_default();
-        return Err(Error {
-            kind: ErrorKind::Api,
-            message: format!("Backlog がエラーを返しました（HTTP {status}）{detail}"),
-            status: Some(status),
-            errors,
-            write: None,
-        });
+        return Err(api_error(status, body.ok()));
     }
     let text =
         body.map_err(|e| Error::network(format!("Backlog の応答を読めませんでした: {e}")))?;
     serde_json::from_str(&text)
         .map_err(|e| Error::network(format!("Backlog の応答が JSON ではありません: {e}")))
+}
+
+/// 成功でない status の API エラー。`body` に Backlog の `errors` があれば最初の message を添える。
+fn api_error(status: u16, body: Option<String>) -> Error {
+    let errors = body
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|v| v.get("errors").cloned());
+    let detail = errors
+        .as_ref()
+        .and_then(|e| e.get(0))
+        .and_then(|e| e.get("message"))
+        .and_then(Value::as_str)
+        .map(|m| format!(": {m}"))
+        .unwrap_or_default();
+    Error {
+        kind: ErrorKind::Api,
+        message: format!("Backlog がエラーを返しました（HTTP {status}）{detail}"),
+        status: Some(status),
+        errors,
+        write: None,
+    }
 }
 
 /// パスの1区間に入れる値を percent-encode する。
@@ -331,6 +352,56 @@ mod tests {
             .patch_form("/issues/1", &form())
             .unwrap();
         assert_eq!(body["id"], 2);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn download_writes_the_body_as_is() {
+        let (url, count) = serve(|s| respond(s, "200 OK", "\u{0}png\r\nbytes"));
+        let mut out = Vec::new();
+        Client::new(url, "key", TIMEOUT)
+            .download("/issues/A-1/attachments/1", &mut out)
+            .unwrap();
+        assert_eq!(out, b"\x00png\r\nbytes");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn download_error_status_is_api_error_with_message() {
+        let (url, count) = serve(|s| {
+            respond(
+                s,
+                "404 Not Found",
+                r#"{"errors":[{"message":"No attachment.","code":6,"moreInfo":""}]}"#,
+            )
+        });
+        let mut out = Vec::new();
+        let err = Client::new(url, "key", TIMEOUT)
+            .download("/issues/A-1/attachments/1", &mut out)
+            .unwrap_err();
+        assert!(matches!(err.kind, ErrorKind::Api));
+        assert_eq!(err.status, Some(404));
+        assert_eq!(
+            err.message,
+            "Backlog がエラーを返しました（HTTP 404）: No attachment."
+        );
+        assert!(out.is_empty());
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn download_does_not_follow_redirect() {
+        let (url, count) = serve(|s| {
+            s.write_all(b"HTTP/1.1 302 Found\r\nLocation: /elsewhere\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .unwrap()
+        });
+        let mut out = Vec::new();
+        let err = Client::new(url, "key", TIMEOUT)
+            .download("/issues/A-1/attachments/1", &mut out)
+            .unwrap_err();
+        assert!(matches!(err.kind, ErrorKind::Api));
+        assert_eq!(err.status, Some(302));
+        assert!(out.is_empty());
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 

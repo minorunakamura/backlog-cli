@@ -2004,3 +2004,55 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 書込みはしない。データは実行時に一覧の応答から探し、課題キーと添付の id はこの節に書かない。
 - 外部の画像は実 Backlog では確かめず（書込みをしない）、自動テスト `choosing_an_image_link_opens_the_attachment_image_or_the_external_url`、`body_links_mixes_images_with_links_in_body_order_and_lists_an_attachment_once` で保証する。
 - 画面では観測できない保証は自動テストが担う: 抽出（`tui::markdown::tests::body_links_mixes_images_with_links_in_body_order_and_lists_an_attachment_once`、`body_links_keeps_other_references_unresolved_and_matches_names_case_sensitively`、`body_links_picks_images_in_lists_quotes_and_sentences_but_not_in_code`、`body_links_of_backlog_notation_pick_no_images`）、添付の読取り（`tui::state::tests::parse_issue_detail_takes_attachments`）、`Enter` の URL（`choosing_an_image_link_opens_the_attachment_image_or_the_external_url`）、行の形（`tui::view::tests::link_popup_shows_images_as_image_lines_sanitized_and_cut_to_the_width`）。
+
+## Work Item #68: リンクの一覧（`l`）の画像を `d` で保存する
+
+- 担当: D1〜D6 は Agent（Worker が実行し、Root が自分で再実行して照合する）。D7（利用者の `~/Downloads` に保存され、画像として開けること）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: Backlog への書込みはなし（読取りだけ。課題・コメント・添付は作らない）。ファイルは隔離した `HOME`（`$T/home`）の `Downloads` にだけ書く。利用者の `~/Downloads` には書かない。
+- 前提: Work Item #67 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key、先頭のプロジェクトが `markdown`、添付の画像を本文で参照する課題 `$I`。なければ BLOCKED。tmux で代用しない）。`cmp` と `shasum` がある。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、`$BLT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。`$I`・`$IDX`・`m1-expected.txt`・`rows`・`downs` は Work Item #67 の節の準備をそのまま使う（`$SHIM`、`m4`・`m5` の行は要らない）。端末の大きさは `stty rows 25 cols 100` で固定する。
+- 隔離: pane のシェルで `HOME=$T/home` にしてから `bl` を起動する（`XDG_CONFIG_HOME`・`XDG_STATE_HOME` は Work Item #6 の節のとおり `$T` の下のまま。`HOME` を変えても設定と状態ファイルの場所は変わらない）。
+- 動作（設計書「TUI」>「本文の画像」の `d`）: ポップアップで選んだ行が添付の画像のときだけ、`d` で `$HOME/Downloads` に添付の名前の最後の部分（`/` より後ろ）で保存し、ポップアップを開いたまま最下行に ` 保存しました: <パス>` を出す。同じ名前があれば上書きせず `名前 (1).拡張子` と番号を付ける。`$HOME/Downloads` がなければ作らずにエラー。ほかの行の `d` は何もしない。ポップアップの案内は添付の画像の行の選択時だけ ` ↑↓選択 Enter開く dダウンロード Esc閉じる Ctrl+C終了`、ほかの行では ` ↑↓選択 Enter開く Esc閉じる Ctrl+C終了`。
+
+### 準備
+
+Work Item #67 の節の準備（`$I`、`$IDX`、`m1-expected.txt`、`rows`、`downs`、`$T/work/.backlog/settings.json`）に続けて:
+
+```sh
+mkdir -p "$T/home/Downloads"
+NAME=$(sed -n 1p "$EV/m1-expected.txt" | sed 's/^画像: //')   # ポップアップで最初の画像の行の名前（添付の名前）
+FILE=${NAME##*/}
+case "$FILE" in *.*) NUM="${FILE%.*} (1).${FILE##*.}" ;; *) NUM="$FILE (1)" ;; esac   # 先頭のドットだけの名前は扱わない（あれば record に書いて手で決める）
+SIZE=$(jq -r --arg i "$I" --arg n "$NAME" '.items[] | select(.issueKey==$i) | .attachments[] | select(.name==$n) | .size' "$T/list.json")
+# ポップアップの行のうち最初の画像の行の位置（0 始まり）と、画像でない行の位置（なければ空）。行の並びは D1 の画面から取る
+printf 'NAME=%s NUM=%s SIZE=%s\n' "$NAME" "$NUM" "$SIZE" >> "$EV/record.md"
+hc send "$TT" "export HOME=$T/home; cd $T/work; echo HOME=\$HOME"
+```
+
+ポップアップの行の位置は、D1 の画面で `rows "$EV/d1-popup.screen" | grep -n '^画像: '` の最初の行番号 − 1 を `$DI`、`grep -vn '^画像: '` の最初の行番号 − 1 を `$DO`（なければ空）とする。
+
+### D. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| D1 案内 | `hc send "$TT" "clear; stty rows 25 cols 100 && $BLT"`、4秒後に `hc keys "$TT" $(downs $IDX) enter`、3秒後に `hc keys "$TT" l`、1秒後に `d1-popup`。`$DI` を決め、`hc keys "$TT" $(downs $DI)`、1秒後に `d1b-image-row` | d1b: 選択（`> `）が `画像: $NAME` の行で、最下行が ` ↑↓選択 Enter開く dダウンロード Esc閉じる Ctrl+C終了` | 画面の `> ` の行と最下行 |
+| D2 保存 | `hc keys "$TT" d`、3秒後に `d2-saved`。`ls -l "$T/home/Downloads" > "$EV/d2-ls.txt"` | 最下行が ` 保存しました: $T/home/Downloads/$FILE`（100 桁に入らなければ途中で切れるので、最下行が ` 保存しました: ` で始まり、期待の文の先頭と一致すればよい）、ポップアップは開いたまま（`┌ リンク ` がある）。`$T/home/Downloads/$FILE` ができ、大きさが `$SIZE` と同じ。`$T/home/Downloads` にほかのファイルがない（書きかけなし） | `stat -f %z "$T/home/Downloads/$FILE"` と `$SIZE`、`ls` の件数が 1 |
+| D3 2 回目は番号付き | `shasum "$T/home/Downloads/$FILE" > "$EV/d3-before.sha"`。`hc keys "$TT" d`、3秒後に `d3-saved-again` | 最下行が ` 保存しました: $T/home/Downloads/$NUM`（D2 と同じく切れてよい）。`$NUM` ができ、`$FILE` と同じ内容（`cmp` が 0）。`$FILE` の `shasum` が d3-before.sha と同じ（上書きしていない）。ファイルは 2 つだけ | `cmp`、`shasum -c "$EV/d3-before.sha"`、`ls` の件数が 2 |
+| D4 画像でない行 | `$DO` が空なら「画像でない行がなく未確認」と record に書いて飛ばす。`hc keys "$TT" up`（notice を消す）を `$DI` 回と、`$(downs $DO)`、1秒後に `d4a-other-row`。`hc keys "$TT" d`、2秒後に `d4b-other-d` | d4a: 最下行が ` ↑↓選択 Enter開く Esc閉じる Ctrl+C終了`（`dダウンロード` がない）。d4b: 画面が d4a と同じ（エラーも `保存しました` もない）。ファイルは 2 つのまま | 最下行、`diff` d4a と d4b、`ls` の件数 |
+| D5 保存先がない | `hc keys "$TT" esc q`、`hc send "$TT" "clear; rm -rf $T/home2; mkdir -p $T/home2; HOME=$T/home2 $BLT"`、4秒後に D1 と同じキーで `$I` のポップアップを開き、`$(downs $DI)` の後 `d`、3秒後に `d5a-no-dir`。`hc keys "$TT" esc`、1秒後に `d5b-continue` | d5a: 最下行が ` 保存できませんでした: 保存先がありません（$T/home2/Downloads）`（エラーの色。D2 と同じく切れてよい）、ポップアップは開いたまま。`$T/home2` が空のまま（`Downloads` を作らない）。d5b: ポップアップが閉じ「詳細 $I」に戻る（操作を続けられる。エラーは今の他のエラーと同じく次の操作まで残る） | 最下行、`ls -A "$T/home2"` が空 |
+| D6 `q` で終了 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`d6-after-q` | `bl exit=0` | 画面 |
+| D7 利用者の端末（ユーザー） | ユーザーが自分の端末で画像を貼った課題の詳細で `l` を押し、`画像: …` の行で `d` | `~/Downloads` に保存され、下の行に保存先が出る。保存したファイルが画像として開ける。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4（`spaceUrl` の host と API key が証拠にないこと）、手順 5（`$T` を消すので `$T/home`・`$T/home2` の保存したファイルも消える）。
+
+### 証拠
+
+`*.screen`、`m1-expected.txt`、`d2-ls.txt`、`d3-before.sha`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、`$I`、`$NAME`・`$NUM`・`$SIZE`、各ケースの期待と観測（最下行、保存したファイルの大きさ、`cmp` と `shasum -c` の結果、ファイルの件数、`bl exit=`）、429 の有無、未確認の範囲（画像でない行がなければその旨、途中で切れた通信、名前の `/`・`..`、実際の `~/Downloads`）を書く。
+
+### 注意
+
+- Backlog への書込みはしない。課題キーと添付の id はこの節に書かない。
+- 画面では観測できない保証は自動テストが担う: 名前の決め方（`download_file_name_uses_only_the_last_part`、`download_file_name_rejects_empty_dot_and_dot_dot`、`numbered_file_name_puts_the_number_before_the_extension`）、保存（`save_new_file_writes_the_content_and_numbers_instead_of_overwriting`、`save_new_file_does_not_create_a_missing_directory`、`save_new_file_removes_the_partial_file_on_failure`、`save_new_file_rejects_a_name_outside_the_directory`。いずれも `src/bin/bl.rs`）、本体を読む口（`api::tests::download_writes_the_body_as_is`、`download_error_status_is_api_error_with_message`、`download_does_not_follow_redirect`）、状態の遷移（`tui::state::tests::d_on_an_attachment_image_downloads_it_and_keeps_the_popup_open`）、案内（`tui::view::tests::link_popup_shows_images_as_image_lines_sanitized_and_cut_to_the_width`）。

@@ -1187,6 +1187,10 @@ pub enum Msg {
     BrowserOpened {
         result: Result<(), String>,
     },
+    /// 添付の保存の結果。成功なら保存したファイルのパス。
+    AttachmentDownloaded {
+        result: Result<std::path::PathBuf, String>,
+    },
     /// 描画で分かった、詳細のパネルのスクロールの上限。
     DetailScrollLimit {
         max: u16,
@@ -1281,6 +1285,9 @@ pub enum Effect {
     OpenInBrowser { key: String },
     /// 本文のリンクの URL をブラウザで開く。`OpenInBrowser` と同じく thread で行い、結果は `Msg::BrowserOpened`。
     OpenUrl { url: String },
+    /// 課題 `key` の添付 `id` を `$HOME/Downloads` に保存する（`GET /issues/:key/attachments/:id` を1回）。
+    /// 結果は `Msg::AttachmentDownloaded`。
+    DownloadAttachment { key: String, id: u64, name: String },
     /// 作成のフォームの候補（種別、優先度、ユーザー、マイルストーン、自分）と、`issue.create` の名前の解決。
     FetchCreateOptions {
         generation: u64,
@@ -1707,6 +1714,13 @@ impl State {
             Msg::BrowserOpened { result } => {
                 if let Err(message) = result {
                     self.error = Some(message);
+                }
+                Vec::new()
+            }
+            Msg::AttachmentDownloaded { result } => {
+                match result {
+                    Ok(path) => self.notice = Some(format!("保存しました: {}", path.display())),
+                    Err(message) => self.error = Some(message),
                 }
                 Vec::new()
             }
@@ -2727,10 +2741,21 @@ impl State {
             return Vec::new();
         };
         let last = popup.links.len().saturating_sub(1);
+        self.notice = None;
         match key.code {
             KeyCode::Down | KeyCode::Char('j') => popup.cursor = (popup.cursor + 1).min(last),
             KeyCode::Up | KeyCode::Char('k') => popup.cursor = popup.cursor.saturating_sub(1),
             KeyCode::Esc => self.links = None,
+            // 添付の画像の行だけ保存する。ポップアップは開いたまま。
+            KeyCode::Char('d') => {
+                if let Some(LinkTarget::Attachment { id, name }) =
+                    popup.links.get(popup.cursor).map(|l| l.target.clone())
+                    && let Some(key) = self.opened.clone()
+                {
+                    self.error = None;
+                    return vec![Effect::DownloadAttachment { key, id, name }];
+                }
+            }
             KeyCode::Enter => {
                 let link = popup.links.get(popup.cursor).cloned();
                 self.links = None;
@@ -5618,6 +5643,59 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn d_on_an_attachment_image_downloads_it_and_keeps_the_popup_open() {
+        let mut state = with_linked_issue(
+            "![image][a.png] ![外](https://img.example/b.png) https://example.com/c AAA-2",
+            "",
+        );
+        state.detail.shown.as_mut().unwrap().attachments = vec![Attachment {
+            id: 21,
+            name: "a.png".to_string(),
+            size: 10,
+        }];
+        state.update(char_key('l'));
+        assert_eq!(
+            state.update(char_key('d')),
+            vec![Effect::DownloadAttachment {
+                key: "AAA-1".to_string(),
+                id: 21,
+                name: "a.png".to_string(),
+            }]
+        );
+        assert!(state.links.is_some());
+        state.update(Msg::AttachmentDownloaded {
+            result: Ok("/home/u/Downloads/a (1).png".into()),
+        });
+        assert_eq!(
+            state.notice.as_deref(),
+            Some("保存しました: /home/u/Downloads/a (1).png")
+        );
+        assert!(state.links.is_some());
+        // 次のキーで消える。
+        state.update(char_key('j'));
+        assert!(state.notice.is_none());
+
+        // 外部の画像、URL、課題の行の d は何もしない。
+        for _ in 0..3 {
+            let before = state.links.clone();
+            assert!(state.update(char_key('d')).is_empty());
+            assert_eq!(state.links, before);
+            assert!(state.notice.is_none() && state.error.is_none());
+            state.update(char_key('j'));
+        }
+
+        // 失敗は下の行にエラー。
+        state.update(Msg::AttachmentDownloaded {
+            result: Err("保存できませんでした: 保存先がありません".to_string()),
+        });
+        assert_eq!(
+            state.error.as_deref(),
+            Some("保存できませんでした: 保存先がありません")
+        );
+        assert!(state.links.is_some());
     }
 
     fn candidate(id: u64, name: &str) -> Candidate {
