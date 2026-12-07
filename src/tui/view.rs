@@ -13,9 +13,9 @@ use time::format_description::well_known::Rfc3339;
 
 use super::markdown::markdown_text;
 use super::state::{
-    Candidate, ChangeTag, Comment, CommentChange, CreateCandidates, CreateField, CreateForm,
-    CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, ListColumns, NewIssue,
-    Project, SearchDialog, SearchField, State,
+    BodyLink, Candidate, ChangeTag, Comment, CommentChange, CreateCandidates, CreateField,
+    CreateForm, CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, LinkPopup,
+    LinkTarget, ListColumns, NewIssue, Project, SearchDialog, SearchField, State,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -84,6 +84,9 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     };
     if state.focus == Focus::Projects {
         draw_projects(frame, state, body, &style);
+    }
+    if let Some(popup) = &state.links {
+        draw_links(frame, popup, body, &style);
     }
     if let Some(dialog) = &state.search {
         draw_search(frame, dialog, body, &style);
@@ -975,6 +978,44 @@ fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
     frame.render_stateful_widget(list, list_area, &mut list_state);
 }
 
+/// リンクの一覧のポップアップ（`l`）。本文の領域の中央に重ねる。課題は課題キー、URL は URL、`[文字](URL)` は `文字 (URL)`。
+/// 他人が書いた文字列なので無害化して 1 行にし、幅に入らなければ末尾を `…` にする。
+fn draw_links(frame: &mut Frame, popup: &LinkPopup, body: Rect, style: &Styles) {
+    let rows = u16::try_from(popup.links.len()).unwrap_or(u16::MAX);
+    let area = body.centered(
+        Constraint::Length(dialog_width(body)),
+        Constraint::Length(rows.saturating_add(2).min(body.height)),
+    );
+    frame.render_widget(Clear, area);
+    let block = panel(" リンク ".to_string(), true, style);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    // 選択の記号（`> `）の幅を除いた幅。
+    let width = inner.width.saturating_sub(2);
+    let items: Vec<ListItem> = popup
+        .links
+        .iter()
+        .map(|link| ListItem::new(ellipsis(&link_label(link), width)))
+        .collect();
+    let mut list_state = ListState::default().with_selected(Some(popup.cursor));
+    let list = List::new(items)
+        .highlight_symbol("> ")
+        .highlight_style(style.selected);
+    frame.render_stateful_widget(list, inner, &mut list_state);
+}
+
+/// リンクの一覧の1行の文字（無害化して 1 行にしたもの）。
+fn link_label(link: &BodyLink) -> String {
+    let target = match &link.target {
+        LinkTarget::Issue(key) => key,
+        LinkTarget::Url(url) => url,
+    };
+    match &link.label {
+        Some(label) => one_line(&format!("{label} ({target})")),
+        None => one_line(target),
+    }
+}
+
 /// 課題一覧の列の幅。選択の記号（`> `）と、列の間（列の数 − 1 桁）も含めて件名の幅を計算する。
 const SELECTION_WIDTH: u16 = 2;
 const TYPE_WIDTH: u16 = 10;
@@ -1161,7 +1202,8 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
 fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, color: bool) -> u16 {
     let focused = state.focus == Focus::Detail;
     let panel_state = &state.detail;
-    let loading = if panel_state.pending.is_some() {
+    // リンクからたどる課題の取得中も、表示中の課題のまま「取得中」を出す。
+    let loading = if panel_state.pending.is_some() || state.follow.is_some() {
         " 取得中"
     } else {
         ""
@@ -1194,8 +1236,8 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     frame.render_widget(body_block, body_block_area);
 
     let description = sanitize(&detail.description);
-    let markdown = is_markdown(state);
-    let keys = project_keys(state);
+    let markdown = state.opened_is_markdown();
+    let keys = state.project_keys();
     let text = body_text(&description, markdown, body_area.width, color, &keys);
     let body = Paragraph::new(text).wrap(Wrap { trim: false });
     let lines = u16::try_from(body.line_count(body_area.width)).unwrap_or(u16::MAX);
@@ -1203,24 +1245,6 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     let body = body.scroll((panel_state.scroll.min(max_scroll), 0));
     frame.render_widget(body, body_area);
     max_scroll
-}
-
-/// 詳細の画面で開いている課題のプロジェクトの本文が Markdown か。全プロジェクトの検索では課題ごとにプロジェクトが違う。
-fn is_markdown(state: &State) -> bool {
-    let (Some(list), Some(issue)) = (&state.issue_list, &state.opened) else {
-        return false;
-    };
-    list.resolved
-        .iter()
-        .map(|r| &r.project)
-        .chain(&state.projects)
-        .find(|p| p.id == issue.project_id)
-        .is_some_and(|p| p.markdown)
-}
-
-/// 課題キーの色付けに使う、取得済みのプロジェクトのキー。
-fn project_keys(state: &State) -> Vec<&str> {
-    state.projects.iter().map(|p| p.key.as_str()).collect()
 }
 
 /// 開いている課題のコメントを1件。返り値はスクロールの上限。
@@ -1256,11 +1280,11 @@ fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, c
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let content = sanitize(&comment.content);
-    let keys = project_keys(state);
+    let keys = state.project_keys();
     let text = comment_text(
         comment,
         &content,
-        is_markdown(state),
+        state.opened_is_markdown(),
         inner.width,
         color,
         &keys,
@@ -1625,17 +1649,30 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
             Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了")
         }
         (None, Focus::Projects) => Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了"),
+        (None, _) if state.links.is_some() => Line::raw(" ↑↓選択 Enter開く Esc閉じる Ctrl+C終了"),
         (None, Focus::Issues) => Line::raw(
             " ↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了",
         ),
-        (None, Focus::Detail) => Line::raw(
-            " ↑↓スクロール Tabコメント Esc一覧 r再取得 u更新 aコメント oブラウザ c作成 /検索 s設定 q終了",
-        ),
-        (None, Focus::Comments) => Line::raw(
-            " ←→前後 g/G最古・最新 ↑↓スクロール e編集 a追加 u更新 Tab詳細 Esc一覧 r再取得 oブラウザ s設定 q終了",
-        ),
+        // 100 列に収まるよう、`↑↓` は「移動」、`g/G` は「端」と短く書く。
+        (None, Focus::Detail) => Line::raw(format!(
+            " ↑↓移動 Tabコメント lリンク{} Esc一覧 r再取得 u更新 aコメント oブラウザ c作成 /検索 s設定 q終了",
+            back_hint(state)
+        )),
+        (None, Focus::Comments) => Line::raw(format!(
+            " ←→前後 g/G端 ↑↓移動 e編集 a追加 u更新 Tab詳細 lリンク{} Esc一覧 r再取得 oブラウザ s設定 q終了",
+            back_hint(state)
+        )),
     };
     frame.render_widget(line, area);
+}
+
+/// 履歴があるときだけ出す `BS戻る` の案内（前に空白を付ける）。
+fn back_hint(state: &State) -> &'static str {
+    if state.history.is_empty() {
+        ""
+    } else {
+        " BS戻る"
+    }
 }
 
 /// 作成と更新のフォームのキーの案内。
@@ -1667,6 +1704,9 @@ fn one_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// テストのスペースの URL（架空の host）。
+    const SPACE_URL: &str = "https://space.example.com";
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
         Candidate, CommentPage, CreateCandidates, CreateOptions, DetailTarget, Effect, IssuePage,
@@ -1760,6 +1800,7 @@ mod tests {
             Startup::Popup { notice: None },
             Vec::new(),
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         let [Effect::FetchProjects { generation }, Effect::FetchMyself] = effects.as_slice() else {
             panic!("{effects:?}");
@@ -3104,7 +3145,8 @@ mod tests {
 
     #[test]
     fn body_format_follows_the_project_of_the_opened_issue() {
-        // 開いたプロジェクトは Backlog 記法でも、課題のプロジェクトが Markdown なら整形する（全プロジェクトの検索）。
+        // 開いたプロジェクトは Backlog 記法でも、課題キーの前半のプロジェクトが Markdown なら整形する
+        // （全プロジェクトの検索、リンクからたどった課題）。
         let mut state = state_with_detail(false, BODY);
         state.projects.push(Project {
             id: 2,
@@ -3112,7 +3154,7 @@ mod tests {
             name: "別".to_string(),
             markdown: true,
         });
-        state.opened.as_mut().unwrap().project_id = 2;
+        state.opened = Some("BBB-1".to_string());
         let screen = screen(&state);
         assert!(screen.contains("│ 列A │ 列B │"), "{screen}");
 
@@ -3125,9 +3167,111 @@ mod tests {
             name: "別".to_string(),
             markdown: false,
         });
-        state.opened.as_mut().unwrap().project_id = 2;
+        state.opened = Some("BBB-1".to_string());
         let screen = super::tests::screen(&state);
         assert!(screen.contains("| --- | --- |"), "{screen}");
+    }
+
+    /// 画面の最下行。
+    fn footer_line(screen: &str) -> &str {
+        screen.lines().last().unwrap().trim_end()
+    }
+
+    #[test]
+    fn link_popup_shows_one_line_per_link_sanitized_and_cut_to_the_width() {
+        let long = format!("https://example.com/{}", "x".repeat(120));
+        let body = format!(
+            "[改行\n入り\u{1b}](https://example.com/a) AAA-2 {long} a@example.com https://example.com/a"
+        );
+        let mut state = state_with_detail(true, &body);
+        state.projects.push(Project {
+            id: 2,
+            key: "BBB".to_string(),
+            name: "別".to_string(),
+            markdown: true,
+        });
+        press(&mut state, KeyCode::Char('l'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        // 左の罫線の桁には本文の全角の文字が重なることがあるので、罫線の後ろから比べる。
+        assert!(screen.contains(" リンク ─"), "{screen}");
+        assert!(
+            screen.contains("> 改行 入り\\u{1b} (https://example.com/a)  "),
+            "{screen}"
+        );
+        assert!(screen.contains("│  AAA-2 "), "{screen}");
+        assert!(screen.contains("│  https://example.com/xxx"), "{screen}");
+        assert!(screen.contains("x…│"), "{screen}");
+        assert!(!screen.contains("a@example.com"), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " ↑↓選択 Enter開く Esc閉じる Ctrl+C終了",
+            "{screen}"
+        );
+        // 色なしでも一覧（ポップアップの行）は同じ。
+        let popup_rows = |screen: &str| -> Vec<String> {
+            screen
+                .lines()
+                .skip(10)
+                .take(5)
+                .map(str::to_string)
+                .collect()
+        };
+        let plain = buffer_text(&draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, false));
+        assert_eq!(popup_rows(&plain), popup_rows(&screen), "{plain}");
+    }
+
+    #[test]
+    fn link_popup_scrolls_with_the_selection() {
+        let body: String = (1..=40).map(|n| format!("AAA-{} ", n + 1)).collect();
+        let mut state = state_with_detail(true, &body);
+        press(&mut state, KeyCode::Char('l'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> AAA-2 "), "{screen}");
+        for _ in 0..39 {
+            press(&mut state, KeyCode::Char('j'));
+        }
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> AAA-41 "), "{screen}");
+        assert!(!screen.contains("│  AAA-2 "), "{screen}");
+    }
+
+    #[test]
+    fn detail_footer_shows_links_and_back_only_with_history_within_100_columns() {
+        let mut state = with_comments(
+            state_with_detail(true, "AAA-2"),
+            vec![comment(1, "本文", Vec::new())],
+        );
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let footer = footer_line(&screen);
+        assert!(footer.contains("lリンク"), "{screen}");
+        assert!(!footer.contains("BS戻る"), "{screen}");
+        assert!(footer.ends_with("q終了"), "{screen}");
+
+        // たどった後は BS戻る も出て、詳細とコメントのどちらでも 100 列に収まる。
+        press(&mut state, KeyCode::Char('l'));
+        let effects = press(&mut state, KeyCode::Enter);
+        let Some(target) = effects.iter().find_map(|e| match e {
+            Effect::FetchIssueDetail { target } => Some(target.clone()),
+            _ => None,
+        }) else {
+            panic!("{effects:?}");
+        };
+        let mut followed = state.detail.shown.clone().unwrap();
+        followed.key = "AAA-2".to_string();
+        state.update(Msg::IssueDetailLoaded {
+            target,
+            result: Ok(followed),
+        });
+        assert_eq!(state.history, ["AAA-1"]);
+        for focus in [Focus::Detail, Focus::Comments] {
+            state.focus = focus;
+            let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+            let footer = footer_line(&screen);
+            for hint in ["lリンク", "BS戻る", "Esc一覧", "oブラウザ", "s設定"] {
+                assert!(footer.contains(hint), "{hint} {screen}");
+            }
+            assert!(footer.ends_with("q終了"), "{screen}");
+        }
     }
 
     fn press(state: &mut State, code: KeyCode) -> Vec<Effect> {
@@ -3717,6 +3861,7 @@ mod tests {
             Startup::Popup { notice: None },
             Vec::new(),
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         let [Effect::FetchProjects { generation }, Effect::FetchMyself] = effects.as_slice() else {
             panic!("{effects:?}");
@@ -3793,6 +3938,7 @@ mod tests {
             Startup::Workdir("BBB".to_string()),
             Vec::new(),
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(

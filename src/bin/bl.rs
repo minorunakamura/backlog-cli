@@ -163,9 +163,10 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
         status_names,
         create_defaults,
     } = setup;
+    let (mut state, effects) =
+        State::new(startup, status_names, create_defaults, space_url.clone());
     let (client, space_url) = (Arc::new(client), Arc::new(space_url));
     let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
-    let (mut state, effects) = State::new(startup, status_names, create_defaults);
     let dispatch = |terminal: &mut ratatui::DefaultTerminal, effects: Vec<Effect>| {
         dispatch(
             terminal,
@@ -381,6 +382,9 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
         },
         Effect::OpenInBrowser { key } => Msg::BrowserOpened {
             result: open_in_browser(space_url, &key),
+        },
+        Effect::OpenUrl { url } => Msg::BrowserOpened {
+            result: open_url(&url),
         },
         Effect::FetchCreateOptions {
             generation,
@@ -625,11 +629,15 @@ fn fetch_comments(
     Ok(CommentPage { comments, total })
 }
 
-/// 課題の URL（`<spaceUrl>/view/<課題キー>`）を macOS の `open` に渡す。shell は介さない。
+/// 課題の URL（`<spaceUrl>/view/<課題キー>`）をブラウザで開く。
 fn open_in_browser(space_url: &str, key: &str) -> Result<(), String> {
-    let url = format!("{space_url}/view/{}", api::path_segment(key));
+    open_url(&format!("{space_url}/view/{}", api::path_segment(key)))
+}
+
+/// URL を macOS の `open` に 1 つの引数で渡す。shell は介さない。
+fn open_url(url: &str) -> Result<(), String> {
     let status = std::process::Command::new("open")
-        .arg(&url)
+        .arg(url)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

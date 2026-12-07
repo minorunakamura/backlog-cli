@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
@@ -1845,3 +1845,93 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる。C4 で�
 - 課題は作らない。コメントは準備の条件のときだけ1件足す（再計画 3 の1回だけ）。M の本文とコメントが準備の期待と違うときは BLOCKED として止まり、作り直さない。コメントを足した後は、#54 の節の M3 と #56 の節の L2（コメントのパネル）は最新の `コメント 2/2` から始まるので、`wi54-body.md` のコメントは `←` で `コメント 1/2` に移って見る。
 - 色と背景は `hc read` で見えない（背景だけの行と行末の空白は空に見える）。背景が幅いっぱいで全セルに付くこと、左右の余白、言語名の行と下の空行、長い行・全角・タブの折り返し、言語名ありで複数の前景色・なしで単色、`NO_COLOR` で ```` ``` ```` と色なし、リストと引用の中は今の表示、制御文字の無害化、色付けの保持で表示が変わらないこと、スクロールの上限は自動テストが保証する: `tui::view::tests::markdown_top_level_code_block_has_background_margins_language_and_blank_line`、`markdown_code_block_wraps_long_wide_and_tab_lines_inside_margins`、`markdown_code_block_is_highlighted_only_for_a_known_language`、`markdown_code_block_is_highlighted_for_typescript_and_csharp`（`ts`・`typescript`・`tsx`・`cs`・`c#`・`csharp`・`CSharp` で複数の前景色、`csharp` と `cs` で同じ色、言語名の行は原文の語）、`markdown_code_block_highlighting_is_the_same_when_kept`、`markdown_code_block_without_color_keeps_fences_and_no_style`、`markdown_code_blocks_inside_lists_and_quotes_keep_the_current_display`、`markdown_code_block_sanitizes_control_characters_before_wrapping`、`detail_body_scrolls_to_the_last_line_of_a_long_wrapped_code_block`。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
+
+## Work Item #61: 本文のリンクの一覧（`l`）から課題をたどり、URL をブラウザで開く
+
+- 担当: K1〜K12 は Agent（Worker が実行し、Root が自分で再実行して照合する）。K13（一覧からの移動と戻り、URL が既定のブラウザで実際に開くこと、別のプロジェクトの課題へたどったときの `c`・`P`（次の Issue））はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題とコメントの作成、期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。URL を開く操作は Work Item #7 の節の `open` の shim（`$SHIM`）で引数だけを見る（ブラウザは開かない）。
+- 書込み: 準備で `bl-cli issue create --body-file` で行き先の課題 G（件名 `[bl-verify] wi61 行き先 <日時>`）と、リンクを並べた本文の課題 L（件名 `[bl-verify] wi61 リンク <日時>`）を1件ずつ、`bl-cli issue comment add "$L" --body-file` で L と同じ本文のコメントを1件だけ作る。K11 だけは既存の動作の確認として、詳細の画面の `c` でフォームが開くことを見て `Esc` で閉じる（送信しない）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題とコメントは残る。やり直すときは同じ G と L を再利用し（`G=<キー> L=<キー>`。キーは前の run の `record.md`）、作り直さない。L の本文は実行時の `spaceUrl` と G のキーを含むので、再利用するときは `view-l` で本文が今の `$T/wi61-body.md` と一致することを確かめる（違えば `bl-cli issue update "$L" --body-file` で直し、record に書く。コメントは作り直さない）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED。Agent はプロジェクトの設定を変えない）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。`$SHIM` は Work Item #7 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #54 の節と同じく `stty rows 25 cols 100` で固定する（足りなければ #54 の節と同じく `pane.resize --direction left` で広げる）。
+- 動作（設計書「TUI」>「リンクをたどる」）: 詳細の画面で `l` を押すと、フォーカスのある側（詳細なら課題の本文、コメントなら表示中のコメントの本文）のリンクを「リンク」のポップアップで出す。行き先が同じものは1件、本文に出た順。課題キー・`[[KEY-1]]`・同じスペースの課題の URL（`<spaceUrl>/view/<キー>`、後ろが終わりか `#`・`?`）は同じ課題で、課題キーで出す。`[文字](URL)` と裸の同じ URL は1件で `文字 (URL)`。開いている課題自身、メールアドレス、コードの中の課題キー、`ISO-9001` は出ない。`Enter` で課題は `bl` の中で開き（取得の成功後、フォーカスは詳細、本文は先頭、コメントは最新）、URL は `open` に1つの引数で渡す。`Backspace` で1つ前の課題、`Esc` で元の課題一覧（選択の行はそのまま）。取得できない課題ではエラーを出して今の課題の表示を保ち、履歴を増やさない。最下行の案内は詳細とコメントのフォーカスで `lリンク`、履歴があるときだけ `BS戻る`。ポップアップの案内は `↑↓選択 Enter開く Esc閉じる Ctrl+C終了`。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）と Work Item #7 の節の `$SHIM` に続けて:
+
+```sh
+"$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown でなければ BLOCKED
+U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); U=${U%/}   # 表示しない
+$R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json
+$R "$EV" priority-json "$BL" priority list --json
+TYPE=$(jq -r '.items[0].name' "$EV/issue-type-json.stdout"); PRIO=$(jq -r '.items[0].name' "$EV/priority-json.stdout")
+NOW=$(date +%Y%m%d-%H%M%S)
+printf 'wi61 行き先の課題の本文（リンクなし）\n' > "$T/wi61-target.md"
+$R "$EV" create-g "$BL" issue create -p "$P" --title "[bl-verify] wi61 行き先 $NOW" --issue-type "$TYPE" --priority "$PRIO" --body-file "$T/wi61-target.md" --json
+G=$(jq -r .issueKey "$EV/create-g.stdout")
+$R "$EV" create-l "$BL" issue create -p "$P" --title "[bl-verify] wi61 リンク $NOW" --issue-type "$TYPE" --priority "$PRIO" --body-file "$T/wi61-target.md" --json
+L=$(jq -r .issueKey "$EV/create-l.stdout")
+# 本文（L 自身のキー、spaceUrl を含むので L を作った後に組み立てる）
+cat > "$T/wi61-body.md" <<MD
+wi61 リンクの一覧
+
+裸の $G と括弧の [[$G]] と日本語に続く課題${G}を参照、重複の $G
+自分自身の $L と存在しない番号 $P-99999999 と ISO-9001 と [[ISO-9001]]
+[資料](https://example.com/wi61/doc) と裸の https://example.com/wi61/doc と https://example.com/wi61/other
+メールアドレス wi61@example.com とコードの \`$P-88888888\` と \`https://example.com/wi61/code\`
+
+同じスペースの課題の URL $U/view/$G#comment-1 と $U/view/$P-77777777
+MD
+$R "$EV" update-l "$BL" issue update "$L" --body-file "$T/wi61-body.md" --json
+$R "$EV" comment-l "$BL" issue comment add "$L" --body-file "$T/wi61-body.md" --json
+$R "$EV" view-l "$BL" issue view "$L" --json
+jq --rawfile b "$T/wi61-body.md" '.description == $b' "$EV/view-l.stdout"   # true
+jq --rawfile b "$T/wi61-body.md" '.content == $b' "$EV/comment-l.stdout"    # true
+$R "$EV" view-g "$BL" issue view "$G" --json
+sed "s#$U#https://<host>#g" "$T/wi61-body.md" > "$EV/wi61-body.md"   # 証拠には host を伏せて残す
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+```
+
+`create-l` は先に仮の本文で作り、自分のキー `$L` と `spaceUrl` を入れた本文で `update-l` する（課題キーは作るまで分からない）。`update-l`・`comment-l`・`view-l` の `.stdout` は `spaceUrl` を含むので、手順 4 の確かめで host を伏せる（`sed -i '' "s#$U#https://<host>#g"`）。
+
+期待のポップアップ（L の詳細で `l`。`$P-77777777` は一覧にあるプロジェクトの同じスペースの課題の URL なので課題として出る）の行は、上から次の順で、これだけ:
+
+1. `$G`（裸、`[[ ]]`、日本語に続く形、重複、`$U/view/$G#comment-1` が1件にまとまる）
+2. `$P-99999999`
+3. `資料 (https://example.com/wi61/doc)`（裸の同じ URL と1件）
+4. `https://example.com/wi61/other`
+5. `$P-77777777`
+
+出ないもの: `$L`（開いている課題）、`ISO-9001`、`wi61@example.com`、`$P-88888888`、`https://example.com/wi61/code`。ポップアップの行は `grep -E '^│ *│(> |  )' <画面>` で取り出し、`sed -E 's/^│ *│(> |  )//; s/ *│ *│$//'` で罫線を外して比べる。
+
+### K. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| K1 一覧（詳細） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && PATH=$SHIM:\$PATH $BLT"`、4秒後に `k1a-list`（先頭行が `$L`、2行目が `$G`）。`hc keys "$TT" enter`、3秒後に `k1b-detail`。`hc keys "$TT" l`、1秒後に `k1c-popup` | k1b: 「詳細 $L」、最下行が `lリンク` を含み `BS戻る` を含まない。k1c: 「リンク」のポップアップに上の期待の5行がその順で、先頭に `> `。出ないものがない。最下行が ` ↑↓選択 Enter開く Esc閉じる Ctrl+C終了` | 画面のテキスト。ポップアップの行と期待の比較 |
+| K2 課題をたどる | `hc keys "$TT" enter`（1行目の `$G`）、3秒後に `k2-followed` | 「詳細 $G」、件名が `[bl-verify] wi61 行き先 …`、本文が `wi61 行き先の課題の本文（リンクなし）`。コメントのパネルは `コメントはありません`。最下行に `BS戻る`。ヘッダーと課題一覧のプロジェクトは変わらない | 画面のテキスト |
+| K3 リンクのない課題 | `hc keys "$TT" l`、1秒後に `k3-no-links` | ポップアップが出ず、最下行に ` リンクがありません` | 画面の最下行 |
+| K4 `Backspace` | `hc keys "$TT" backspace`、3秒後に `k4a-back`。もう一度 `backspace`、1秒後に `k4b-back-empty` | k4a: 「詳細 $L」（本文の先頭 `wi61 リンクの一覧`）、最下行に `BS戻る` がない。k4b: 変わらない | 画面のテキスト |
+| K5 存在しない番号 | `hc keys "$TT" l down enter`（2行目の `$P-99999999`）、3秒後に `k5-not-found`。`hc keys "$TT" backspace`、1秒後に `k5b-no-history` | k5: 「詳細 $L」と本文、コメントのパネルの表示はそのまま。最下行に `API エラー:` で始まるエラー（課題がない）。k5b: 何も変わらない（履歴が増えていない） | 画面のテキスト |
+| K6 URL を開く | `hc keys "$TT" l down down enter`（3行目の `資料 (…)`）、1秒後に `k6-open`。`cp "$SHIM/argv.txt" "$EV/k6-argv.txt"` | `k6-argv.txt` が `1` と `https://example.com/wi61/doc` の2行（引数が1つ）。最下行にエラーがない。表示は「詳細 $L」のまま | ファイルの内容 |
+| K7 同じスペースの課題の URL | 準備の本文の `$U/view/$G#comment-1` は K1 で `$G` にまとまっている（`$G` の行が1つだけで URL の行がない）。`hc keys "$TT" l down down down down enter`（5行目の `$P-77777777`）、3秒後に `k7-space-url` | k7: `open` は呼ばれない（`$SHIM/argv.txt` が K6 のまま）。最下行に `API エラー:`（存在しない番号の課題として `bl` の中で開こうとした）、表示は「詳細 $L」のまま | 画面と `argv.txt` |
+| K8 コメントのフォーカス | `hc keys "$TT" tab`、1秒後に `hc keys "$TT" l`、1秒後に `k8-comment-popup`。`hc keys "$TT" esc` | ポップアップの行が K1 と同じ5行（コメントの本文は L と同じ）。`esc` でポップアップが閉じ、コメントのフォーカスのまま | 画面のテキスト |
+| K9 `Esc` で一覧へ、選択の行 | `hc keys "$TT" shift+tab l enter`（`$G` へ）、3秒後に `hc keys "$TT" esc`、1秒後に `k9-list` | 課題一覧で選択（`> `）が先頭の `$L` の行（たどった `$G` ではない）。ページと件数は k1a と同じ | 画面の `> ` の行 |
+| K10 `c` は今のまま | `hc keys "$TT" enter`（`$L` を開く）、3秒後に `hc keys "$TT" c`、2秒後に `k10-create`、`hc keys "$TT" esc` | 作成のフォームが開く（課題一覧のプロジェクト）。`esc` で閉じる（送信しない） | 画面のテキスト |
+| K11 `q` で終了 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`k11-after-q` | `bl exit=0` | 画面 |
+| K12 `NO_COLOR` | `hc send "$TT" "clear; NO_COLOR=1 PATH=$SHIM:\$PATH $BLT"`、4秒後に `enter`、3秒後に `l`、1秒後に `k12-no-color-popup`。`hc keys "$TT" esc q`、`echo "bl exit=$?"` | ポップアップの行が K1 と同じ5行。`bl exit=0` | K1 と同じ比較 |
+| K13 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、L の詳細で `l` から G へたどり、`Backspace` と `Esc` で戻る。URL を選んで既定のブラウザで開く | 移動と戻りが期待どおり。URL がブラウザで開く。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加えて `rm -rf "$SHIM"`。続けて SKILL.md 手順 4（`spaceUrl` の host が証拠にないこと。`update-l`・`comment-l`・`view-l` の `.stdout` と `.cmd` は手順の中で伏せる）、手順 5。
+
+### 証拠
+
+`*.screen`、`wi61-body.md`（host を伏せたもの）、`text-formatting-rule.txt`、`create-g.*`、`create-l.*`、`update-l.*`、`comment-l.*`、`view-l.*`、`view-g.*`、`*-json.*`、`k6-argv.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー G と L、各ケースの期待と観測（ポップアップの行、たどった課題の詳細のタイトル、`BS戻る` の有無、エラーの文、`argv` の形、一覧の選択の行、`bl exit=`）、429 の有無、未確認の範囲（色、実際のブラウザ、別のプロジェクトの課題、書込みの後の選択の行、古い応答）を書く。
+
+### 注意
+
+- 作る課題は G と L の2件、コメントは L に1件だけ。やり直すときは同じ G と L を使う。
+- 画面では観測できない保証は自動テストが担う: リンクの抽出とまとめ方（`tui::markdown::tests::body_links_*`。Backlog 記法のプロジェクトは自動テストだけ）、状態の遷移（`tui::state::tests::link_popup_*`、`following_an_issue_link_opens_it_after_the_detail_arrives_and_backspace_goes_back`、`issue_that_cannot_be_fetched_keeps_the_current_issue_and_history`、`old_responses_do_not_replace_the_shown_issue_after_following`、`following_links_keeps_the_issue_list_and_esc_returns_to_the_row_it_was_opened_from`、`write_after_following_reselects_the_row_the_issue_list_opened`、`search_and_project_switch_discard_the_history`、`choosing_a_url_link_opens_it_in_the_browser`）、描画（`tui::view::tests::link_popup_*`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`）。
+- 本文の `$U`（`spaceUrl`）は画面にも出ない（ポップアップは同じスペースの課題の URL を課題キーで出す）。出たら host を伏せる。
