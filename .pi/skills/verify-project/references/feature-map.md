@@ -1938,3 +1938,69 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 作る課題は G と L の2件、コメントは L に1件だけ。やり直すときは同じ G と L を使う。
 - 画面では観測できない保証は自動テストが担う: リンクの抽出とまとめ方（`tui::markdown::tests::body_links_*`。Backlog 記法のプロジェクトは自動テストだけ）、状態の遷移（`tui::state::tests::link_popup_*`、`following_an_issue_link_opens_it_after_the_detail_arrives_and_backspace_goes_back`、`issue_that_cannot_be_fetched_keeps_the_current_issue_and_history`、`old_responses_do_not_replace_the_shown_issue_after_following`、`following_links_keeps_the_issue_list_and_esc_returns_to_the_row_it_was_opened_from`、`write_after_following_reselects_the_row_the_issue_list_opened`、`search_and_project_switch_discard_the_history`、`choosing_a_url_link_opens_it_in_the_browser`）、描画（`tui::view::tests::link_popup_*`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`）。Work Item #62 の別のプロジェクトの課題を開いている間の `c` の禁止と `P` の切替（実 Backlog では未確認）: `tui::state::tests::create_on_detail_screen_is_refused_while_the_opened_issue_is_in_another_project`、`project_popup_on_detail_screen_points_at_the_opened_issue_project_and_switches`、`esc_in_project_popup_opened_on_detail_screen_returns_to_the_previous_focus`、`issue_list_refetched_during_project_popup_on_detail_screen_keeps_the_opened_row`、`project_popup_switches_project_or_closes_for_the_shown_one`、描画 `tui::view::tests::project_popup_opened_on_detail_screen_is_drawn_over_the_detail_screen`。
 - 本文の `$U`（`spaceUrl`）は画面にも出ない（ポップアップは同じスペースの課題の URL を課題キーで出す）。出たら host を伏せる。
+
+## Work Item #67: リンクの一覧（`l`）の画像の行と、`Enter` でブラウザで開く
+
+- 担当: M1〜M5・M7 は Agent（Worker が実行し、Root が自分で再実行して照合する）。M8（ブラウザで実際に画像が出ること）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。画像を開く操作は Work Item #7 の節の `open` の shim（`$SHIM`）で引数だけを見る（ブラウザは開かない）。
+- 書込み: なし。読取りだけ（課題・コメント・添付は作らない。Agent は添付をアップロードできない）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED）。新しい 100 件に「`attachments` があり、`description` がいずれかの添付の `name` を `![…][name]` か `![…](name)` で参照する課題」がある（なければ、ユーザーに画像を貼った課題の用意を頼んで BLOCKED）。既存のリンクの行の比較（M5）には Work Item #61 の節の課題 L と G（件名 `[bl-verify] wi61 リンク …`・`[bl-verify] wi61 行き先 …`）を使う（なければ M5 は未確認と record に書く。作らない）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、`$BLT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。`$SHIM` は Work Item #7 の節と同じ。host を伏せる手順とポップアップの行の取り出しは Work Item #61 の節と同じ。端末の大きさは `stty rows 25 cols 100` で固定する。`GET /issues/:key` を課題ごとに連打すると 429 になるので、課題を探すのは一覧の応答（`issue list --json`）だけで行う。
+- 動作（設計書「TUI」>「本文の画像」の「リンクの一覧（`l`）に出す」）: Markdown のプロジェクトで、課題の本文と表示中のコメントの本文の画像を、他のリンクと同じく本文の順に、課題の添付（名前が `attachments[].name` と完全に一致）は `画像: <ファイル名>`、外部の `http`・`https` の画像は `画像: <URL>` の行で出す。同じ添付は 1 件。添付にない名前の画像とコードの中の画像は出ない。`Enter` で、添付は `<spaceUrl>/ViewAttachmentImage.action?attachmentId=<id>`、外部はその URL を `open` に 1 つの引数で渡す。コメントの画像も開いている課題の添付から引く。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）と Work Item #7 の節の `$SHIM` に続けて:
+
+```sh
+"$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown でなければ BLOCKED
+U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); U=${U%/}   # 表示しない
+"$BL" issue list -p "$P" --status all --limit 100 --json > "$T/list.json"   # spaceUrl を含みうるので $EV に置かない
+# 本文 $d の画像の行き先を本文の順に、添付の名前 $names と一致するものは名前、http(s) は URL で出す（重複は最初だけ）
+IMG='def imgs($d; $names): [$d | scan("!\\[[^\\]]*\\](?:\\[([^\\]]+)\\]|\\(([^)\\s]+)\\))") | (.[0] // .[1])] | map(select(. as $x | ($names | index($x)) or test("^https?://"))) | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);'
+I=$(jq -r "$IMG"' [.items[] | (.description // "") as $d | select(imgs($d; [(.attachments // [])[].name]) | length > 0)][0].issueKey // empty' "$T/list.json")
+[ -n "$I" ] || echo BLOCKED   # 画像を参照する課題がない
+IDX=$(jq -r --arg i "$I" '[.items[].issueKey] | index($i)' "$T/list.json")   # 課題一覧での行（0 始まり）
+jq -r --arg i "$I" "$IMG"' .items[] | select(.issueKey==$i) | imgs(.description // ""; [(.attachments // [])[].name]) | .[] | "画像: \(.)"' "$T/list.json" > "$EV/m1-expected.txt"
+jq -r --arg i "$I" "$IMG"' .items[] | select(.issueKey==$i) | (.attachments // []) as $a | imgs(.description // ""; [$a[].name])[0] as $n | $a[] | select(.name==$n) | .id' "$T/list.json" > "$T/m2-id.txt"   # 1行目の添付の id
+"$BL" issue comment list "$I" --json > "$T/comments.json"   # 最新が先頭（bl のコメントのパネルが最初に出す 1 件）
+jq -r --arg i "$I" "$IMG"' ([.items[] | select(.issueKey==$i) | (.attachments // [])[].name]) as $n | input | .items[0].content // "" | imgs(.; $n) | .[] | "画像: \(.)"' "$T/list.json" "$T/comments.json" > "$EV/m4-expected.txt"   # 空ならコメントの画像は未確認
+L=$(jq -r '[.items[] | select(.summary | startswith("[bl-verify] wi61 リンク "))][0].issueKey // empty' "$T/list.json")
+G=$(jq -r '[.items[] | select(.summary | startswith("[bl-verify] wi61 行き先 "))][0].issueKey // empty' "$T/list.json")
+LIDX=$(jq -r --arg l "$L" '[.items[].issueKey] | index($l)' "$T/list.json")
+printf '%s\n' "$G" "$P-99999999" "資料 (https://example.com/wi61/doc)" "https://example.com/wi61/other" "$P-77777777" > "$EV/m5-expected.txt"   # Work Item #61 の節の期待の 5 行
+echo "I=$I IDX=$IDX L=$L G=$G LIDX=$LIDX" >> "$EV/record.md"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+# ポップアップの行（「リンク」の枠の上端と下端の間）。Work Item #61 の節の grep は、左の罫線の桁に本文の文字（`!` など）が
+# 重なる行と、本文の全角の文字がポップアップの左の罫線を潰した行（`│裸  資料 …`）を落とすので、枠の間の行を取って左を外す
+rows() { awk '/┌ リンク /{f=1;next} /└─/{f=0} f' "$1" | sed -E 's/^│([^│]?│|[^ │])(> |  )//; s/ *│ *│$//'; }
+downs() { n=0; while [ "$n" -lt "$1" ]; do printf 'down '; n=$((n+1)); done; }   # `down` を n 回（macOS の `seq 1 0` は逆順に数えるので使わない）
+```
+
+`rows` は `.screen` の 1 つのポップアップだけを対象にする（ポップアップを開いた画面で使う）。行は幅（100 桁では 92 桁）に入らなければ末尾が `…` になる。そのときは、期待の行の先頭が `…` の前と一致すればよい（`m1-expected.txt` と `rows` の出力を 1 行ずつ比べる）。
+
+### M. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| M1 本文の画像の行 | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && PATH=$SHIM:\$PATH $BLT"`、4秒後に `hc keys "$TT" $(downs $IDX) enter`、3秒後に `m1a-detail`。`hc keys "$TT" l`、1秒後に `m1b-popup` | m1a: 「詳細 $I」。本文は今の文字表示のまま（`![image][…]` の文字。画像を取得しない）。m1b: 「リンク」のポップアップに、`m1-expected.txt` の行がその順で（画像以外のリンクがあればその間に本文の順で）、同じ添付は 1 件、先頭に `> ` | `rows "$EV/m1b-popup.screen" \| grep '^画像: '` と `m1-expected.txt` の比較 |
+| M2 添付の画像を開く | ポップアップの 1 行目（`m1-expected.txt` の 1 行目）が選ばれた状態で `hc keys "$TT" enter`、1秒後に `m2-open`。`sed -E 's#^https://[^/]+/#https://<host>/#' "$SHIM/argv.txt" > "$EV/m2-argv.txt"` | `m2-argv.txt` が `1` と `https://<host>/ViewAttachmentImage.action?attachmentId=<id>` の 2 行。id は `$T/m2-id.txt` と同じ。host は `$U` と同じ。`apiKey` を含まない。最下行にエラーがなく、表示は「詳細 $I」のまま | `[ "$(sed -n 2p "$SHIM/argv.txt")" = "$U/ViewAttachmentImage.action?attachmentId=$(cat "$T/m2-id.txt")" ] && echo URL_MATCH`（値は表示しない）、`grep -c apiKey "$SHIM/argv.txt"` が 0 |
+| M3 `NO_COLOR` | `hc keys "$TT" q`、`hc send "$TT" "clear; NO_COLOR=1 PATH=$SHIM:\$PATH $BLT"`、4秒後に M1 と同じキー、`l`、1秒後に `m3-no-color-popup` | ポップアップの行が m1b と同じ | `diff <(rows m1b-popup.screen) <(rows m3-no-color-popup.screen)` |
+| M4 コメントの画像 | `hc keys "$TT" esc tab l`、1秒後に `m4-comment-popup`。`hc keys "$TT" esc` | `m4-expected.txt` が空でなければ、ポップアップの `画像: ` の行がそれと同じ（コメントの画像も課題の添付から引く）。空なら「コメントに添付の画像がなく未確認」と record に書く（作らない） | M1 と同じ比較 |
+| M5 既存のリンクの行 | `$L` が空なら未確認と record に書いて飛ばす。`hc keys "$TT" q`、`hc send "$TT" "clear; PATH=$SHIM:\$PATH $BLT"`、4秒後に `hc keys "$TT" $(downs $LIDX) enter`、3秒後に `l`、1秒後に `m5-links-popup` | ポップアップの行が `m5-expected.txt` の 5 行と同じ（画像の行はない。Work Item #61 の K1 と同じ） | `diff <(rows m5-links-popup.screen) m5-expected.txt` |
+| M7 `q` で終了 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`m7-after-q` | `bl exit=0` | 画面 |
+| M8 利用者の端末（ユーザー） | ユーザーが自分の端末で画像を貼った課題の詳細で `l` を押し、`画像: …` の行で `Enter` | 既定のブラウザで添付の画像が開く（ブラウザのログインを使う）。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加えて `rm -rf "$SHIM"`。続けて SKILL.md 手順 4（`spaceUrl` の host と API key が証拠にないこと）、手順 5（`$T` を消すので `list.json`・`comments.json`・`m2-id.txt` も消える）。
+
+### 証拠
+
+`*.screen`、`text-formatting-rule.txt`、`m1-expected.txt`、`m4-expected.txt`、`m5-expected.txt`、`m2-argv.txt`（host を伏せたもの）、`pane.txt`、`source.txt`、`record.md`。`record.md` に、`$I`・`$L`・`$G`、各ケースの期待と観測（ポップアップの行、`URL_MATCH`、argv の行数、期待の id と一致したか（id は `record.md` に残してよい）、`bl exit=`）、429 の有無、未確認の範囲（外部の画像、コメントの画像がなければその旨、実際のブラウザ）を書く。
+
+### 注意
+
+- 書込みはしない。データは実行時に一覧の応答から探し、課題キーと添付の id はこの節に書かない。
+- 外部の画像は実 Backlog では確かめず（書込みをしない）、自動テスト `choosing_an_image_link_opens_the_attachment_image_or_the_external_url`、`body_links_mixes_images_with_links_in_body_order_and_lists_an_attachment_once` で保証する。
+- 画面では観測できない保証は自動テストが担う: 抽出（`tui::markdown::tests::body_links_mixes_images_with_links_in_body_order_and_lists_an_attachment_once`、`body_links_keeps_other_references_unresolved_and_matches_names_case_sensitively`、`body_links_picks_images_in_lists_quotes_and_sentences_but_not_in_code`、`body_links_of_backlog_notation_pick_no_images`）、添付の読取り（`tui::state::tests::parse_issue_detail_takes_attachments`）、`Enter` の URL（`choosing_an_image_link_opens_the_attachment_image_or_the_external_url`）、行の形（`tui::view::tests::link_popup_shows_images_as_image_lines_sanitized_and_cut_to_the_width`）。

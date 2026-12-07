@@ -892,6 +892,17 @@ pub struct IssueDetail {
     pub created_user: String,
     pub created: String,
     pub description: String,
+    /// 課題の添付（`attachments[]`）。本文の画像の名前から引く。
+    pub attachments: Vec<Attachment>,
+}
+
+/// 課題の添付ファイル。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    pub id: u64,
+    pub name: String,
+    /// 大きさ（バイト）。
+    pub size: u64,
 }
 
 /// 本文のリンクの行き先。
@@ -901,6 +912,10 @@ pub enum LinkTarget {
     Issue(String),
     /// `http`・`https` の URL。ブラウザで開く。
     Url(String),
+    /// 課題の添付の画像。`<spaceUrl>/ViewAttachmentImage.action?attachmentId=<id>` をブラウザで開く。
+    Attachment { id: u64, name: String },
+    /// 外部の画像（`http`・`https` の URL）。ブラウザで開く。
+    Image(String),
 }
 
 /// リンクの一覧の1件。`label` は `[文字](URL)` の文字（同じ行き先で最初に出たもの）。
@@ -2674,13 +2689,11 @@ impl State {
         let Some(opened) = self.opened.as_deref() else {
             return Vec::new();
         };
+        let detail = self.detail.shown.as_ref().filter(|d| d.key == opened);
+        // コメントの画像も、開いている課題の添付から引く。
+        let attachments = detail.map_or(&[][..], |d| d.attachments.as_slice());
         let body = match self.focus {
-            Focus::Detail => self
-                .detail
-                .shown
-                .as_ref()
-                .filter(|d| d.key == opened)
-                .map(|d| d.description.as_str()),
+            Focus::Detail => detail.map(|d| d.description.as_str()),
             Focus::Comments => self
                 .comments
                 .shown
@@ -2698,6 +2711,7 @@ impl State {
             &self.project_keys(),
             &self.space_url,
             opened,
+            attachments,
         );
         if links.is_empty() {
             self.notice = Some("リンクがありません".to_string());
@@ -2722,8 +2736,17 @@ impl State {
                 self.links = None;
                 return match link.map(|l| l.target) {
                     Some(LinkTarget::Issue(key)) => self.follow_issue(key, false),
-                    Some(LinkTarget::Url(url)) => {
+                    Some(LinkTarget::Url(url) | LinkTarget::Image(url)) => {
                         self.error = None;
+                        vec![Effect::OpenUrl { url }]
+                    }
+                    // API key を載せない、Web の画面の画像の URL。
+                    Some(LinkTarget::Attachment { id, .. }) => {
+                        self.error = None;
+                        let url = format!(
+                            "{}/ViewAttachmentImage.action?attachmentId={id}",
+                            self.space_url
+                        );
                         vec![Effect::OpenUrl { url }]
                     }
                     None => Vec::new(),
@@ -3131,7 +3154,25 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
         created_user: name(issue, "createdUser"),
         created: text(issue, "created"),
         description: text(issue, "description"),
+        attachments: attachments(issue),
     })
+}
+
+/// 課題の `attachments[]`（id、名前、大きさ）。id か名前がない項目は飛ばす。
+fn attachments(issue: &Value) -> Vec<Attachment> {
+    let Some(Value::Array(items)) = issue.get("attachments") else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|a| {
+            Some(Attachment {
+                id: a.get("id")?.as_u64()?,
+                name: a.get("name")?.as_str()?.to_string(),
+                size: a.get("size").and_then(Value::as_u64).unwrap_or(0),
+            })
+        })
+        .collect()
 }
 
 /// `GET /issues/:key` の応答から、更新のフォームの初期値（課題の現在の値）を得る。
@@ -4249,6 +4290,7 @@ mod tests {
             created_user: "作成者".to_string(),
             created: "2026-12-01T00:00:00Z".to_string(),
             description: format!("{key} の本文"),
+            attachments: Vec::new(),
         }
     }
 
@@ -5511,6 +5553,71 @@ mod tests {
         assert_eq!(state.error.as_deref(), Some("ブラウザで開けませんでした"));
         // 同じスペースの課題の URL は bl の中で開く。
         assert_eq!(follow_link(&mut state, 1).key, "AAA-2");
+    }
+
+    #[test]
+    fn choosing_an_image_link_opens_the_attachment_image_or_the_external_url() {
+        let mut state = with_linked_issue(
+            "![image][a.png] ![外](https://img.example/b.png) ![x][none.png]",
+            "コメントの ![image][a.png] と ![y](c.png)",
+        );
+        let shown = state.detail.shown.as_mut().unwrap();
+        shown.attachments = vec![
+            Attachment {
+                id: 21,
+                name: "a.png".to_string(),
+                size: 10,
+            },
+            Attachment {
+                id: 22,
+                name: "c.png".to_string(),
+                size: 20,
+            },
+        ];
+        state.update(char_key('l'));
+        assert_eq!(
+            popup_targets(&state),
+            [
+                LinkTarget::Attachment {
+                    id: 21,
+                    name: "a.png".to_string()
+                },
+                LinkTarget::Image("https://img.example/b.png".to_string()),
+            ]
+        );
+        // 添付は Web の画面の画像の URL（API key を載せない）。
+        assert_eq!(
+            state.update(key(KeyCode::Enter)),
+            vec![Effect::OpenUrl {
+                url: format!("{SPACE_URL}/ViewAttachmentImage.action?attachmentId=21")
+            }]
+        );
+        assert!(state.links.is_none());
+        state.update(char_key('l'));
+        state.update(char_key('j'));
+        assert_eq!(
+            state.update(key(KeyCode::Enter)),
+            vec![Effect::OpenUrl {
+                url: "https://img.example/b.png".to_string()
+            }]
+        );
+
+        // コメントの画像も、開いている課題の添付から引く。
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('l'));
+        assert_eq!(
+            popup_targets(&state),
+            [
+                LinkTarget::Attachment {
+                    id: 21,
+                    name: "a.png".to_string()
+                },
+                LinkTarget::Attachment {
+                    id: 22,
+                    name: "c.png".to_string()
+                },
+            ]
+        );
     }
 
     fn candidate(id: u64, name: &str) -> Candidate {
@@ -6806,6 +6913,7 @@ mod tests {
         assert_eq!(detail.due_date, "");
         assert_eq!(detail.assignee, "");
         assert_eq!(detail.description, "");
+        assert_eq!(detail.attachments, Vec::new());
         let issue = serde_json::json!({
             "resolution": {"id": 0, "name": "対応済み"}, "actualHours": 2
         });
@@ -6815,6 +6923,33 @@ mod tests {
         assert_eq!(detail.issue_type_color, "");
         assert_eq!(detail.priority, "");
         assert_eq!(detail.priority_id, None);
+    }
+
+    #[test]
+    fn parse_issue_detail_takes_attachments() {
+        let issue = serde_json::json!({
+            "issueKey": "AAA-1",
+            "attachments": [
+                {"id": 21, "name": "img_a.png", "size": 1234, "createdUser": {"name": "作成者"}},
+                {"id": 22, "name": "b.txt"},
+                {"name": "id なし"}
+            ]
+        });
+        assert_eq!(
+            parse_issue_detail(&issue).unwrap().attachments,
+            [
+                Attachment {
+                    id: 21,
+                    name: "img_a.png".to_string(),
+                    size: 1234,
+                },
+                Attachment {
+                    id: 22,
+                    name: "b.txt".to_string(),
+                    size: 0,
+                },
+            ]
+        );
     }
 
     #[test]
