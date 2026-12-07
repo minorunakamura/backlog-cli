@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, LazyLock, Mutex};
 
-use pulldown_cmark::{CodeBlockKind, Event, Options as ParseOptions, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    CodeBlockKind, Event, LinkType, Options as ParseOptions, Parser, Tag, TagEnd,
+};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span, Text};
 use syntect::easy::HighlightLines;
@@ -14,6 +16,7 @@ use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 use tui_markdown::StyleSheet;
 
+use super::state::{BodyLink, LinkTarget};
 use super::view::TAB;
 use crate::sanitize::sanitize;
 
@@ -489,6 +492,13 @@ fn color_autolinks(line: &mut Line<'static>, keys: &[&str]) {
     line.spans = spans;
 }
 
+/// `http://` か `https://` で始まり、その後ろに 1 文字以上ある。
+fn is_web_url(s: &str) -> bool {
+    ["http://", "https://"]
+        .iter()
+        .any(|scheme| s.len() > scheme.len() && s.starts_with(scheme))
+}
+
 /// 自動リンクの語の範囲（バイト位置、位置の順で重ならない）。`keys` は取得済みのプロジェクトのキー。
 /// URL とメールアドレスの語を先に決め、その外で課題キー（`[[KEY-1]]` は括弧ごと）を探す。
 fn autolink_ranges(text: &str, keys: &[&str]) -> Vec<Range<usize>> {
@@ -498,10 +508,7 @@ fn autolink_ranges(text: &str, keys: &[&str]) -> Vec<Range<usize>> {
     for word in text.split(char::is_whitespace) {
         let range = at..at + word.len();
         at = range.end + text[range.end..].chars().next().map_or(0, char::len_utf8);
-        let url = ["http://", "https://"]
-            .iter()
-            .any(|scheme| word.len() > scheme.len() && word.starts_with(scheme));
-        if url || is_email(word) {
+        if is_web_url(word) || is_email(word) {
             ranges.push(range);
         }
     }
@@ -552,6 +559,176 @@ fn issue_key_len(text: &str, keys: &[&str]) -> Option<usize> {
             (digits > 0).then_some(key.len() + 1 + digits)
         })
         .max()
+}
+
+/// 本文のリンクの一覧（`l`）。行き先が同じものは 1 件にまとめ、本文に出た順に並べる。開いている課題 `opened_key` は出さない。
+/// `markdown` なら Markdown として読み、偽（Backlog 記法）なら原文にそのまま規則を当てる。`keys` は取得済みのプロジェクトのキー、
+/// `space_url` は同じスペースの課題の URL（`<space_url>/view/<課題キー>`）を課題として扱うための基底。
+pub(super) fn body_links(
+    body: &str,
+    markdown: bool,
+    keys: &[&str],
+    space_url: &str,
+    opened_key: &str,
+) -> Vec<BodyLink> {
+    let mut links = Links {
+        keys,
+        space_url,
+        opened_key,
+        list: Vec::new(),
+    };
+    if !markdown {
+        links.push_words(body, autolink_ranges(body, keys));
+        return links.list;
+    }
+    // コードとリンクの外の文字をつなげて `autolink_ranges` を当てる。コードとリンクの位置には空白でない印を置き、
+    // 表示と同じく前後の語とつながったまま扱う（印を含む URL の語は拾わない）。ブロックの境目は改行。
+    let mut free = String::new();
+    // Markdown のリンク（`free` での位置、行き先、添える文字）。
+    let mut marked: Vec<(usize, String, Option<String>)> = Vec::new();
+    // 開いているリンク（行き先、添える文字、文字を添えるか）。
+    let mut link: Option<(String, String, bool)> = None;
+    let mut in_code_block = false;
+    let source = unresolve_reference_definitions(body);
+    for event in Parser::new_ext(&source, parse_options()) {
+        match event {
+            Event::Start(Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            }) => {
+                // `<URL>` とメールアドレスの自動リンクは文字が行き先と同じなので添えない。
+                let labeled = !matches!(link_type, LinkType::Autolink | LinkType::Email);
+                link = Some((dest_url.to_string(), String::new(), labeled));
+            }
+            Event::End(TagEnd::Link) => {
+                if let Some((url, label, labeled)) = link.take() {
+                    let label = Some(label.trim().to_string()).filter(|l| labeled && !l.is_empty());
+                    marked.push((free.len(), url, label));
+                    free.push(EXCLUDED);
+                }
+            }
+            Event::Start(Tag::CodeBlock(_)) => in_code_block = true,
+            Event::End(TagEnd::CodeBlock) => {
+                in_code_block = false;
+                free.push('\n');
+            }
+            _ if in_code_block => {}
+            Event::Text(text) | Event::Code(text) if link.is_some() => {
+                if let Some((_, label, _)) = &mut link {
+                    label.push_str(&text);
+                }
+            }
+            Event::SoftBreak | Event::HardBreak if link.is_some() => {
+                if let Some((_, label, _)) = &mut link {
+                    label.push(' ');
+                }
+            }
+            _ if link.is_some() => {}
+            Event::Text(text) => free.push_str(&text),
+            Event::SoftBreak | Event::HardBreak => free.push('\n'),
+            // 段落の中の飾りは文字をつなげたまま。
+            Event::Start(
+                Tag::Emphasis
+                | Tag::Strong
+                | Tag::Strikethrough
+                | Tag::Superscript
+                | Tag::Subscript,
+            )
+            | Event::End(
+                TagEnd::Emphasis
+                | TagEnd::Strong
+                | TagEnd::Strikethrough
+                | TagEnd::Superscript
+                | TagEnd::Subscript,
+            ) => {}
+            Event::Start(_) | Event::End(_) | Event::Rule => free.push('\n'),
+            // コード、HTML、数式などは対象外。
+            _ => free.push(EXCLUDED),
+        }
+    }
+    // 自動リンクの語と Markdown のリンクを、本文に出た順にまとめる。
+    let words = autolink_ranges(&free, keys)
+        .into_iter()
+        .filter(|r| !free[r.clone()].contains(EXCLUDED));
+    let mut marked = marked.into_iter().peekable();
+    for range in words {
+        while let Some((_, url, label)) = marked.next_if(|(at, _, _)| *at < range.start) {
+            links.push_url(&url, label);
+        }
+        links.push_words(&free, [range]);
+    }
+    for (_, url, label) in marked {
+        links.push_url(&url, label);
+    }
+    links.list
+}
+
+/// `body_links` で、コードとリンクの位置に置く印（空白でない文字）。
+const EXCLUDED: char = '\0';
+
+/// まとめながら集めるリンクの一覧。
+struct Links<'a> {
+    keys: &'a [&'a str],
+    space_url: &'a str,
+    opened_key: &'a str,
+    list: Vec<BodyLink>,
+}
+
+impl Links<'_> {
+    /// `text` の自動リンクの語（`autolink_ranges` の範囲）のうち、URL と課題キー（`[[KEY-1]]` を含む）を足す。
+    /// メールアドレスは足さない。
+    fn push_words(&mut self, text: &str, ranges: impl IntoIterator<Item = Range<usize>>) {
+        for range in ranges {
+            let word = &text[range];
+            let key = word
+                .strip_prefix("[[")
+                .and_then(|w| w.strip_suffix("]]"))
+                .unwrap_or(word);
+            if issue_key_len(key, self.keys) == Some(key.len()) {
+                self.push(LinkTarget::Issue(key.to_string()), None);
+            } else {
+                self.push_url(word, None);
+            }
+        }
+    }
+
+    /// `http`・`https` で制御文字を含まない URL を足す。同じスペースの課題の URL は課題として足す。
+    fn push_url(&mut self, url: &str, label: Option<String>) {
+        if !is_web_url(url) || url.chars().any(char::is_control) {
+            return;
+        }
+        let target = match self.issue_of_url(url) {
+            Some(key) => LinkTarget::Issue(key.to_string()),
+            None => LinkTarget::Url(url.to_string()),
+        };
+        self.push(target, label);
+    }
+
+    /// `<space_url>/view/<課題キー>` の形（後ろが終わりか `#`・`?`）で、キーのプロジェクトが一覧にあれば、その課題キー。
+    fn issue_of_url<'u>(&self, url: &'u str) -> Option<&'u str> {
+        if self.space_url.is_empty() {
+            return None;
+        }
+        let rest = url.strip_prefix(self.space_url)?.strip_prefix("/view/")?;
+        let len = issue_key_len(rest, self.keys)?;
+        (rest.len() == len || rest[len..].starts_with(['#', '?'])).then(|| &rest[..len])
+    }
+
+    /// 行き先が出ていなければ足す。出ていて文字がなければ、この文字を添える。開いている課題は足さない。
+    fn push(&mut self, target: LinkTarget, label: Option<String>) {
+        if target == LinkTarget::Issue(self.opened_key.to_string()) {
+            return;
+        }
+        match self.list.iter_mut().find(|l| l.target == target) {
+            Some(link) => {
+                if link.label.is_none() {
+                    link.label = label;
+                }
+            }
+            None => self.list.push(BodyLink { target, label }),
+        }
+    }
 }
 
 /// `local@domain.tld` の形（ASCII の範囲だけを見る）。
@@ -889,6 +1066,103 @@ mod tests {
             .into_iter()
             .map(|r| &text[r])
             .collect()
+    }
+
+    const SPACE: &str = "https://space.example.com";
+
+    fn issue(key: &str) -> BodyLink {
+        BodyLink {
+            target: LinkTarget::Issue(key.to_string()),
+            label: None,
+        }
+    }
+
+    fn url(url: &str, label: Option<&str>) -> BodyLink {
+        BodyLink {
+            target: LinkTarget::Url(url.to_string()),
+            label: label.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn body_links_lists_issue_keys_once_in_order_without_the_opened_issue() {
+        assert_eq!(
+            body_links(
+                "BLCLI-2 と課題BLCLI-3を参照、[[BLCLI-2]] BLCLI-1 ISO-9001",
+                true,
+                &["BLCLI"],
+                SPACE,
+                "BLCLI-1",
+            ),
+            [issue("BLCLI-2"), issue("BLCLI-3")]
+        );
+    }
+
+    #[test]
+    fn body_links_merges_a_markdown_link_and_the_same_bare_url_with_the_first_label() {
+        let body = "見て https://a.example/x と [資料](https://b.example/y) と a.b@example.com\n\n\
+                    [最初](https://a.example/x) https://b.example/y [次](https://b.example/y) BLCLI-1";
+        assert_eq!(
+            body_links(body, true, &["BLCLI"], SPACE, "BLCLI-9"),
+            [
+                url("https://a.example/x", Some("最初")),
+                url("https://b.example/y", Some("資料")),
+                issue("BLCLI-1"),
+            ]
+        );
+    }
+
+    #[test]
+    fn body_links_treats_issue_urls_of_the_same_space_as_the_issue() {
+        let body = format!(
+            "BLCLI-2 {SPACE}/view/BLCLI-2#comment-1 {SPACE}/view/BLCLI-3?x=1 [課題]({SPACE}/view/BLCLI-4) \
+             {SPACE}/view/BLCLI-1 {SPACE}/view/ISO-1 {SPACE}/view/BLCLI-5a https://other.example/view/BLCLI-6"
+        );
+        assert_eq!(
+            body_links(&body, true, &["BLCLI"], SPACE, "BLCLI-1"),
+            [
+                issue("BLCLI-2"),
+                issue("BLCLI-3"),
+                BodyLink {
+                    target: LinkTarget::Issue("BLCLI-4".to_string()),
+                    label: Some("課題".to_string()),
+                },
+                url(&format!("{SPACE}/view/ISO-1"), None),
+                url(&format!("{SPACE}/view/BLCLI-5a"), None),
+                url("https://other.example/view/BLCLI-6", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn body_links_skips_code_emails_other_schemes_and_control_characters() {
+        let body = "`BLCLI-1` と `https://code.example` a@example.com <a@example.com>\n\n\
+                    ```\nBLCLI-2 https://block.example\n```\n\n    BLCLI-3\n\n\
+                    [m](mailto:a@example.com) [f](ftp://f.example) [c](https://c.example/%0a) \
+                    [x](https://x.example/\u{1b}) https://ok.example/\u{7} BLCLI-4 <https://auto.example>";
+        assert_eq!(
+            body_links(body, true, &["BLCLI"], SPACE, "BLCLI-9"),
+            [
+                url("https://c.example/%0a", Some("c")),
+                issue("BLCLI-4"),
+                url("https://auto.example", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn body_links_of_backlog_notation_apply_the_same_rules_to_the_source() {
+        let body = "BLCLI-2 [[BLCLI-3]] {code}BLCLI-4{/code} https://a.example a@example.com \
+                    [[リンク>https://b.example]] BLCLI-2 ISO-9001";
+        assert_eq!(
+            body_links(body, false, &["BLCLI"], SPACE, "BLCLI-1"),
+            [
+                issue("BLCLI-2"),
+                issue("BLCLI-3"),
+                issue("BLCLI-4"),
+                url("https://a.example", None),
+            ]
+        );
     }
 
     #[test]

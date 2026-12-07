@@ -9,6 +9,7 @@ pub use similar::ChangeTag;
 use tui_input::backend::crossterm::EventHandler;
 use tui_input::{Input, InputRequest};
 
+use super::markdown::body_links;
 use crate::config::IssueCreateSettings;
 use crate::resolve::resolve_id;
 use crate::search::{IssueQuery, SELF_ASSIGNEE};
@@ -893,6 +894,38 @@ pub struct IssueDetail {
     pub description: String,
 }
 
+/// 本文のリンクの行き先。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkTarget {
+    /// 課題キー。`bl` の詳細の画面で開く。
+    Issue(String),
+    /// `http`・`https` の URL。ブラウザで開く。
+    Url(String),
+}
+
+/// リンクの一覧の1件。`label` は `[文字](URL)` の文字（同じ行き先で最初に出たもの）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BodyLink {
+    pub target: LinkTarget,
+    pub label: Option<String>,
+}
+
+/// リンクの一覧のポップアップ（`l`）。開いている間、キーはポップアップが受け取る。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkPopup {
+    pub links: Vec<BodyLink>,
+    /// 選択位置。
+    pub cursor: usize,
+}
+
+/// リンクから課題をたどる（`Backspace` で戻るときも）詳細の要求。取得が成功してから、開いている課題と履歴を変える。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Follow {
+    pub target: DetailTarget,
+    /// `Backspace` で履歴の1つ前へ戻る要求か。
+    pub back: bool,
+}
+
 /// 課題の詳細の要求の対象。`generation` は要求のたびに新しくなる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetailTarget {
@@ -1231,6 +1264,8 @@ pub enum Effect {
     },
     /// 課題をブラウザで開く。通信ではないが、終了を待つので thread で行う。
     OpenInBrowser { key: String },
+    /// 本文のリンクの URL をブラウザで開く。`OpenInBrowser` と同じく thread で行い、結果は `Msg::BrowserOpened`。
+    OpenUrl { url: String },
     /// 作成のフォームの候補（種別、優先度、ユーザー、マイルストーン、自分）と、`issue.create` の名前の解決。
     FetchCreateOptions {
         generation: u64,
@@ -1415,8 +1450,16 @@ pub struct State {
     pub issue_list_rows: u16,
     /// 課題一覧の幅（描画で分かる。課題一覧を描かない間は前の値）。
     pub issue_list_width: u16,
-    /// 詳細の画面で開いている課題（`Enter` で開いたときの行）。詳細の画面の操作はこの課題を対象にする。
-    pub opened: Option<IssueRow>,
+    /// 詳細の画面で開いている課題のキー（一覧から開いた課題か、リンクからたどった課題）。詳細の画面の操作はこの課題を対象にする。
+    pub opened: Option<String>,
+    /// リンクからたどる前に開いていた課題のキー（古い順）。先頭が一覧から開いた課題。`Esc`、検索の実行、プロジェクトの切替で捨てる。
+    pub history: Vec<String>,
+    /// 送信中の、課題をたどる詳細の要求。
+    pub follow: Option<Follow>,
+    /// 開いているリンクの一覧のポップアップ。
+    pub links: Option<LinkPopup>,
+    /// スペースの URL（profile の `spaceUrl`）。同じスペースの課題の URL を課題として開くために使う。
+    space_url: String,
     pub detail: DetailPanel,
     pub comments: CommentsPanel,
     /// 開いている検索のダイアログ。開いている間、キーはダイアログが受け取る。
@@ -1443,6 +1486,7 @@ impl State {
         startup: Startup,
         status_names: Vec<String>,
         create_defaults: IssueCreateSettings,
+        space_url: String,
     ) -> (State, Vec<Effect>) {
         let mut state = State {
             space_name: None,
@@ -1456,6 +1500,10 @@ impl State {
             issue_list_rows: 0,
             issue_list_width: 0,
             opened: None,
+            history: Vec::new(),
+            follow: None,
+            links: None,
+            space_url,
             detail: DetailPanel::default(),
             comments: CommentsPanel::default(),
             search: None,
@@ -1582,12 +1630,14 @@ impl State {
                         if page.total.is_some() {
                             list.total = page.total;
                         }
-                        // 詳細の画面にいる間は、開いている課題の行を選択したままにする（Esc で戻る位置）。
+                        // 詳細の画面にいる間は、一覧から開いた課題（履歴の一番下。履歴が空なら開いている課題）の行を
+                        // 選択したままにする（Esc で戻る位置）。
                         let selected = self
-                            .opened
-                            .as_ref()
+                            .history
+                            .first()
+                            .or(self.opened.as_ref())
                             .filter(|_| self.focus.on_detail_screen())
-                            .and_then(|o| page.issues.iter().position(|i| i.key == o.key))
+                            .and_then(|o| page.issues.iter().position(|i| &i.key == o))
                             .unwrap_or(0);
                         let mut page = Page {
                             issues: page.issues,
@@ -1603,6 +1653,9 @@ impl State {
                 Vec::new()
             }
             Msg::IssueDetailLoaded { target, result } => {
+                if self.follow.as_ref().is_some_and(|f| f.target == target) {
+                    return self.on_followed(result);
+                }
                 // 要求の対象が送信中のものと違えば、古い応答として捨てる。
                 if self.detail.pending.as_ref() != Some(&target) {
                     return Vec::new();
@@ -1796,6 +1849,9 @@ impl State {
         if self.search.is_some() {
             return self.on_search_key(key);
         }
+        if self.links.is_some() {
+            return self.on_links_key(key);
+        }
         if self.focus == Focus::Projects {
             return self.on_projects_key(key);
         }
@@ -1839,12 +1895,17 @@ impl State {
             }
             KeyCode::Esc => {
                 match self.focus {
-                    // 詳細の画面から一覧へ。選択位置とページはそのまま。
-                    Focus::Detail | Focus::Comments => self.focus = Focus::Issues,
+                    // 詳細の画面から一覧へ。選択位置とページはそのまま。たどった履歴は捨てる。
+                    Focus::Detail | Focus::Comments => {
+                        self.focus = Focus::Issues;
+                        self.forget_history();
+                    }
                     Focus::Projects | Focus::Issues => {}
                 }
                 Vec::new()
             }
+            KeyCode::Char('l') if self.focus.on_detail_screen() => self.open_links(),
+            KeyCode::Backspace if self.focus.on_detail_screen() => self.go_back(),
             // 開くたびに検索の欄を空にし、プロジェクトの一覧を取得し直す。
             KeyCode::Char('P') if self.focus == Focus::Issues => {
                 self.project_filter = Input::default();
@@ -2302,6 +2363,7 @@ impl State {
         self.focus = Focus::Issues;
         // 選択中の課題がなくなるので、詳細とコメントを空にする（取得はしない）。
         self.opened = None;
+        self.forget_history();
         self.detail = DetailPanel::default();
         self.comments = CommentsPanel::default();
         vec![Effect::FetchIssues {
@@ -2376,12 +2438,11 @@ impl State {
 
     /// 操作の対象の課題のキー。詳細の画面では開いている課題、それ以外では課題一覧で選択中の課題。
     fn target_issue_key(&self) -> Option<&str> {
-        let issue = if self.focus.on_detail_screen() {
-            self.opened.as_ref()
+        if self.focus.on_detail_screen() {
+            self.opened.as_deref()
         } else {
-            self.selected_issue()
-        };
-        issue.map(|i| i.key.as_str())
+            self.selected_issue().map(|i| i.key.as_str())
+        }
     }
 
     /// 選択中の課題を詳細の画面で開き、詳細とコメントを合わせる。
@@ -2390,7 +2451,7 @@ impl State {
             return Vec::new();
         };
         let key = issue.key.clone();
-        self.opened = Some(issue);
+        self.opened = Some(issue.key);
         self.focus = Focus::Detail;
         let mut effects = self.sync_detail(&key);
         effects.extend(self.sync_comments(key));
@@ -2443,7 +2504,7 @@ impl State {
 
     /// 開いている課題のコメントの最新のページを取得し直して、窓を置き換える。失敗したら表示中の窓と表示位置を保つ。
     fn refresh_comments(&mut self) -> Vec<Effect> {
-        let Some(key) = self.opened.as_ref().map(|i| i.key.clone()) else {
+        let Some(key) = self.opened.clone() else {
             return Vec::new();
         };
         self.error = None;
@@ -2534,7 +2595,7 @@ impl State {
 
     /// 開いている課題の詳細を取得し直す。失敗したら表示中の詳細を保つ。
     fn refresh_detail(&mut self) -> Vec<Effect> {
-        let Some(key) = self.opened.as_ref().map(|i| i.key.clone()) else {
+        let Some(key) = self.opened.clone() else {
             return Vec::new();
         };
         self.error = None;
@@ -2542,12 +2603,161 @@ impl State {
     }
 
     fn fetch_detail(&mut self, key: String) -> Effect {
+        // 後から要求した詳細を表示するので、送信中のたどる要求は捨てる。
+        self.follow = None;
         let target = DetailTarget {
             generation: self.generation(),
             key,
         };
         self.detail.pending = Some(target.clone());
         Effect::FetchIssueDetail { target }
+    }
+
+    /// たどった履歴と、送信中のたどる要求を捨てる。
+    fn forget_history(&mut self) {
+        self.history.clear();
+        self.follow = None;
+    }
+
+    /// プロジェクトのキーが `key` の前半（最後の `-` より前）と一致するプロジェクト。課題一覧のプロジェクトと、取得済みの一覧から探す。
+    fn project_of_issue(&self, key: &str) -> Option<&Project> {
+        let (project_key, _) = key.rsplit_once('-')?;
+        self.issue_list
+            .iter()
+            .filter_map(|l| l.resolved.as_ref())
+            .map(|r| &r.project)
+            .chain(&self.projects)
+            .find(|p| p.key == project_key)
+    }
+
+    /// 開いている課題の本文が Markdown か。課題キーの前半のプロジェクトで決める（見つからなければ偽）。
+    pub fn opened_is_markdown(&self) -> bool {
+        self.opened
+            .as_deref()
+            .and_then(|key| self.project_of_issue(key))
+            .is_some_and(|p| p.markdown)
+    }
+
+    /// 課題キーの色付けとリンクの一覧に使う、取得済みのプロジェクトのキー。
+    pub fn project_keys(&self) -> Vec<&str> {
+        self.projects.iter().map(|p| p.key.as_str()).collect()
+    }
+
+    /// フォーカスのある側（課題の本文か、表示中のコメントの本文）のリンクの一覧を開く。本文が未取得なら何もしない。
+    /// リンクがなければ開かずに下の行で知らせる。
+    fn open_links(&mut self) -> Vec<Effect> {
+        let Some(opened) = self.opened.as_deref() else {
+            return Vec::new();
+        };
+        let body = match self.focus {
+            Focus::Detail => self
+                .detail
+                .shown
+                .as_ref()
+                .filter(|d| d.key == opened)
+                .map(|d| d.description.as_str()),
+            Focus::Comments => self
+                .comments
+                .shown
+                .as_ref()
+                .filter(|w| w.key == opened)
+                .map(|w| w.current().map_or("", |c| c.content.as_str())),
+            Focus::Projects | Focus::Issues => None,
+        };
+        let Some(body) = body else {
+            return Vec::new();
+        };
+        let links = body_links(
+            body,
+            self.opened_is_markdown(),
+            &self.project_keys(),
+            &self.space_url,
+            opened,
+        );
+        if links.is_empty() {
+            self.notice = Some("リンクがありません".to_string());
+        } else {
+            self.links = Some(LinkPopup { links, cursor: 0 });
+        }
+        Vec::new()
+    }
+
+    /// リンクの一覧のポップアップのキー。
+    fn on_links_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(popup) = self.links.as_mut() else {
+            return Vec::new();
+        };
+        let last = popup.links.len().saturating_sub(1);
+        match key.code {
+            KeyCode::Down | KeyCode::Char('j') => popup.cursor = (popup.cursor + 1).min(last),
+            KeyCode::Up | KeyCode::Char('k') => popup.cursor = popup.cursor.saturating_sub(1),
+            KeyCode::Esc => self.links = None,
+            KeyCode::Enter => {
+                let link = popup.links.get(popup.cursor).cloned();
+                self.links = None;
+                return match link.map(|l| l.target) {
+                    Some(LinkTarget::Issue(key)) => self.follow_issue(key, false),
+                    Some(LinkTarget::Url(url)) => {
+                        self.error = None;
+                        vec![Effect::OpenUrl { url }]
+                    }
+                    None => Vec::new(),
+                };
+            }
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// 履歴の1つ前の課題へ戻る。履歴が空なら何もしない。
+    fn go_back(&mut self) -> Vec<Effect> {
+        match self.history.last().cloned() {
+            Some(key) => self.follow_issue(key, true),
+            None => Vec::new(),
+        }
+    }
+
+    /// 課題 `key` の詳細を要求する。表示は取得が成功するまで今の課題のまま（`on_followed`）。
+    fn follow_issue(&mut self, key: String, back: bool) -> Vec<Effect> {
+        self.error = None;
+        let target = DetailTarget {
+            generation: self.generation(),
+            key,
+        };
+        self.follow = Some(Follow {
+            target: target.clone(),
+            back,
+        });
+        vec![Effect::FetchIssueDetail { target }]
+    }
+
+    /// たどる詳細の応答。成功なら開いている課題と履歴を変え、本文の先頭と最新のコメントから出す。
+    /// 失敗なら今の課題の表示を保ってエラーを出す（履歴は変えない）。
+    fn on_followed(&mut self, result: Result<IssueDetail, String>) -> Vec<Effect> {
+        let Some(follow) = self.follow.take() else {
+            return Vec::new();
+        };
+        let detail = match result {
+            Ok(detail) => detail,
+            Err(message) => {
+                self.error = Some(message);
+                return Vec::new();
+            }
+        };
+        let previous = self.opened.replace(follow.target.key.clone());
+        if follow.back {
+            self.history.pop();
+        } else {
+            self.history.extend(previous);
+        }
+        self.focus = Focus::Detail;
+        self.links = None;
+        self.detail = DetailPanel {
+            shown: Some(detail),
+            ..DetailPanel::default()
+        };
+        self.comments = CommentsPanel::default();
+        vec![self.fetch_comments(follow.target.key, CommentFetch::Newest, true)]
     }
 
     fn generation(&mut self) -> u64 {
@@ -2567,6 +2777,7 @@ impl State {
         self.error = None;
         self.focus = Focus::Issues;
         self.opened = None;
+        self.forget_history();
         self.detail = DetailPanel::default();
         self.comments = CommentsPanel::default();
         self.issue_list = Some(IssueList {
@@ -2976,6 +3187,9 @@ fn is_field_shortcut(c: char, modifiers: KeyModifiers) -> bool {
 mod tests {
     use super::*;
 
+    /// テストのスペースの URL（架空の host）。
+    const SPACE_URL: &str = "https://space.example.com";
+
     fn key(code: KeyCode) -> Msg {
         Msg::Key(KeyEvent::new(code, KeyModifiers::NONE))
     }
@@ -3019,6 +3233,7 @@ mod tests {
             Startup::Popup { notice: None },
             Vec::new(),
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         let Effect::FetchProjects { generation } = effects[0] else {
             panic!("{effects:?}");
@@ -3150,7 +3365,12 @@ mod tests {
         startup: Startup,
         result: Result<Resolved, String>,
     ) -> (State, Vec<Effect>) {
-        let (mut state, effects) = State::new(startup, Vec::new(), IssueCreateSettings::default());
+        let (mut state, effects) = State::new(
+            startup,
+            Vec::new(),
+            IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
+        );
         let [_, _, Effect::ResolveProject { generation, .. }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -3234,6 +3454,7 @@ mod tests {
             },
             Vec::new(),
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         assert!(matches!(
             effects.as_slice(),
@@ -3277,6 +3498,7 @@ mod tests {
             Startup::Popup { notice: None },
             Vec::new(),
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         assert_eq!(state.focus, Focus::Projects);
         assert!(matches!(
@@ -3288,6 +3510,7 @@ mod tests {
             Startup::Workdir("AAA".to_string()),
             Vec::new(),
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         assert_eq!(state.focus, Focus::Issues);
         assert!(
@@ -3341,6 +3564,7 @@ mod tests {
             Startup::Popup { notice: None },
             Vec::new(),
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         let Effect::FetchProjects { generation } = effects[0] else {
             panic!("{effects:?}");
@@ -4687,6 +4911,429 @@ mod tests {
         assert_eq!(state.selected_issue().unwrap().key, "P0-1");
     }
 
+    /// 課題一覧（AAA-0〜AAA-2）の 2 行目（AAA-1）を開き、本文が `description` の詳細と、本文が `comment_body` の
+    /// コメント 1 件が届いた状態（フォーカスは詳細）。
+    fn with_linked_issue(description: &str, comment_body: &str) -> State {
+        let mut state = with_three_issues();
+        state.update(key(KeyCode::Down));
+        let effects = state.update(key(KeyCode::Enter));
+        let mut shown = detail("AAA-1");
+        shown.description = description.to_string();
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(shown),
+        });
+        let mut posted = comment(7);
+        posted.content = comment_body.to_string();
+        state.update(Msg::CommentsLoaded {
+            target: comments_request_of(&effects).0,
+            result: Ok(CommentPage {
+                comments: vec![posted],
+                total: Some(1),
+            }),
+        });
+        state
+    }
+
+    fn popup_targets(state: &State) -> Vec<LinkTarget> {
+        state
+            .links
+            .as_ref()
+            .map(|p| p.links.iter().map(|l| l.target.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    fn issue_link(key: &str) -> LinkTarget {
+        LinkTarget::Issue(key.to_string())
+    }
+
+    /// リンクの一覧で `index` 行目を選んで Enter を押し、出た詳細の要求を返す。
+    fn follow_link(state: &mut State, index: usize) -> DetailTarget {
+        state.update(char_key('l'));
+        for _ in 0..index {
+            state.update(char_key('j'));
+        }
+        detail_target_of(&state.update(key(KeyCode::Enter)))
+    }
+
+    /// たどった課題の詳細が届く。コメントの要求を返す。
+    fn followed(state: &mut State, target: DetailTarget) -> CommentsTarget {
+        let key = target.key.clone();
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target,
+            result: Ok(detail(&key)),
+        });
+        let (target, fetch) = comments_request_of(&effects);
+        assert_eq!(fetch, CommentFetch::Newest);
+        target
+    }
+
+    #[test]
+    fn link_popup_lists_links_of_the_focused_body_and_closes_with_esc() {
+        let mut state = with_linked_issue(
+            &format!(
+                "AAA-0 AAA-1 [[AAA-2]] {SPACE_URL}/view/BBB-1#comment-3 https://example.com/a"
+            ),
+            "コメントの BBB-2",
+        );
+        assert_eq!(state.update(char_key('l')), Vec::new());
+        assert_eq!(
+            popup_targets(&state),
+            [
+                issue_link("AAA-0"),
+                issue_link("AAA-2"),
+                issue_link("BBB-1"),
+                LinkTarget::Url("https://example.com/a".to_string()),
+            ]
+        );
+        // ↓↑jk で選び、端で止まる。
+        for (code, cursor) in [
+            (KeyCode::Down, 1),
+            (KeyCode::Char('j'), 2),
+            (KeyCode::Char('j'), 3),
+            (KeyCode::Down, 3),
+            (KeyCode::Char('k'), 2),
+            (KeyCode::Up, 1),
+            (KeyCode::Up, 0),
+            (KeyCode::Up, 0),
+        ] {
+            state.update(key(code));
+            assert_eq!(state.links.as_ref().unwrap().cursor, cursor, "{code:?}");
+        }
+        // 開いている間、他のキー（q、Tab）はポップアップが受け取る。
+        state.update(char_key('q'));
+        state.update(key(KeyCode::Tab));
+        assert!(!state.quit);
+        assert_eq!(state.focus, Focus::Detail);
+        state.update(key(KeyCode::Esc));
+        assert!(state.links.is_none());
+        assert_eq!(state.focus, Focus::Detail);
+
+        // コメントにフォーカスがあれば、表示中のコメントの本文のリンク。
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('l'));
+        assert_eq!(popup_targets(&state), [issue_link("BBB-2")]);
+    }
+
+    #[test]
+    fn link_popup_is_not_opened_without_links_or_before_the_body_arrives() {
+        let mut state = with_linked_issue("リンクなし a@example.com `AAA-0` ISO-9001", "");
+        state.update(char_key('l'));
+        assert!(state.links.is_none());
+        assert_eq!(state.notice.as_deref(), Some("リンクがありません"));
+        // 変更履歴だけのコメントも同じ。
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('l'));
+        assert!(state.links.is_none());
+        assert_eq!(state.notice.as_deref(), Some("リンクがありません"));
+
+        // 本文が未取得（取得中）なら何もしない。
+        let mut state = with_three_issues();
+        state.update(key(KeyCode::Enter));
+        assert_eq!(state.update(char_key('l')), Vec::new());
+        assert!(state.links.is_none());
+        assert_eq!(state.notice, None);
+        // 課題一覧の画面の l は今のまま何もしない。
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.update(char_key('l')), Vec::new());
+        assert!(state.links.is_none());
+    }
+
+    #[test]
+    fn following_an_issue_link_opens_it_after_the_detail_arrives_and_backspace_goes_back() {
+        // コメントのフォーカスから、詳細の本文をスクロールした状態でたどる。
+        let mut state = with_linked_issue("本文", "AAA-2 を参照");
+        state.update(Msg::DetailScrollLimit { max: 10 });
+        state.update(key(KeyCode::Down));
+        assert_eq!(state.detail.scroll, 1);
+        state.update(key(KeyCode::Tab));
+        let target = follow_link(&mut state, 0);
+        assert_eq!(target.key, "AAA-2");
+        assert!(state.links.is_none());
+        // 取得が成功するまでは、今の課題のまま。
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+        assert_eq!(shown_detail_key(&state), Some("AAA-1".to_string()));
+        assert!(state.history.is_empty());
+
+        let comments = followed(&mut state, target);
+        assert_eq!(comments.key, "AAA-2");
+        assert_eq!(state.opened.as_deref(), Some("AAA-2"));
+        assert_eq!(state.history, ["AAA-1"]);
+        // フォーカスは詳細、本文は先頭、コメントは取り直す（最新の 1 件）。
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(state.detail.scroll, 0);
+        assert_eq!(shown_detail_key(&state), Some("AAA-2".to_string()));
+        assert_eq!(shown_comments_key(&state), None);
+        // 詳細の画面の操作はたどった課題を指す。
+        assert_eq!(
+            state.update(char_key('o')),
+            vec![Effect::OpenInBrowser {
+                key: "AAA-2".to_string()
+            }]
+        );
+
+        // Backspace で 1 つ前へ。これも取得してから戻る。
+        let effects = state.update(key(KeyCode::Backspace));
+        let back = detail_target_of(&effects);
+        assert_eq!(back.key, "AAA-1");
+        assert_eq!(state.opened.as_deref(), Some("AAA-2"));
+        followed(&mut state, back);
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+        assert!(state.history.is_empty());
+        // 履歴が空なら何もしない。
+        assert_eq!(state.update(key(KeyCode::Backspace)), Vec::new());
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+    }
+
+    #[test]
+    fn issue_that_cannot_be_fetched_keeps_the_current_issue_and_history() {
+        let mut state = with_linked_issue("AAA-2 AAA-99999999", "");
+        let target = follow_link(&mut state, 0);
+        followed(&mut state, target);
+        let shown_comments = state.comments.pending.clone();
+
+        // AAA-2 の本文（`detail` の本文）にはリンクがないので、本文を差し替えて存在しない番号へ。
+        state.detail.shown.as_mut().unwrap().description = "AAA-99999999".to_string();
+        let target = follow_link(&mut state, 0);
+        assert_eq!(target.key, "AAA-99999999");
+        state.update(Msg::IssueDetailLoaded {
+            target,
+            result: Err("API エラー: 課題がありません（404）".to_string()),
+        });
+        assert!(state.error.as_deref().unwrap().contains("404"));
+        assert_eq!(state.opened.as_deref(), Some("AAA-2"));
+        assert_eq!(shown_detail_key(&state), Some("AAA-2".to_string()));
+        assert_eq!(state.comments.pending, shown_comments);
+        assert_eq!(state.history, ["AAA-1"]);
+        assert_eq!(state.focus, Focus::Detail);
+    }
+
+    #[test]
+    fn old_responses_do_not_replace_the_shown_issue_after_following() {
+        // たどった直後に r を押すと、たどる応答は捨て、r の応答（今の課題）だけを出す。
+        let mut state = with_linked_issue("AAA-2", "");
+        let follow = follow_link(&mut state, 0);
+        let refresh = detail_target_of(&state.update(char_key('r')));
+        assert_eq!(refresh.key, "AAA-1");
+        state.update(Msg::IssueDetailLoaded {
+            target: follow,
+            result: Ok(detail("AAA-2")),
+        });
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+        assert!(state.history.is_empty());
+        let mut refreshed = detail("AAA-1");
+        refreshed.description = "AAA-2".to_string();
+        state.update(Msg::IssueDetailLoaded {
+            target: refresh,
+            result: Ok(refreshed),
+        });
+        assert_eq!(shown_detail_key(&state), Some("AAA-1".to_string()));
+
+        // r の直後にたどると、r の応答は捨てる。
+        let refresh = detail_target_of(&state.update(char_key('r')));
+        let follow = follow_link(&mut state, 0);
+        state.update(Msg::IssueDetailLoaded {
+            target: refresh,
+            result: Ok(detail("AAA-1")),
+        });
+        let comments = followed(&mut state, follow);
+        assert_eq!(state.opened.as_deref(), Some("AAA-2"));
+
+        // 前の課題のコメントの応答が後から届いても、たどった課題の表示に入らない。
+        state.update(Msg::CommentsLoaded {
+            target: CommentsTarget {
+                generation: 1,
+                key: "AAA-1".to_string(),
+            },
+            result: Ok(CommentPage {
+                comments: vec![comment(1)],
+                total: Some(1),
+            }),
+        });
+        assert_eq!(shown_comments_key(&state), None);
+        state.update(Msg::CommentsLoaded {
+            target: comments,
+            result: Ok(CommentPage {
+                comments: vec![comment(2)],
+                total: Some(1),
+            }),
+        });
+        assert_eq!(shown_comments_key(&state), Some("AAA-2".to_string()));
+
+        // たどった直後に Esc で一覧へ戻れば、たどる応答は捨てる。
+        state.detail.shown.as_mut().unwrap().description = "AAA-0".to_string();
+        let follow = follow_link(&mut state, 0);
+        state.update(key(KeyCode::Esc));
+        state.update(Msg::IssueDetailLoaded {
+            target: follow,
+            result: Ok(detail("AAA-0")),
+        });
+        assert_eq!(state.focus, Focus::Issues);
+        assert_eq!(state.opened.as_deref(), Some("AAA-2"));
+        assert!(state.history.is_empty());
+    }
+
+    #[test]
+    fn following_links_keeps_the_issue_list_and_esc_returns_to_the_row_it_was_opened_from() {
+        let mut state = with_linked_issue("BBB-5", "");
+        let list_before = |state: &State| {
+            let list = state.issue_list.as_ref().unwrap();
+            (
+                list.project.clone(),
+                list.conditions.clone(),
+                list.page,
+                selected(state),
+            )
+        };
+        let before = list_before(&state);
+        let target = follow_link(&mut state, 0);
+        assert_eq!(target.key, "BBB-5");
+        followed(&mut state, target);
+        assert_eq!(list_before(&state), before);
+
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Issues);
+        assert!(state.history.is_empty());
+        assert_eq!(state.selected_issue().unwrap().key, "AAA-1");
+        // Backspace は一覧の画面では何もしない。
+        assert_eq!(state.update(key(KeyCode::Backspace)), Vec::new());
+    }
+
+    #[test]
+    fn following_closes_the_link_popup_opened_while_fetching() {
+        let mut state = with_linked_issue("AAA-2", "");
+        let target = follow_link(&mut state, 0);
+        // 取得中は前の課題の本文でリンクの一覧が開く。
+        state.update(char_key('l'));
+        assert!(state.links.is_some());
+        followed(&mut state, target);
+        assert_eq!(state.opened.as_deref(), Some("AAA-2"));
+        assert!(state.links.is_none());
+    }
+
+    #[test]
+    fn failed_follow_keeps_the_pending_detail_of_the_opened_issue() {
+        let mut state = with_three_issues();
+        state.update(key(KeyCode::Down));
+        let effects = state.update(key(KeyCode::Enter));
+        let detail_target = detail_target_of(&effects);
+        // 詳細の応答より先にコメントの応答だけが届く。
+        state.update(Msg::CommentsLoaded {
+            target: comments_request_of(&effects).0,
+            result: Ok(CommentPage {
+                comments: vec![Comment {
+                    content: "AAA-2".to_string(),
+                    ..comment(7)
+                }],
+                total: Some(1),
+            }),
+        });
+        state.update(key(KeyCode::Tab));
+        assert_eq!(state.focus, Focus::Comments);
+        let follow = follow_link(&mut state, 0);
+        assert_eq!(follow.key, "AAA-2");
+        state.update(Msg::IssueDetailLoaded {
+            target: follow,
+            result: Err("失敗".to_string()),
+        });
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target,
+            result: Ok(detail("AAA-1")),
+        });
+        assert_eq!(shown_detail_key(&state), Some("AAA-1".to_string()));
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+        assert!(state.history.is_empty());
+    }
+
+    #[test]
+    fn write_after_following_reselects_the_row_the_issue_list_opened() {
+        let mut state = with_linked_issue("AAA-2", "");
+        let target = follow_link(&mut state, 0);
+        followed(&mut state, target);
+        let (generation, key_sent) = send_summary_change(&mut state);
+        assert_eq!(key_sent, "AAA-2");
+        let effects = state.update(Msg::IssueUpdated {
+            generation,
+            result: Ok("AAA-2".to_string()),
+        });
+        // 一覧と、開いている課題の詳細とコメントを取り直す。
+        let (target, _, _) = query_of(&effects);
+        assert_eq!(detail_target_of(&effects).key, "AAA-2");
+        assert_eq!(comments_request_of(&effects).0.key, "AAA-2");
+        // 取り直した一覧の並びが変わっても、一覧から開いた AAA-1 の行を選ぶ。
+        let mut issues = rows("AAA", 3);
+        issues.reverse();
+        state.update(Msg::IssuesLoaded {
+            target,
+            result: Ok(IssuePage {
+                issues,
+                total: Some(3),
+            }),
+        });
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Issues);
+        assert_eq!(state.selected_issue().unwrap().key, "AAA-1");
+
+        // r で一覧を取り直すときも同じ（課題一覧の画面の r は今のまま）。
+        let mut state = with_linked_issue("AAA-2", "");
+        let target = follow_link(&mut state, 0);
+        followed(&mut state, target);
+        state.update(key(KeyCode::Esc));
+        let (target, _, _) = query_of(&state.update(char_key('r')));
+        state.update(Msg::IssuesLoaded {
+            target,
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        assert_eq!(state.selected_issue().unwrap().key, "AAA-0");
+    }
+
+    #[test]
+    fn search_and_project_switch_discard_the_history() {
+        let mut state = with_linked_issue("AAA-2", "");
+        let target = follow_link(&mut state, 0);
+        followed(&mut state, target);
+        assert_eq!(state.history, ["AAA-1"]);
+        open_search_with_candidates(&mut state);
+        state.update(key(KeyCode::Enter));
+        assert!(state.history.is_empty());
+        assert!(state.opened.is_none());
+
+        let mut state = with_linked_issue("AAA-2", "");
+        let target = follow_link(&mut state, 0);
+        followed(&mut state, target);
+        state.open_project("BBB".to_string(), ProjectOrigin::Popup);
+        assert!(state.history.is_empty());
+        assert!(state.opened.is_none());
+    }
+
+    #[test]
+    fn choosing_a_url_link_opens_it_in_the_browser() {
+        let mut state = with_linked_issue(
+            &format!("[資料](https://example.com/doc?a=1) {SPACE_URL}/view/AAA-2"),
+            "",
+        );
+        state.update(char_key('l'));
+        assert_eq!(
+            state.update(key(KeyCode::Enter)),
+            vec![Effect::OpenUrl {
+                url: "https://example.com/doc?a=1".to_string()
+            }]
+        );
+        assert!(state.links.is_none());
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+        // 失敗は下の行にエラー。
+        state.update(Msg::BrowserOpened {
+            result: Err("ブラウザで開けませんでした".to_string()),
+        });
+        assert_eq!(state.error.as_deref(), Some("ブラウザで開けませんでした"));
+        // 同じスペースの課題の URL は bl の中で開く。
+        assert_eq!(follow_link(&mut state, 1).key, "AAA-2");
+    }
+
     fn candidate(id: u64, name: &str) -> Candidate {
         Candidate {
             id,
@@ -4889,6 +5536,7 @@ mod tests {
             Startup::Popup { notice: None },
             vec!["未対応".to_string()],
             IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
         );
         state.update(Msg::ProjectsLoaded {
             generation: 1,
