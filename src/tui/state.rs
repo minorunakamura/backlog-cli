@@ -1307,7 +1307,7 @@ pub enum Effect {
     SaveLastProject { key: String },
 }
 
-/// フォーカス。`Projects` はプロジェクトのポップアップ（課題一覧の画面に重ねる）、`Issues` は課題一覧の画面、
+/// フォーカス。`Projects` はプロジェクトのポップアップ（開いた画面に重ねる。課題一覧の画面か詳細の画面）、`Issues` は課題一覧の画面、
 /// `Detail` と `Comments` は詳細の画面。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
@@ -1442,6 +1442,9 @@ pub struct State {
     /// 絞り込んだ一覧（`filtered_projects`）での選択位置。
     pub project_cursor: usize,
     pub projects_pending: Option<u64>,
+    /// 詳細の画面から開いたプロジェクトのポップアップの、開く前のフォーカス（`Detail` か `Comments`）。
+    /// 課題一覧の画面から開いたときは `None`。
+    pub projects_return: Option<Focus>,
     pub focus: Focus,
     pub issue_list: Option<IssueList>,
     /// 課題一覧の右端の2列の組。ページの移動、検索、再取得、プロジェクトの切替でも保つ（保存はしない）。
@@ -1494,6 +1497,7 @@ impl State {
             project_filter: Input::default(),
             project_cursor: 0,
             projects_pending: None,
+            projects_return: None,
             focus: Focus::Projects,
             issue_list: None,
             list_columns: ListColumns::default(),
@@ -1553,7 +1557,7 @@ impl State {
                         let clamped = self.project_cursor.min(len.saturating_sub(1));
                         // 入力があるときは、入力で先頭へ戻した選択を保つ。
                         self.project_cursor = if self.project_filter.value().is_empty() {
-                            self.opened_project_index().unwrap_or(clamped)
+                            self.popup_project_index().unwrap_or(clamped)
                         } else {
                             clamped
                         };
@@ -1611,6 +1615,7 @@ impl State {
                 }
             }
             Msg::IssuesLoaded { target, result } => {
+                let detail_screen_shown = self.detail_screen_shown();
                 let Some(list) = self.issue_list.as_mut() else {
                     return Vec::new();
                 };
@@ -1636,7 +1641,7 @@ impl State {
                             .history
                             .first()
                             .or(self.opened.as_ref())
-                            .filter(|_| self.focus.on_detail_screen())
+                            .filter(|_| detail_screen_shown)
                             .and_then(|o| page.issues.iter().position(|i| &i.key == o))
                             .unwrap_or(0);
                         let mut page = Page {
@@ -1906,10 +1911,11 @@ impl State {
             }
             KeyCode::Char('l') if self.focus.on_detail_screen() => self.open_links(),
             KeyCode::Backspace if self.focus.on_detail_screen() => self.go_back(),
-            // 開くたびに検索の欄を空にし、プロジェクトの一覧を取得し直す。
-            KeyCode::Char('P') if self.focus == Focus::Issues => {
+            // 開くたびに検索の欄を空にし、プロジェクトの一覧を取得し直す。詳細の画面からも開ける。
+            KeyCode::Char('P') => {
                 self.project_filter = Input::default();
-                if let Some(index) = self.opened_project_index() {
+                self.projects_return = Some(self.focus).filter(|f| f.on_detail_screen());
+                if let Some(index) = self.popup_project_index() {
                     self.project_cursor = index;
                 }
                 self.focus = Focus::Projects;
@@ -1990,8 +1996,10 @@ impl State {
                 };
                 let project = project.clone();
                 self.focus = Focus::Issues;
-                // 表示中のプロジェクトなら取得し直さずに閉じる。
+                self.projects_return = None;
+                // 表示中のプロジェクトなら取得し直さずに閉じる（課題一覧の画面へ。たどった履歴は捨てる）。
                 if self.is_opened_project(&project) {
+                    self.forget_history();
                     return Vec::new();
                 }
                 vec![self.open_project(project.key, ProjectOrigin::Popup)]
@@ -2002,8 +2010,11 @@ impl State {
                 self.project_cursor = 0;
                 Vec::new()
             }
+            // 詳細の画面から開いたなら、開く前のフォーカスへ戻る。
             KeyCode::Esc => {
-                if self.issue_list.is_some() {
+                if let Some(focus) = self.projects_return.take() {
+                    self.focus = focus;
+                } else if self.issue_list.is_some() {
                     self.focus = Focus::Issues;
                 }
                 Vec::new()
@@ -2150,7 +2161,8 @@ impl State {
     }
 
     /// 課題一覧で開いているプロジェクト（名前解決済み）に課題を作るフォームを開き、候補を取得する。
-    /// 全プロジェクトの検索を表示中でも、対象は課題一覧を開いたプロジェクト。
+    /// 全プロジェクトの検索を表示中でも、対象は課題一覧を開いたプロジェクト。詳細の画面で開いている課題の
+    /// プロジェクトが課題一覧のプロジェクトと違う間は開かず、切替を案内する。
     fn open_create(&mut self) -> Vec<Effect> {
         let Some(project) = self
             .issue_list
@@ -2160,6 +2172,19 @@ impl State {
         else {
             return Vec::new();
         };
+        if self.focus.on_detail_screen()
+            && self
+                .opened
+                .as_deref()
+                .and_then(|key| key.rsplit_once('-'))
+                .is_some_and(|(key, _)| key != project.key)
+        {
+            self.notice = Some(
+                "プロジェクトが違うので作成できません。P でプロジェクトを切り替え後、c で作成してください"
+                    .to_string(),
+            );
+            return Vec::new();
+        }
         let generation = self.generation();
         let project_id = project.id;
         self.create = Some(CreateForm::new(
@@ -2750,7 +2775,12 @@ impl State {
         } else {
             self.history.extend(previous);
         }
-        self.focus = Focus::Detail;
+        // 詳細の画面から開いたプロジェクトのポップアップの間なら閉じず、Esc でたどった課題の詳細へ戻す。
+        if self.focus == Focus::Projects {
+            self.projects_return = Some(Focus::Detail);
+        } else {
+            self.focus = Focus::Detail;
+        }
         self.links = None;
         self.detail = DetailPanel {
             shown: Some(detail),
@@ -2776,6 +2806,7 @@ impl State {
         let generation = self.generation();
         self.error = None;
         self.focus = Focus::Issues;
+        self.projects_return = None;
         self.opened = None;
         self.forget_history();
         self.detail = DetailPanel::default();
@@ -2888,11 +2919,23 @@ impl State {
         }
     }
 
-    /// 課題一覧を出しているプロジェクトの、絞り込んだ一覧での位置。
-    fn opened_project_index(&self) -> Option<usize> {
-        self.filtered_projects()
-            .iter()
-            .position(|p| self.is_opened_project(p))
+    /// ポップアップのカーソルを合わせるプロジェクトの、絞り込んだ一覧での位置。詳細の画面から開いたときは
+    /// 開いている課題のプロジェクト、課題一覧の画面から開いたときは課題一覧を出しているプロジェクト。
+    fn popup_project_index(&self) -> Option<usize> {
+        let projects = self.filtered_projects();
+        if self.projects_return.is_some() {
+            let (key, _) = self.opened.as_deref()?.rsplit_once('-')?;
+            projects.iter().position(|p| p.key == key)
+        } else {
+            projects.iter().position(|p| self.is_opened_project(p))
+        }
+    }
+
+    /// 詳細の画面を出しているか（詳細の画面から開いたプロジェクトのポップアップの間を含む）。
+    pub fn detail_screen_shown(&self) -> bool {
+        self.projects_return
+            .unwrap_or(self.focus)
+            .on_detail_screen()
     }
 }
 
@@ -3551,11 +3594,11 @@ mod tests {
         };
         assert_eq!(project, "BBB");
         assert_eq!(state.focus, Focus::Issues);
-        // 詳細の画面では P で開かない。
+        // 詳細の画面でも P で開く（課題一覧のプロジェクトの課題なら、カーソルはそのプロジェクト）。
         let mut state = with_issue_list();
         state.update(key(KeyCode::Enter));
         state.update(char_key('P'));
-        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!((state.focus, state.project_cursor), (Focus::Projects, 0));
     }
 
     /// 起動し、名前の違う3つのプロジェクトの一覧が届いた状態（ポップアップ、課題一覧なし）。
@@ -4966,6 +5009,142 @@ mod tests {
         let (target, fetch) = comments_request_of(&effects);
         assert_eq!(fetch, CommentFetch::Newest);
         target
+    }
+
+    /// 課題一覧（AAA）の AAA-1 から、別のプロジェクトの課題 BBB-1 へたどった状態。
+    fn with_followed_other_project_issue() -> State {
+        let mut state = with_linked_issue("BBB-1", "");
+        let target = follow_link(&mut state, 0);
+        assert_eq!(target.key, "BBB-1");
+        followed(&mut state, target);
+        assert_eq!(state.history, ["AAA-1"]);
+        state
+    }
+
+    #[test]
+    fn create_on_detail_screen_is_refused_while_the_opened_issue_is_in_another_project() {
+        let mut state = with_followed_other_project_issue();
+        for focus in [Focus::Detail, Focus::Comments] {
+            state.focus = focus;
+            assert_eq!(state.update(char_key('c')), Vec::new());
+            assert!(state.create.is_none());
+            assert_eq!(
+                state.notice.as_deref(),
+                Some(
+                    "プロジェクトが違うので作成できません。P でプロジェクトを切り替え後、c で作成してください"
+                )
+            );
+        }
+        // 課題一覧の画面の c は今のまま開く。
+        state.update(key(KeyCode::Esc));
+        assert!(matches!(
+            state.update(char_key('c')).as_slice(),
+            [Effect::FetchCreateOptions { project_id: 1, .. }]
+        ));
+
+        // 同じプロジェクトの課題へたどった先では開く。
+        let mut state = with_linked_issue("AAA-2", "");
+        let target = follow_link(&mut state, 0);
+        followed(&mut state, target);
+        assert_eq!(state.opened.as_deref(), Some("AAA-2"));
+        assert!(matches!(
+            state.update(char_key('c')).as_slice(),
+            [Effect::FetchCreateOptions { project_id: 1, .. }]
+        ));
+        assert!(state.create.is_some());
+        assert_eq!(state.notice, None);
+    }
+
+    #[test]
+    fn project_popup_on_detail_screen_points_at_the_opened_issue_project_and_switches() {
+        let mut state = with_followed_other_project_issue();
+        let effects = state.update(char_key('P'));
+        let [Effect::FetchProjects { generation }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!((state.focus, state.project_cursor), (Focus::Projects, 1));
+        // 一覧が届いても、開いている課題のプロジェクト（BBB）に合わせる。
+        state.project_cursor = 0;
+        state.update(Msg::ProjectsLoaded {
+            generation: *generation,
+            result: Ok((
+                "スペース".to_string(),
+                vec![project(1, "AAA"), project(2, "BBB")],
+            )),
+        });
+        assert_eq!(state.project_cursor, 1);
+        // Enter で BBB の課題一覧へ切り替え、履歴を捨てる。
+        let effects = state.update(key(KeyCode::Enter));
+        let [Effect::ResolveProject { project, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(project, "BBB");
+        assert_eq!(state.focus, Focus::Issues);
+        assert!(state.history.is_empty());
+        assert!(state.create.is_none());
+
+        // 課題一覧と同じプロジェクトを選べば、取得し直さずに一覧へ戻る。これも履歴を捨てる。
+        let mut state = with_followed_other_project_issue();
+        state.update(char_key('P'));
+        state.update(key(KeyCode::Up));
+        assert_eq!(state.project_cursor, 0);
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert_eq!(state.focus, Focus::Issues);
+        assert!(state.history.is_empty());
+        assert_eq!(shown_keys(&state)[0], "AAA-0");
+    }
+
+    #[test]
+    fn esc_in_project_popup_opened_on_detail_screen_returns_to_the_previous_focus() {
+        let mut state = with_followed_other_project_issue();
+        for focus in [Focus::Detail, Focus::Comments] {
+            state.focus = focus;
+            state.update(char_key('P'));
+            // 入力があれば消し、空なら開く前のフォーカスへ戻る。
+            type_text(&mut state, "a");
+            state.update(key(KeyCode::Esc));
+            assert_eq!(state.focus, Focus::Projects);
+            assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+            assert_eq!(state.focus, focus);
+            assert_eq!(state.opened.as_deref(), Some("BBB-1"));
+            assert_eq!(state.history, ["AAA-1"]);
+            assert_eq!(shown_detail_key(&state), Some("BBB-1".to_string()));
+        }
+        // 詳細の画面から戻った後、課題一覧の画面から開いたポップアップの Esc は今のまま一覧へ閉じる。
+        state.update(key(KeyCode::Esc));
+        state.update(char_key('P'));
+        state.update(key(KeyCode::Esc));
+        assert_eq!(state.focus, Focus::Issues);
+    }
+
+    #[test]
+    fn followed_during_project_popup_on_detail_screen_keeps_the_popup_and_esc_returns_to_detail() {
+        let mut state = with_linked_issue("BBB-1", "");
+        let target = follow_link(&mut state, 0);
+        // たどる応答の前にポップアップを開く。
+        state.update(char_key('P'));
+        followed(&mut state, target);
+        assert_eq!(state.focus, Focus::Projects);
+        assert_eq!(state.opened.as_deref(), Some("BBB-1"));
+        assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(shown_detail_key(&state), Some("BBB-1".to_string()));
+    }
+
+    #[test]
+    fn issue_list_refetched_during_project_popup_on_detail_screen_keeps_the_opened_row() {
+        let mut state = with_followed_other_project_issue();
+        // 一覧の再取得の応答が、詳細の画面から開いたポップアップの間に届く。
+        let effects = state.refresh_issues();
+        state.update(char_key('P'));
+        state.update(Msg::IssuesLoaded {
+            target: target_of(&effects[0]),
+            result: Ok(IssuePage {
+                issues: rows("AAA", 3),
+                total: Some(3),
+            }),
+        });
+        assert_eq!(selected(&state), 1);
     }
 
     #[test]
