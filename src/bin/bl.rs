@@ -1,28 +1,34 @@
 //! TUI `bl`。端末の扱いと main loop、通信の thread。状態は `backlog_cli::tui::state`、描画は `backlog_cli::tui::view`。
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use backlog_cli::api::{self, Client};
-use backlog_cli::config::IssueCreateSettings;
+use backlog_cli::config::{ImagesSetting, IssueCreateSettings};
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
 use backlog_cli::state_file;
 use backlog_cli::tui::state::{
-    COMMENTS_PAGE_SIZE, Candidates, CommentFetch, CommentPage, CreateCandidates, CreateOptions,
-    Effect, IssueDetail, IssuePage, Msg, NewIssue, PAGE_SIZE, Resolved, Startup, State,
-    UpdateOptions, WriteFailure, create_options, parse_candidates, parse_comments,
-    parse_issue_detail, parse_issue_values, parse_issues, parse_project, parse_projects,
-    startup_project,
+    BODY_IMAGE_CACHE_LIMIT, BodyImage, COMMENTS_PAGE_SIZE, Candidates, CommentFetch, CommentPage,
+    CreateCandidates, CreateOptions, Effect, IssueDetail, IssuePage, Msg, NewIssue, PAGE_SIZE,
+    Resolved, Startup, State, UpdateOptions, WriteFailure, create_options, parse_candidates,
+    parse_comments, parse_issue_detail, parse_issue_values, parse_issues, parse_project,
+    parse_projects, startup_project,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, Write, config};
 use clap::Parser;
 use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind};
+use image::DynamicImage;
 use ratatui::buffer::CellDiffOption;
+use ratatui::layout::Size;
+use ratatui_image::Resize;
+use ratatui_image::picker::{Picker, ProtocolType};
+use ratatui_image::sliced::SlicedProtocol;
 use serde_json::Value;
 
 /// Backlog の TUI。
@@ -56,7 +62,9 @@ fn main() -> ExitCode {
         hook(info);
     }));
     let mut terminal = init_terminal();
-    let result = run(&mut terminal, setup, color);
+    // 端末への問い合わせは、TUI に切り替えた後、入力を読み始める前に行う。
+    let picker = image_picker(setup.images);
+    let result = run(&mut terminal, setup, color, picker);
     restore_terminal();
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -72,6 +80,24 @@ fn init_terminal() -> ratatui::DefaultTerminal {
     let terminal = ratatui::init();
     let _ = crossterm::execute!(std::io::stdout(), EnableBracketedPaste);
     terminal
+}
+
+/// 本文の中の画像に使う端末の判別結果。画像を出さないときは `None`（`off` は問い合わせない）。
+/// 問い合わせの失敗と、`auto` で kitty graphics・iTerm2・Sixel と分からなかったとき（ブロック文字での代用はしない）も `None`。
+fn image_picker(setting: ImagesSetting) -> Option<Picker> {
+    if setting == ImagesSetting::Off {
+        return None;
+    }
+    let mut picker = Picker::from_query_stdio().ok()?;
+    match setting {
+        // kitty graphics の応答のない端末（herdr の pane の中など）でも kitty graphics を使う。セルの大きさは
+        // 問い合わせの結果（応答がなければ ratatui-image の ioctl の値）を使う。問い合わせ自体が失敗（`Err`）
+        // したら、端末の状態が分からないので画像なしで続ける。
+        ImagesSetting::Kitty => picker.set_protocol_type(ProtocolType::Kitty),
+        _ if picker.protocol_type() == ProtocolType::Halfblocks => return None,
+        _ => {}
+    }
+    Some(picker)
 }
 
 /// `init_terminal` の逆。
@@ -109,6 +135,8 @@ struct Setup {
     space_url: String,
     /// 共通設定の `editor`。
     editor: Option<Vec<String>>,
+    /// 共通設定の `images`。
+    images: ImagesSetting,
     /// 起動時に開くプロジェクト。
     startup: Startup,
     /// 最後のプロジェクトを覚える profile 名と、状態ファイルの場所（分からなければ最下行に出す文）。
@@ -146,6 +174,7 @@ fn setup(cli: &Cli) -> Result<Setup, Error> {
         client,
         space_url: profile.space_url,
         editor: profile.editor,
+        images: profile.images,
         startup,
         last_project,
         status_names: list.and_then(|l| l.status).unwrap_or_default(),
@@ -153,11 +182,20 @@ fn setup(cli: &Cli) -> Result<Setup, Error> {
     })
 }
 
-fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> std::io::Result<()> {
+/// decode 済みの本文の画像（添付の id ごと）。幅の変更や editor からの戻りで、取得し直さずに作り直すために持つ。
+type DecodedImages = Arc<Mutex<HashMap<u64, Arc<DynamicImage>>>>;
+
+fn run(
+    terminal: &mut ratatui::DefaultTerminal,
+    setup: Setup,
+    color: bool,
+    picker: Option<Picker>,
+) -> std::io::Result<()> {
     let Setup {
         client,
         space_url,
         editor,
+        images: _,
         startup,
         last_project,
         status_names,
@@ -165,7 +203,9 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
     } = setup;
     let (mut state, effects) =
         State::new(startup, status_names, create_defaults, space_url.clone());
+    state.images.enabled = picker.is_some();
     let (client, space_url) = (Arc::new(client), Arc::new(space_url));
+    let images = picker.map(|picker| (Arc::new(picker), DecodedImages::default()));
     let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
     let dispatch = |terminal: &mut ratatui::DefaultTerminal, effects: Vec<Effect>| {
         dispatch(
@@ -174,6 +214,7 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
             &last_project,
             &client,
             &space_url,
+            images.as_ref(),
             &tx,
             effects,
         )
@@ -201,6 +242,13 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
         state.update(Msg::IssueListWidth {
             width: limits.issue_width,
         });
+        state.update(Msg::BodyImagesDrawn {
+            ids: limits.drawn_images,
+        });
+        let effects = state.update(Msg::DetailBodyWidth {
+            width: limits.detail_width,
+        });
+        dispatch(terminal, effects)?;
         if event::poll(POLL_INTERVAL)? {
             // 大きさの変更は、次の描画で反映する。
             match event::read()? {
@@ -220,7 +268,16 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
             }
         }
         while let Ok(msg) = rx.try_recv() {
+            let loaded = matches!(msg, Msg::BodyImageLoaded { .. });
             dispatch(terminal, state.update(msg))?;
+            // decode 済みの画像も、上限を超えたら表示中の本文が参照していない画像を全部捨てる。
+            if loaded && let Some((_, decoded)) = &images {
+                let mut decoded = decoded.lock().unwrap_or_else(|e| e.into_inner());
+                if decoded.len() > BODY_IMAGE_CACHE_LIMIT {
+                    let shown: Vec<u64> = state.body_images().iter().map(|a| a.id).collect();
+                    decoded.retain(|id, _| shown.contains(id));
+                }
+            }
         }
     }
     Ok(())
@@ -229,16 +286,37 @@ fn run(terminal: &mut ratatui::DefaultTerminal, setup: Setup, color: bool) -> st
 /// 操作を実行し、結果を channel に送る。editor は端末を渡すので、main loop の中で起動して終了を待つ
 /// （その間は端末の入力を読まない）。状態ファイルの保存も main loop の中で行う（小さなファイルの書込み）。
 /// 他は要求ごとに thread を作る。終了後に届いた結果は捨てられる。
+#[allow(clippy::too_many_arguments)]
 fn dispatch(
     terminal: &mut ratatui::DefaultTerminal,
     editor: Option<&[String]>,
     last_project: &LastProject,
     client: &Arc<Client>,
     space_url: &Arc<String>,
+    images: Option<&(Arc<Picker>, DecodedImages)>,
     tx: &Sender<Msg>,
     effects: Vec<Effect>,
 ) -> std::io::Result<()> {
     for effect in effects {
+        if let Effect::LoadBodyImage { key, id, width } = effect {
+            // 画像が無効なら state は要求を出さない。
+            let Some((picker, decoded)) = images else {
+                continue;
+            };
+            let (client, picker, decoded) =
+                (Arc::clone(client), Arc::clone(picker), Arc::clone(decoded));
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let result = load_body_image(&client, &picker, &decoded, &key, id, width);
+                let _ = tx.send(Msg::BodyImageLoaded {
+                    key,
+                    id,
+                    width,
+                    result,
+                });
+            });
+            continue;
+        }
         if let Effect::OpenEditor { text } = effect {
             let result = edit_in_editor(terminal, editor, &text)?;
             let _ = tx.send(Msg::EditorClosed { result });
@@ -445,8 +523,11 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
         Effect::FetchMyself => Msg::MyselfLoaded {
             result: myself_id(client).map_err(|e| describe(&e)),
         },
-        Effect::OpenEditor { .. } | Effect::OpenConfigEditor | Effect::SaveLastProject { .. } => {
-            unreachable!("editor と状態ファイルの保存は main loop で行う")
+        Effect::OpenEditor { .. }
+        | Effect::OpenConfigEditor
+        | Effect::SaveLastProject { .. }
+        | Effect::LoadBodyImage { .. } => {
+            unreachable!("editor と状態ファイルの保存と本文の画像は dispatch で行う")
         }
     }
 }
@@ -733,6 +814,64 @@ fn describe(err: &Error) -> String {
     format!("{label}: {}", err.message)
 }
 
+/// 本文の画像を、本文の幅 `width` までに縦横比を保って縮小し（拡大しない）、端末向けに変換する。
+/// decode 済みの画像がなければ、添付を取得して decode し（GIF は 1 枚目。上限は `image` crate の既定）、持っておく。
+fn load_body_image(
+    client: &Client,
+    picker: &Picker,
+    decoded: &DecodedImages,
+    key: &str,
+    id: u64,
+    width: u16,
+) -> Result<BodyImage, String> {
+    let cached = decoded
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&id)
+        .cloned();
+    let image = match cached {
+        Some(image) => image,
+        None => {
+            let mut bytes = Vec::new();
+            let path = format!("/issues/{}/attachments/{id}", api::path_segment(key));
+            client
+                .download(&path, &mut bytes)
+                .map_err(|e| describe(&e))?;
+            let image = Arc::new(decode_image(&bytes)?);
+            decoded
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(id, Arc::clone(&image));
+            image
+        }
+    };
+    body_image(picker, &image, width)
+}
+
+/// 画像のデータを decode する（形式は中身から判別する。GIF は 1 枚目）。
+fn decode_image(bytes: &[u8]) -> Result<DynamicImage, String> {
+    image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .decode()
+        .map_err(|e| e.to_string())
+}
+
+/// kitty graphics の行番号の結合文字の数（ratatui-image が公開していない）。これより高い画像は行がずれる。
+const BODY_IMAGE_MAX_ROWS: u16 = 297;
+
+/// decode 済みの画像を、幅 `width` 桁・高さ `BODY_IMAGE_MAX_ROWS` 行までに縦横比を保って縮小し（拡大しない）、端末向けに変換する。
+fn body_image(picker: &Picker, image: &DynamicImage, width: u16) -> Result<BodyImage, String> {
+    SlicedProtocol::new_with_resize(
+        picker,
+        image.clone(),
+        Size::new(width, BODY_IMAGE_MAX_ROWS),
+        Resize::Fit(None),
+    )
+    .map(BodyImage)
+    .map_err(|e| e.to_string())
+}
+
 /// 添付を `$HOME/Downloads` に保存する。HOME がなければエラー。
 fn download_attachment(client: &Client, key: &str, id: u64, name: &str) -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME")
@@ -816,6 +955,39 @@ fn numbered_file_name(name: &str, n: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `width`×`height` ピクセルの PNG のデータ。
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        DynamicImage::new_rgb8(width, height)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        bytes
+    }
+
+    #[test]
+    fn decode_image_reads_by_content_and_fails_on_broken_data() {
+        let image = decode_image(&png(3, 2)).unwrap();
+        assert_eq!((image.width(), image.height()), (3, 2));
+        assert!(decode_image(b"not an image").is_err());
+    }
+
+    #[test]
+    fn body_image_shrinks_to_the_width_keeping_the_ratio_and_does_not_enlarge() {
+        // テストだけ Halfblocks で作る（端末に問い合わせない）。セルの大きさは 10×20 ピクセル。
+        let picker = Picker::halfblocks();
+        let size = |w: u32, h: u32, width: u16| {
+            let image = decode_image(&png(w, h)).unwrap();
+            body_image(&picker, &image, width).unwrap().0.size()
+        };
+        assert_eq!(size(400, 400, 20), Size::new(20, 10));
+        assert_eq!(size(100, 100, 20), Size::new(10, 5));
+        // 縦長の画像は高さ 297 行まで（幅はさらに縮む）。
+        assert!(size(100, 20000, 20).height <= 297);
+    }
 
     #[test]
     fn download_file_name_uses_only_the_last_part() {

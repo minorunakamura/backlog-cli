@@ -1,7 +1,7 @@
 //! TUI の状態と、状態を更新する関数 `State::update`。
 //! `update` は端末と通信に触れない。キー入力か通信の結果を受け取り、状態を変えて、実行する操作（`Effect`）を返す。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
@@ -9,9 +9,12 @@ pub use similar::ChangeTag;
 use tui_input::backend::crossterm::EventHandler;
 use tui_input::{Input, InputRequest};
 
-use super::markdown::body_links;
+use ratatui_image::sliced::SlicedProtocol;
+
+use super::markdown::{body_links, standalone_images};
 use crate::config::IssueCreateSettings;
 use crate::resolve::resolve_id;
+use crate::sanitize::sanitize;
 use crate::search::{IssueQuery, SELF_ASSIGNEE};
 use crate::{Error, ErrorKind, Write};
 
@@ -905,6 +908,62 @@ pub struct Attachment {
     pub size: u64,
 }
 
+/// 本文の中に出す画像の添付の大きさの上限。設計書の「10MB」を 10 MiB（10×1024×1024 バイト）と読む
+/// （基準の決まりがないので、上限として緩い方）。
+const BODY_IMAGE_MAX_SIZE: u64 = 10 * 1024 * 1024;
+
+/// 変換済みの画像を持つ件数の上限。超えたら表示中の本文が参照していない画像を全部捨てる
+/// （`bin/bl.rs` の decode 済みの画像も同じ規則）。
+pub const BODY_IMAGE_CACHE_LIMIT: usize = 16;
+
+/// 本文の中に出せる形式と大きさの添付か（拡張子は大文字と小文字を区別しない）。
+fn is_body_image(attachment: &Attachment) -> bool {
+    let extension = attachment
+        .name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase());
+    matches!(extension.as_deref(), Some("png" | "jpg" | "jpeg" | "gif"))
+        && attachment.size <= BODY_IMAGE_MAX_SIZE
+}
+
+/// 端末向けに変換した画像（`ratatui-image` の `SlicedProtocol`）。
+pub struct BodyImage(pub SlicedProtocol);
+
+impl std::fmt::Debug for BodyImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("BodyImage").field(&self.0.size()).finish()
+    }
+}
+
+/// 変換済みの本文の画像。
+#[derive(Debug)]
+pub struct ReadyImage {
+    /// 作ったときの本文の幅。
+    pub width: u16,
+    pub image: BodyImage,
+    /// 描いたことがあるか（kitty graphics は初めて描くときに画像のデータを 1 回だけ送る）。
+    pub drawn: bool,
+}
+
+impl ReadyImage {
+    /// 画像の高さ（行数）。
+    pub fn height(&self) -> u16 {
+        self.image.0.size().height
+    }
+}
+
+/// 本文の中の画像。`enabled` が偽（設定の `off`、画像を出せない端末）なら取得の要求を出さない。
+#[derive(Debug, Default)]
+pub struct BodyImages {
+    pub enabled: bool,
+    /// 描画で分かった本文の幅。0 はまだ描いていない。
+    pub width: u16,
+    /// 変換済みの画像（添付の id ごと）。
+    pub ready: BTreeMap<u64, ReadyImage>,
+    /// 要求中の画像の添付の id。同じ画像の要求は同時に 1 つだけ。
+    pending: BTreeSet<u64>,
+}
+
 /// 本文のリンクの行き先。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkTarget {
@@ -1195,6 +1254,21 @@ pub enum Msg {
     DetailScrollLimit {
         max: u16,
     },
+    /// 描画で分かった、詳細の本文の幅。違えば本文の画像を作り直す。
+    DetailBodyWidth {
+        width: u16,
+    },
+    /// 描画で、本文の画像を描いた（見える位置にあった）添付の id。
+    BodyImagesDrawn {
+        ids: Vec<u64>,
+    },
+    /// 本文の画像の取得・decode・縮小・変換の結果。失敗は文字のまま（エラーを出さない）。
+    BodyImageLoaded {
+        key: String,
+        id: u64,
+        width: u16,
+        result: Result<BodyImage, String>,
+    },
     /// 描画で分かった、コメントのパネルのスクロールの上限。
     CommentsScrollLimit {
         max: u16,
@@ -1288,6 +1362,9 @@ pub enum Effect {
     /// 課題 `key` の添付 `id` を `$HOME/Downloads` に保存する（`GET /issues/:key/attachments/:id` を1回）。
     /// 結果は `Msg::AttachmentDownloaded`。
     DownloadAttachment { key: String, id: u64, name: String },
+    /// 課題 `key` の添付 `id` を本文の幅 `width` に合わせた画像にする（`GET /issues/:key/attachments/:id` の取得と
+    /// decode は、`bin/bl.rs` が decode 済みの画像を持っていなければ）。結果は `Msg::BodyImageLoaded`。
+    LoadBodyImage { key: String, id: u64, width: u16 },
     /// 作成のフォームの候補（種別、優先度、ユーザー、マイルストーン、自分）と、`issue.create` の名前の解決。
     FetchCreateOptions {
         generation: u64,
@@ -1483,6 +1560,8 @@ pub struct State {
     pub follow: Option<Follow>,
     /// 開いているリンクの一覧のポップアップ。
     pub links: Option<LinkPopup>,
+    /// 本文の中の画像。
+    pub images: BodyImages,
     /// スペースの URL（profile の `spaceUrl`）。同じスペースの課題の URL を課題として開くために使う。
     space_url: String,
     pub detail: DetailPanel,
@@ -1529,6 +1608,7 @@ impl State {
             history: Vec::new(),
             follow: None,
             links: None,
+            images: BodyImages::default(),
             space_url,
             detail: DetailPanel::default(),
             comments: CommentsPanel::default(),
@@ -1689,7 +1769,10 @@ impl State {
                 }
                 self.detail.pending = None;
                 match result {
-                    Ok(detail) => self.detail.shown = Some(detail),
+                    Ok(detail) => {
+                        self.detail.shown = Some(detail);
+                        return self.load_body_images(true);
+                    }
                     // 失敗なら元の表示を保つ。
                     Err(message) => self.error = Some(message),
                 }
@@ -1729,6 +1812,29 @@ impl State {
                 self.detail.scroll = self.detail.scroll.min(max);
                 Vec::new()
             }
+            Msg::DetailBodyWidth { width } => {
+                if width == self.images.width {
+                    return Vec::new();
+                }
+                // 最初に幅が分かったら手元にないものを要求する（幅は描画で分かると 0 に戻らない）。
+                let missing = self.images.width == 0;
+                self.images.width = width;
+                self.load_body_images(missing)
+            }
+            Msg::BodyImagesDrawn { ids } => {
+                for id in ids {
+                    if let Some(ready) = self.images.ready.get_mut(&id) {
+                        ready.drawn = true;
+                    }
+                }
+                Vec::new()
+            }
+            Msg::BodyImageLoaded {
+                key,
+                id,
+                width,
+                result,
+            } => self.on_body_image_loaded(key, id, width, result),
             Msg::CommentsScrollLimit { max } => {
                 self.comments.max_scroll = max;
                 self.comments.scroll = self.comments.scroll.min(max);
@@ -1826,8 +1932,9 @@ impl State {
                 Vec::new()
             }
             Msg::EditorClosed { result } => {
+                let effects = self.rebuild_body_images();
                 let Some(form) = self.create.as_mut() else {
-                    return Vec::new();
+                    return effects;
                 };
                 // 失敗なら元の本文と他の入力を保つ。
                 match result {
@@ -1837,7 +1944,7 @@ impl State {
                     }
                     Err(message) => form.error = Some(message),
                 }
-                Vec::new()
+                effects
             }
             Msg::IssueCreated { generation, result }
             | Msg::IssueUpdated { generation, result }
@@ -1852,6 +1959,7 @@ impl State {
                 Vec::new()
             }
             Msg::ConfigEditorClosed { result } => {
+                let effects = self.rebuild_body_images();
                 match result {
                     Ok(()) => {
                         self.notice =
@@ -1859,7 +1967,7 @@ impl State {
                     }
                     Err(message) => self.error = Some(message),
                 }
-                Vec::new()
+                effects
             }
             Msg::LastProjectSaved { result } => {
                 // 保存に失敗しても操作は続けられる。最下行に知らせるだけ。
@@ -2509,6 +2617,8 @@ impl State {
         self.focus = Focus::Detail;
         let mut effects = self.sync_detail(&key);
         effects.extend(self.sync_comments(key));
+        // 詳細を保持していれば、今の表示で手元にない画像を要求する（取得するなら届いたときに要求する）。
+        effects.extend(self.load_body_images(true));
         effects
     }
 
@@ -2835,7 +2945,119 @@ impl State {
             ..DetailPanel::default()
         };
         self.comments = CommentsPanel::default();
-        vec![self.fetch_comments(follow.target.key, CommentFetch::Newest, true)]
+        let mut effects = vec![self.fetch_comments(follow.target.key, CommentFetch::Newest, true)];
+        effects.extend(self.load_body_images(true));
+        effects
+    }
+
+    /// 表示中の本文の中に出す画像の添付（本文の順、同じ添付は 1 件）。対象は、画像が有効なときの Markdown の
+    /// 課題の本文で、一番外の段落の行に画像だけがある、対象の形式と大きさの添付の画像。
+    pub fn body_images(&self) -> Vec<&Attachment> {
+        if !self.images.enabled || !self.opened_is_markdown() {
+            return Vec::new();
+        }
+        let Some(detail) = self
+            .detail
+            .shown
+            .as_ref()
+            .filter(|d| self.opened.as_ref() == Some(&d.key))
+        else {
+            return Vec::new();
+        };
+        let candidates: Vec<&Attachment> = detail
+            .attachments
+            .iter()
+            .filter(|a| is_body_image(a))
+            .collect();
+        let names: Vec<&str> = candidates.iter().map(|a| a.name.as_str()).collect();
+        // 描画と同じく、無害化した本文で位置を決める。
+        let mut found: Vec<&Attachment> = Vec::new();
+        for name in standalone_images(&sanitize(&detail.description), &names) {
+            if let Some(attachment) = candidates.iter().find(|a| a.name == name)
+                && !found.iter().any(|f| f.id == attachment.id)
+            {
+                found.push(attachment);
+            }
+        }
+        found
+    }
+
+    /// 表示中の本文の画像のうち、要求中でなく、今の幅の変換済みがないものを要求する。`missing` が偽なら、
+    /// 変換済みで幅が違うもの（本文の幅の変更）だけ。幅が分からないうちは要求しない（幅が分かったときに要求する）。
+    fn load_body_images(&mut self, missing: bool) -> Vec<Effect> {
+        // 課題一覧の画面では本文を出さないので要求しない（詳細の画面に戻ったときに要求する）。
+        if !self.images.enabled || !self.detail_screen_shown() {
+            return Vec::new();
+        }
+        if self.images.width == 0 {
+            return Vec::new();
+        }
+        let Some(key) = self.detail.shown.as_ref().map(|d| d.key.clone()) else {
+            return Vec::new();
+        };
+        let width = self.images.width;
+        let ids: Vec<u64> = self.body_images().iter().map(|a| a.id).collect();
+        let mut effects = Vec::new();
+        for id in ids {
+            let wanted = match self.images.ready.get(&id) {
+                Some(ready) => ready.width != width,
+                None => missing,
+            };
+            if wanted && self.images.pending.insert(id) {
+                effects.push(Effect::LoadBodyImage {
+                    key: key.clone(),
+                    id,
+                    width,
+                });
+            }
+        }
+        effects
+    }
+
+    /// 本文の画像の応答。別の課題の応答は捨てる。幅が今と違えば捨てて今の幅で作り直す。失敗は文字のまま。
+    fn on_body_image_loaded(
+        &mut self,
+        key: String,
+        id: u64,
+        width: u16,
+        result: Result<BodyImage, String>,
+    ) -> Vec<Effect> {
+        self.images.pending.remove(&id);
+        if self.detail.shown.as_ref().is_none_or(|d| d.key != key) {
+            return Vec::new();
+        }
+        let Ok(image) = result else {
+            return Vec::new();
+        };
+        // 届いた時点で幅が違えば捨てて、今の幅で作り直す（前の大きさの画像は届くまで出す）。
+        if width != self.images.width {
+            self.images.pending.insert(id);
+            return vec![Effect::LoadBodyImage {
+                key,
+                id,
+                width: self.images.width,
+            }];
+        }
+        self.images.ready.insert(
+            id,
+            ReadyImage {
+                width,
+                image,
+                drawn: false,
+            },
+        );
+        if self.images.ready.len() > BODY_IMAGE_CACHE_LIMIT {
+            let shown: Vec<u64> = self.body_images().iter().map(|a| a.id).collect();
+            self.images.ready.retain(|id, _| shown.contains(id));
+        }
+        Vec::new()
+    }
+
+    /// editor から戻ると画面を消すので、変換済みの画像を捨てて表示中の本文の画像を作り直す
+    /// （kitty graphics の画像のデータを送り直すため）。
+    fn rebuild_body_images(&mut self) -> Vec<Effect> {
+        self.images.ready.clear();
+        self.load_body_images(true)
     }
 
     fn generation(&mut self) -> u64 {
@@ -7579,5 +7801,264 @@ mod tests {
             KeyModifiers::ALT,
         )));
         assert_eq!(search_field(&state), SearchField::AllProjects);
+    }
+
+    /// 高さ `height` 行の変換済みの画像（テストだけ Halfblocks で作る。端末に問い合わせない）。
+    fn body_image(height: u16) -> BodyImage {
+        let picker = ratatui_image::picker::Picker::halfblocks();
+        let font = picker.font_size();
+        let image = image::DynamicImage::new_rgb8(
+            u32::from(font.width) * 4,
+            u32::from(font.height) * u32::from(height),
+        );
+        BodyImage(SlicedProtocol::new(&picker, image, None).unwrap())
+    }
+
+    fn image_attachment(id: u64, name: &str, size: u64) -> Attachment {
+        Attachment {
+            id,
+            name: name.to_string(),
+            size,
+        }
+    }
+
+    /// 本文の画像の要求（課題キー、添付の id、幅）。
+    fn image_requests(effects: &[Effect]) -> Vec<(String, u64, u16)> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::LoadBodyImage { key, id, width } => Some((key.clone(), *id, *width)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// 画像が有効で本文の幅が 40 の状態で、AAA-1 を開いて本文と添付が届いた状態と、届いたときの要求。
+    fn with_body_images(description: &str, attachments: Vec<Attachment>) -> (State, Vec<Effect>) {
+        let mut state = with_three_issues();
+        state.images.enabled = true;
+        state.update(Msg::DetailBodyWidth { width: 40 });
+        state.update(key(KeyCode::Down));
+        let effects = state.update(key(KeyCode::Enter));
+        assert_eq!(image_requests(&effects), []);
+        let mut shown = detail("AAA-1");
+        shown.description = description.to_string();
+        shown.attachments = attachments;
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(shown),
+        });
+        (state, effects)
+    }
+
+    fn loaded(id: u64, width: u16, result: Result<BodyImage, String>) -> Msg {
+        Msg::BodyImageLoaded {
+            key: "AAA-1".to_string(),
+            id,
+            width,
+            result,
+        }
+    }
+
+    /// `r` で詳細を取り直し、同じ本文が届いたときの要求。
+    fn refresh_and_reload(state: &mut State) -> Vec<Effect> {
+        let effects = state.update(char_key('r'));
+        let shown = state.detail.shown.clone().unwrap();
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(shown),
+        })
+    }
+
+    #[test]
+    fn body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown() {
+        let description = "![a][a.png]\n![b][big.png]\n![c][c.txt]\n文の途中 ![d][d.png]\n\n\
+                           - ![e][e.png]\n\n![f][f.PNG]\n![g](https://img.example/g.png)\n![a][a.png]";
+        let attachments = vec![
+            image_attachment(21, "a.png", 10),
+            // 10MB を超える、対象外の拡張子、文の途中、リストの中。
+            image_attachment(22, "big.png", 10 * 1024 * 1024 + 1),
+            image_attachment(23, "c.txt", 10),
+            image_attachment(24, "d.png", 10),
+            image_attachment(25, "e.png", 10),
+            // 拡張子の大文字と小文字は区別しない。ちょうど 10MB は対象。
+            image_attachment(26, "f.PNG", 10 * 1024 * 1024),
+        ];
+        let (mut state, effects) = with_body_images(description, attachments);
+        let requested = |ids: &[u64]| -> Vec<(String, u64, u16)> {
+            ids.iter()
+                .map(|id| ("AAA-1".to_string(), *id, 40))
+                .collect()
+        };
+        assert_eq!(image_requests(&effects), requested(&[21, 26]));
+        // 要求中のものは、表示のきっかけがあっても要求しない。
+        assert_eq!(image_requests(&refresh_and_reload(&mut state)), []);
+        // 手元にあるものは要求しない。失敗したものは文字のままで、次の表示のきっかけで 1 回だけ要求する。
+        assert!(state.update(loaded(21, 40, Ok(body_image(3)))).is_empty());
+        assert!(
+            state
+                .update(loaded(26, 40, Err("壊れた画像".into())))
+                .is_empty()
+        );
+        assert!(state.error.is_none());
+        assert!(!state.images.ready.contains_key(&26));
+        assert_eq!(
+            image_requests(&refresh_and_reload(&mut state)),
+            requested(&[26])
+        );
+        assert_eq!(image_requests(&refresh_and_reload(&mut state)), []);
+        // 一覧から開き直したときも、手元にないものだけ。
+        state.update(loaded(26, 40, Err("壊れた画像".into())));
+        state.update(key(KeyCode::Esc));
+        assert_eq!(
+            image_requests(&state.update(key(KeyCode::Enter))),
+            requested(&[26])
+        );
+    }
+
+    #[test]
+    fn body_images_are_not_requested_when_disabled_or_in_backlog_notation() {
+        let attachments = || vec![image_attachment(21, "a.png", 10)];
+        let mut state = with_three_issues();
+        state.update(Msg::DetailBodyWidth { width: 40 });
+        let effects = state.update(key(KeyCode::Enter));
+        let mut shown = detail("AAA-0");
+        shown.description = "![a][a.png]".to_string();
+        shown.attachments = attachments();
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(shown),
+        });
+        assert_eq!(image_requests(&effects), []);
+        assert_eq!(image_requests(&refresh_and_reload(&mut state)), []);
+        assert_eq!(
+            image_requests(&state.update(Msg::DetailBodyWidth { width: 30 })),
+            []
+        );
+        assert_eq!(
+            image_requests(&state.update(Msg::EditorClosed {
+                result: Err("x".into())
+            })),
+            []
+        );
+
+        // Backlog 記法のプロジェクト。
+        let (mut state, _) = with_body_images("", attachments());
+        state
+            .issue_list
+            .as_mut()
+            .unwrap()
+            .resolved
+            .as_mut()
+            .unwrap()
+            .project
+            .markdown = false;
+        state.projects.iter_mut().for_each(|p| p.markdown = false);
+        state.detail.shown.as_mut().unwrap().description = "![a][a.png]".to_string();
+        assert_eq!(image_requests(&refresh_and_reload(&mut state)), []);
+    }
+
+    #[test]
+    fn body_images_wait_for_the_body_width_before_requesting() {
+        let mut state = with_three_issues();
+        state.images.enabled = true;
+        let effects = state.update(key(KeyCode::Enter));
+        let mut shown = detail("AAA-0");
+        shown.description = "![a][a.png]".to_string();
+        shown.attachments = vec![image_attachment(21, "a.png", 10)];
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(shown),
+        });
+        assert_eq!(image_requests(&effects), []);
+        assert_eq!(
+            image_requests(&state.update(Msg::DetailBodyWidth { width: 50 })),
+            [("AAA-0".to_string(), 21, 50)]
+        );
+    }
+
+    #[test]
+    fn body_image_responses_for_another_issue_or_width_are_discarded() {
+        let (mut state, _) =
+            with_body_images("![a][a.png]", vec![image_attachment(21, "a.png", 10)]);
+        // 別の課題の応答は捨てる。
+        let effects = state.update(Msg::BodyImageLoaded {
+            key: "AAA-0".to_string(),
+            id: 21,
+            width: 40,
+            result: Ok(body_image(2)),
+        });
+        assert!(effects.is_empty());
+        assert!(state.images.ready.is_empty());
+        // 幅の違う応答は捨てて、今の幅で作り直す。
+        let (mut state, _) =
+            with_body_images("![a][a.png]", vec![image_attachment(21, "a.png", 10)]);
+        state.update(Msg::DetailBodyWidth { width: 30 });
+        let effects = state.update(loaded(21, 40, Ok(body_image(2))));
+        assert_eq!(image_requests(&effects), [("AAA-1".to_string(), 21, 30)]);
+        assert!(state.images.ready.is_empty());
+        state.update(loaded(21, 30, Ok(body_image(2))));
+        assert_eq!(state.images.ready[&21].width, 30);
+        // 幅が変わったら、前の画像を出したまま作り直す（同じ画像の作り直しは同時に 1 つだけ）。
+        let effects = state.update(Msg::DetailBodyWidth { width: 60 });
+        assert_eq!(image_requests(&effects), [("AAA-1".to_string(), 21, 60)]);
+        assert_eq!(
+            image_requests(&state.update(Msg::DetailBodyWidth { width: 70 })),
+            []
+        );
+        assert_eq!(state.images.ready[&21].width, 30);
+    }
+
+    #[test]
+    fn returning_from_the_editor_discards_and_rebuilds_the_shown_body_images() {
+        let (mut state, _) =
+            with_body_images("![a][a.png]", vec![image_attachment(21, "a.png", 10)]);
+        state.update(loaded(21, 40, Ok(body_image(2))));
+        state.update(Msg::BodyImagesDrawn { ids: vec![21] });
+        assert!(state.images.ready[&21].drawn);
+        for msg in [
+            Msg::ConfigEditorClosed { result: Ok(()) },
+            Msg::EditorClosed {
+                result: Err("x".into()),
+            },
+        ] {
+            let effects = state.update(msg);
+            assert!(state.images.ready.is_empty());
+            assert_eq!(image_requests(&effects), [("AAA-1".to_string(), 21, 40)]);
+            state.update(loaded(21, 40, Ok(body_image(2))));
+            assert!(!state.images.ready[&21].drawn);
+        }
+    }
+
+    #[test]
+    fn body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use() {
+        // 表示中の本文が上限より多くの画像を使うなら、上限を超えて持つ。
+        let count = BODY_IMAGE_CACHE_LIMIT as u64 + 1;
+        let description: String = (1..=count).map(|id| format!("![i][{id}.png]\n")).collect();
+        let attachments = (1..=count)
+            .map(|id| image_attachment(id, &format!("{id}.png"), 10))
+            .collect();
+        let (mut state, effects) = with_body_images(&description, attachments);
+        assert_eq!(image_requests(&effects).len(), count as usize);
+        for id in 1..=count {
+            state.update(loaded(id, 40, Ok(body_image(1))));
+        }
+        assert_eq!(state.images.ready.len(), count as usize);
+
+        // 他の課題の画像で上限を超えたら、表示中の本文が使っていない画像を全部捨てる。
+        let (mut state, _) =
+            with_body_images("![a][a.png]", vec![image_attachment(21, "a.png", 10)]);
+        for id in 100..100 + BODY_IMAGE_CACHE_LIMIT as u64 {
+            state.images.ready.insert(
+                id,
+                ReadyImage {
+                    width: 40,
+                    image: body_image(1),
+                    drawn: true,
+                },
+            );
+        }
+        state.update(loaded(21, 40, Ok(body_image(1))));
+        assert_eq!(state.images.ready.keys().copied().collect::<Vec<_>>(), [21]);
     }
 }
