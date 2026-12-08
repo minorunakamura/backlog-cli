@@ -14,7 +14,21 @@ use crate::Error;
 pub struct Config {
     #[serde(default)]
     pub editor: Option<Vec<String>>,
+    /// `bl` の本文の中の画像。省略時は `auto`。
+    #[serde(default)]
+    pub images: ImagesSetting,
     pub profiles: BTreeMap<String, ProfileConfig>,
+}
+
+/// 共通設定の `images`。`auto` は端末に問い合わせて画像のプロトコルが分かったときだけ、`kitty` は問い合わせの結果に
+/// よらず kitty graphics で、本文の中に画像を出す。`off` は問い合わせず、画像を取得しない。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImagesSetting {
+    #[default]
+    Auto,
+    Kitty,
+    Off,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +73,8 @@ pub struct Profile {
     pub api_key: String,
     /// 共通設定の `editor`（profile ではなく共通設定の項目）。先頭が実行ファイル、残りが引数。
     pub editor: Option<Vec<String>>,
+    /// 共通設定の `images`（共通設定の項目）。`bl` だけが使う。
+    pub images: ImagesSetting,
 }
 
 pub fn config_path() -> Result<PathBuf, Error> {
@@ -114,6 +130,7 @@ pub fn load_profile(name: &str) -> Result<Profile, Error> {
         space_url: profile.space_url.trim_end_matches('/').to_string(),
         api_key,
         editor: config.editor,
+        images: config.images,
     })
 }
 
@@ -124,4 +141,37 @@ pub fn load_workdir_settings() -> Result<WorkdirSettings, Error> {
         return Ok(WorkdirSettings::default());
     }
     read_json(&path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn images_of(json: &str) -> Result<ImagesSetting, serde_json::Error> {
+        serde_json::from_str::<Config>(json).map(|c| c.images)
+    }
+
+    #[test]
+    fn images_defaults_to_auto_and_takes_the_three_values() {
+        assert_eq!(
+            images_of(r#"{"profiles":{}}"#).unwrap(),
+            ImagesSetting::Auto
+        );
+        for (value, expected) in [
+            ("auto", ImagesSetting::Auto),
+            ("kitty", ImagesSetting::Kitty),
+            ("off", ImagesSetting::Off),
+        ] {
+            let json = format!(r#"{{"images":"{value}","profiles":{{}}}}"#);
+            assert_eq!(images_of(&json).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn images_rejects_other_values() {
+        for value in [r#""Kitty""#, r#""sixel""#, r#""""#, "true", "null"] {
+            let json = format!(r#"{{"images":{value},"profiles":{{}}}}"#);
+            assert!(images_of(&json).is_err(), "{value}");
+        }
+    }
 }

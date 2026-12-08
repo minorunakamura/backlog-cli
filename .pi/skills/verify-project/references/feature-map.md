@@ -2056,3 +2056,65 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - Backlog への書込みはしない。課題キーと添付の id はこの節に書かない。
 - 画面では観測できない保証は自動テストが担う: 名前の決め方（`download_file_name_uses_only_the_last_part`、`download_file_name_rejects_empty_dot_and_dot_dot`、`numbered_file_name_puts_the_number_before_the_extension`）、保存（`save_new_file_writes_the_content_and_numbers_instead_of_overwriting`、`save_new_file_does_not_create_a_missing_directory`、`save_new_file_removes_the_partial_file_on_failure`、`save_new_file_rejects_a_name_outside_the_directory`。いずれも `src/bin/bl.rs`）、本体を読む口（`api::tests::download_writes_the_body_as_is`、`download_error_status_is_api_error_with_message`、`download_does_not_follow_redirect`）、状態の遷移（`tui::state::tests::d_on_an_attachment_image_downloads_it_and_keeps_the_popup_open`）、案内（`tui::view::tests::link_popup_shows_images_as_image_lines_sanitized_and_cut_to_the_width`）。
+
+## Work Item #69: 本文の中の画像（`images` の設定、kitty graphics）
+
+- 担当: V1〜V7 は Agent（Worker が実行し、Root が自分で再実行して照合する）。V8（端末が実際に画像を描くこと）はユーザー。Agent の確認で代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: Backlog への書込みはなし（読取りだけ。課題・コメント・添付は作らない。Agent は添付をアップロードできない）。共通設定の `images` と `editor` は隔離設定（`$T/xdg/backlog/config.json`）だけを `jq` で書き換える。
+- 前提: Work Item #67 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`perl`、API key、先頭のプロジェクトが `markdown`。なければ BLOCKED。tmux で代用しない）。新しい 100 件に「本文の一番外の行に画像だけがあり（`![…][名前]` か `![…](名前)` だけの行）、その名前が添付の `name` と一致し、拡張子が `png`・`jpg`・`jpeg`・`gif`（大文字小文字を問わない）、`size` が 10 MiB（10485760 バイト）以下の課題」がある（なければ、ユーザーに画像を貼った課題の用意を頼んで BLOCKED）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、`$BLT`、`downs`、後始末は Work Item #6・#67 の節と同じ（`work-bad`、`$SHIM` は要らない）。端末の大きさは `stty rows 25 cols 100` で固定する（本文の幅は 98 桁）。
+- 観測: `hc read` は kitty graphics の画像の行を、kitty の Unicode placeholder（U+10EEEE）の並びで返す（画像の幅のセル数だけ並び、先頭のセルに結合文字で画像の中の行・列・id の上位が付く）。`scripts/image-rows.sh <screen>` でその行を `<画面の行番号> IMG cells=<個数> row=U+<画像の中の行> id=U+<id>` に要約する。画像の中身（ピクセル）と、端末が実際に描いたかは見えない。`off`・`auto` で添付の本体を取得しないこと、幅の変更で通信しないことは画面では観測できない（「注意」の自動テスト）。
+- 動作（設計書「TUI」>「本文の画像」）: 共通設定の `images` が `kitty`（か `auto` で画像を出せる端末）のとき、Markdown の課題の本文の一番外の段落で行に画像だけがある添付の画像を、取得・変換が済んだら、その行を画像の高さ分の空行に置き換えて重ねる。`off` と、画像を出せない端末の `auto`（herdr の pane の中）は今の文字のまま。`NO_COLOR` でも出す。ほかの値は設定エラー。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、pane、FIFO）に続けて:
+
+```sh
+IR=$PWD/.pi/skills/verify-project/scripts/image-rows.sh
+CFG=$T/xdg/backlog/config.json
+setcfg() { jq "$1" "$CFG" > "$CFG.tmp" && mv "$CFG.tmp" "$CFG"; }   # 隔離設定だけを書き換える
+P=$("$BL" project list --json | jq -r '.items[0].projectKey')
+"$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown でなければ BLOCKED
+"$BL" issue list -p "$P" --status all --limit 100 --json > "$T/list.json"   # spaceUrl を含みうるので $EV に置かない
+# 本文 $d の一番外の行に画像だけがある、対象の添付（拡張子と大きさの上限）
+BIMG='def bimgs($d; $a): [$a[] | select((.name | test("\\.(png|jpe?g|gif)$"; "i")) and .size <= 10485760) | .name as $n | select([$d | split("\n")[] | select(test("^!\\[[^\\]]*\\](\\[[^\\]]+\\]|\\([^)\\s]+\\))\\s*$")) | capture("^!\\[[^\\]]*\\](\\[(?<r>[^\\]]+)\\]|\\((?<u>[^)\\s]+)\\))") | (.r // .u)] | index($n))];'
+I=$(jq -r "$BIMG"' [.items[] | select(bimgs(.description // ""; .attachments // []) | length > 0)][0].issueKey // empty' "$T/list.json")
+[ -n "$I" ] || echo BLOCKED
+IDX=$(jq -r --arg i "$I" '[.items[].issueKey] | index($i)' "$T/list.json")
+echo "I=$I IDX=$IDX" >> "$EV/record.md"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+AFTERQ="echo \"bl exit=\$?\"; echo SHELL_OK; stty -a | grep -oE -- '-?(icanon|echo|isig) ' | tr -d '\n'; echo"
+hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && tty > $T/tty.txt"
+```
+
+正規表現は一番外の段落の判定を近似する（リスト・引用・コードの中の行は `!` で始まらないので外れる）。課題の本文の行を Map に書かない。本文の画像の後ろに文章があるかを `jq -r --arg i "$I" '.items[] | select(.issueKey==$i) | .description' "$T/list.json"` で見て record に書く（端末には出してよい。証拠には残さない）。
+
+各起動の終了: `hc keys "$TT" q`、1秒後に `hc send "$TT" "$AFTERQ"`、1秒後に `"$S" "$EV" <ケース>-after-q "$TT"`。期待は `bl exit=0`、`SHELL_OK`、`icanon isig echo` で、送った行の前に問い合わせの応答の文字が付かずにそのまま実行されること（応答が入力に残ると行が壊れる）。
+
+### V. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| V1 `off` | `setcfg '.images="off"'`。`hc send "$TT" "clear; $BLT"`、4秒後に `hc keys "$TT" $(downs $IDX) enter`、5秒後に `v1-off`。終了（`v1b-off-after-q`） | 「詳細 $I」の本文の画像の行が今と同じ文字（`![image][…]`）のまま。`"$IR"` が何も出さない。終了の期待（上） | 画面、`"$IR" "$EV/v1-off.screen"` |
+| V2 `auto` | `setcfg '.images="auto"'`。V1 と同じ操作で `v2-auto`、終了（`v2b-auto-after-q`） | herdr の pane は kitty graphics と判別されないので、1 行目（スペース名）以外が v1-off と同じ。終了の期待 | `diff <(sed 1d v1-off.screen) <(sed 1d v2-auto.screen)` |
+| V3 `kitty` | `setcfg '.images="kitty"'`。V1 と同じ操作（取得を待って 6 秒後）で `v3a-kitty`。`hc keys "$TT" j`、1秒後に `v3b-kitty-j`。`pagedown`、`v3c-kitty-pagedown`。`pagedown` を 6 回、`v3d-kitty-end`。`pageup` を 8 回、`v3e-kitty-top`。`l`、1秒後に `v3f-kitty-popup`。`esc`、1秒後に `v3g-kitty-popup-closed`。終了（`v3h-kitty-after-q`） | v3a: 画像の行の文字が消え、同じ画面の行から画像の行（`IMG cells=98`、`row` が U+0305 から順に）が枠の下端まで続く。前の文章は変わらない。本文の画像の後ろに文章があれば、その文章が画像の高さ分下にずれる。v3b: 画像の行が 1 行上がる。v3c: 枠の上端で切れ、最初の画像の行の `row` が U+0305 でない。v3d: 枠の最下行が画像の最後の行（`off` で本文が枠に収まっていても、画像の高さを数えてスクロールする）。v3e: v3a と同じ位置。v3f: 「リンク」のポップアップが出て、ポップアップと重なる行は左右の端のセルだけ `IMG`、それ以外の画像の行は 98 セルのまま。v3g: v3e と同じ画面。終了の期待 | `"$IR"` の行番号・セル数・`row`、`diff v3e-kitty-top.screen v3g-kitty-popup-closed.screen` |
+| V4 `s` からの戻り | `setcfg '.editor=["true"]'`（即終了する editor）。V3 と同じ起動で `v4a-kitty-before-s`。`hc keys "$TT" s`、4秒後に `v4b-kitty-after-s`。終了（`v4c-kitty-after-q`） | v4b: 最下行が ` 設定ファイルの変更は次回の起動から反映します`。画像の行は v4a と同じ位置・行数・セル数で、`id` が変わる（変換済みを捨てて作り直し、送り直した） | `"$IR"` の比較、`diff` が最下行と placeholder の行だけ |
+| V5 `NO_COLOR` | `hc send "$TT" "clear; NO_COLOR=1 $BLT"`、V1 と同じキーで `v5-nocolor-kitty`。終了（`v5b-nocolor-after-q`） | 画像の行が v3a と同じ位置・行数・セル数（`id` は違ってよい） | `"$IR"` |
+| V6 幅の変更 | V3 と同じ起動（`$T/tty.txt` が pane の tty）で `v6a-kitty-width-before`。`stty -f "$(cat "$T/tty.txt")" cols 120`、3秒後に `v6b-kitty-width-120`。`cols 100`、3秒後に `v6c-kitty-width-100`。終了（`v6d-after-q`） | v6b: 画像の行が `cells=118`（本文の幅）で `id` が変わる。v6c: `cells=98`、`id` が変わる。罫線と最下行が崩れない | `"$IR"`。herdr の `pane.resize` は `stty` で固定した大きさを変えないので使わない |
+| V7 誤った値 | `mkdir -p "$T/bad-images/backlog"; jq '.images="sixel"' "$CFG" > "$T/bad-images/backlog/config.json"`。Pi 側で `XDG_CONFIG_HOME=$T/bad-images $R "$EV" v7-bad-images "$BLT"`。pane でも `hc send "$TT" "clear; XDG_CONFIG_HOME=$T/bad-images $BLT; echo \"bl exit=\$?\"; echo SHELL_OK"`、2秒後に `v7b-bad-images-pane` | 終了 1。端末を切り替えず、標準エラーに `設定エラー:` で始まる 1 行（`sixel` と `auto`、`kitty`、`off` を含む）。標準出力は空。pane では `bl exit=1`、`SHELL_OK` | `.exit`、`.stderr`、`.stdout` が 0 バイト |
+| V8 利用者の端末（ユーザー） | ユーザーが Ghostty 直で `images` を省略（`auto`）し、herdr の中で `"kitty"` にして、画像を貼った課題の詳細を開く。`j`/`k`・PageDown/PageUp で端にかけ、端末の幅を変え、`l` を開いて閉じ、`s` で editor を開いて戻り、フォームの本文の `e` から戻る。`l` から画像を開く・`d` で保存する。`NO_COLOR=1` と `"off"` でも開く。終了後に shell を使う | 画像が本文の位置に出る。端にかかっても崩れず、残像がない。幅を変えても崩れない。ポップアップを閉じる・editor から戻ると画像が出ている。`NO_COLOR` でも出る、`off` では文字のまま。終了後、端末が普通に使える。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4（`spaceUrl` の host と API key が証拠にないこと）、手順 5（`$T` を消すので隔離設定の `images`・`editor` の書き換えと `list.json` も消える）。
+
+### 証拠
+
+`*.screen`、`text-formatting-rule.txt`、`v7-bad-images.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、`$I`、本文の画像の後ろに文章があるか、各ケースの期待と観測（`"$IR"` の出力の要約、`diff` の結果、`bl exit=`、設定エラーの文）、429 の有無、未確認の範囲（画像の後ろの文章がなければそのずれ、端末が実際に描くこと、`off`・`auto` で取得しないこと、幅の変更で通信しないこと、フォームの `e`、JPEG・GIF・上限超え・decode の失敗の実データ、Ghostty 直の `auto`、iTerm2・Sixel）を書く。
+
+### 注意
+
+- Backlog への書込みはしない。課題キーと添付の id、本文の行はこの節に書かない。
+- 画面では観測できない保証は自動テストが担う: 対象の画像と要求（`tui::state::tests::body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown`、`body_images_are_not_requested_when_disabled_or_in_backlog_notation`、`body_images_wait_for_the_body_width_before_requesting`）、古い応答と違う幅の応答（`body_image_responses_for_another_issue_or_width_are_discarded`）、editor からの戻り（`returning_from_the_editor_discards_and_rebuilds_the_shown_body_images`）、保持の上限（`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、本文の中の位置と行数（`tui::markdown::tests::markdown_text_puts_blank_rows_for_an_image_alone_on_a_top_level_paragraph_line`、`markdown_text_separates_consecutive_images_and_other_blocks_by_one_blank_line`、`markdown_text_keeps_other_images_as_text`）、描画（`tui::view::tests::detail_body_draws_a_ready_image_over_blank_rows_at_its_position`、`detail_body_image_start_counts_wrapped_rows_and_is_clipped_by_scroll`、`detail_body_keeps_an_undrawn_image_as_text_while_a_popup_is_open`）、decode と縮小（`src/bin/bl.rs` の `decode_image_reads_by_content_and_fails_on_broken_data`、`body_image_shrinks_to_the_width_keeping_the_ratio_and_does_not_enlarge`）、設定（`config::tests::images_defaults_to_auto_and_takes_the_three_values`、`images_rejects_other_values`）。

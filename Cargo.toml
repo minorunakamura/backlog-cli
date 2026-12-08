@@ -8,10 +8,14 @@ publish = false
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 crossterm = "0.29.0"
+# 本文の画像の添付を decode して縮小するため。PNG・JPEG・GIF だけ（ratatui-image が受け取る画像の型）。
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 # 原文の位置（段落の中の改行、一番外の区切り線、参照リンクの定義、表の最後の行など）を読むため（tui-markdown と同じ parser）。
 pulldown-cmark = { version = "0.13", default-features = false }
 # Paragraph::line_count（折り返し後の行数）で、詳細の本文のスクロールの上限を描画と同じ規則で数えるため。
 ratatui = { version = "0.30.2", features = ["unstable-rendered-line-info"] }
+# 本文の画像を端末の画像のプロトコル（kitty graphics・iTerm2・Sixel）で描くため。C の依存（chafa）を避けて既定の機能を切る。
+ratatui-image = { version = "12.0.0", default-features = false, features = ["crossterm"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 similar = "3"

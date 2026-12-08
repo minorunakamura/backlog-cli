@@ -7,6 +7,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
     Block, Borders, Cell, Clear, List, ListItem, ListState, Paragraph, Row, Table, TableState, Wrap,
 };
+use ratatui_image::sliced::{SignedPosition, SlicedImage};
 use time::OffsetDateTime;
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
@@ -15,7 +16,7 @@ use super::markdown::markdown_text;
 use super::state::{
     BodyLink, Candidate, ChangeTag, Comment, CommentChange, CreateCandidates, CreateField,
     CreateForm, CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, LinkPopup,
-    LinkTarget, ListColumns, NewIssue, Project, SearchDialog, SearchField, State,
+    LinkTarget, ListColumns, NewIssue, Project, ReadyImage, SearchDialog, SearchField, State,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -27,14 +28,18 @@ pub const MIN_HEIGHT: u16 = 25;
 /// 本文のタブを置き換える空白。端末へ出すときにタブは消えるため。
 pub(super) const TAB: &str = "    ";
 
-/// 描画で分かった、スクロールの上限と課題一覧に見えている行数と幅。`Msg::DetailScrollLimit`、
-/// `Msg::CommentsScrollLimit`、`Msg::IssueListRows`、`Msg::IssueListWidth` で状態へ戻す。
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+/// 描画で分かった、スクロールの上限と課題一覧に見えている行数と幅、詳細の本文の幅と描いた画像。
+/// `Msg::DetailScrollLimit`、`Msg::CommentsScrollLimit`、`Msg::IssueListRows`、`Msg::IssueListWidth`、
+/// `Msg::DetailBodyWidth`、`Msg::BodyImagesDrawn` で状態へ戻す。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct ScrollLimits {
     pub detail: u16,
     pub comments: u16,
     pub issue_rows: u16,
     pub issue_width: u16,
+    pub detail_width: u16,
+    /// 描いた（見える位置にあった）本文の画像の添付の id。
+    pub drawn_images: Vec<u64>,
 }
 
 /// `color` が偽（`NO_COLOR`）なら色を使わない。
@@ -48,6 +53,8 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
             comments: state.comments.scroll,
             issue_rows: state.issue_list_rows,
             issue_width: state.issue_list_width,
+            detail_width: state.images.width,
+            drawn_images: Vec::new(),
         };
     }
     let style = Styles::new(color);
@@ -66,12 +73,15 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         let detail_share = if comments_focused { 2 } else { 5 };
         let [detail, comments] =
             Layout::vertical([Constraint::Fill(detail_share), Constraint::Fill(1)]).areas(body);
+        let (detail, detail_width, drawn_images) = draw_detail(frame, state, detail, &style, color);
         ScrollLimits {
-            detail: draw_detail(frame, state, detail, &style, color),
+            detail,
             comments: draw_comments(frame, state, comments, &style, color),
             // 課題一覧を出していないので、今の値を保つ。
             issue_rows: state.issue_list_rows,
             issue_width: state.issue_list_width,
+            detail_width,
+            drawn_images,
         }
     } else {
         draw_issues(frame, state, body, &style, color);
@@ -82,6 +92,8 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
             // 罫線（上下）と見出しの行を除いた高さ。
             issue_rows: body.height.saturating_sub(3),
             issue_width: body.width,
+            detail_width: state.images.width,
+            drawn_images: Vec::new(),
         }
     };
     if state.focus == Focus::Projects {
@@ -1202,8 +1214,14 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     frame.render_stateful_widget(table, area, &mut table_state);
 }
 
-/// 開いている課題の詳細と本文。返り値は本文のスクロールの上限。
-fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, color: bool) -> u16 {
+/// 開いている課題の詳細と本文。返り値は本文のスクロールの上限、本文の幅、描いた本文の画像の添付の id。
+fn draw_detail(
+    frame: &mut Frame,
+    state: &State,
+    area: Rect,
+    style: &Styles,
+    color: bool,
+) -> (u16, u16, Vec<u64>) {
     let focused = state.focus == Focus::Detail;
     let panel_state = &state.detail;
     // リンクからたどる課題の取得中も、表示中の課題のまま「取得中」を出す。
@@ -1220,7 +1238,7 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
             ""
         };
         frame.render_widget(Paragraph::new(text).block(block), area);
-        return 0;
+        return (0, state.images.width, Vec::new());
     };
     let block = panel(
         format!(" 詳細 {}{loading} ", one_line(&detail.key)),
@@ -1242,13 +1260,59 @@ fn draw_detail(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     let description = sanitize(&detail.description);
     let markdown = state.opened_is_markdown();
     let keys = state.project_keys();
-    let text = body_text(&description, markdown, body_area.width, color, &keys);
+    // 変換済みの画像。ポップアップ・ダイアログ・フォームの間は、まだ描いていない画像を文字のまま出す
+    // （kitty graphics は初めて描くときに画像のデータを 1 回だけ送るので、隠れた位置で送ると出ないままになる）。
+    let overlay = state.focus == Focus::Projects
+        || state.links.is_some()
+        || state.search.is_some()
+        || state.create.is_some();
+    let ready: Vec<(&str, u64, &ReadyImage)> = state
+        .body_images()
+        .into_iter()
+        .filter_map(|a| Some((a.name.as_str(), a.id, state.images.ready.get(&a.id)?)))
+        .filter(|(_, _, r)| r.drawn || !overlay)
+        .collect();
+    let heights: Vec<(&str, u16)> = ready.iter().map(|(n, _, r)| (*n, r.height())).collect();
+    let (text, positions) = body_text_with_images(
+        &description,
+        markdown,
+        body_area.width,
+        color,
+        &keys,
+        &heights,
+    );
+    // 画像の開始行を、スクロールと同じく折り返し後の行で数える。
+    let wrapped_rows = |lines: &[Line<'_>]| {
+        Paragraph::new(Text::from(lines.to_vec()))
+            .wrap(Wrap { trim: false })
+            .line_count(body_area.width)
+    };
+    let starts: Vec<(&ReadyImage, u64, usize)> = positions
+        .iter()
+        .filter_map(|(name, line)| {
+            let (_, id, ready) = ready.iter().find(|(n, _, _)| n == name)?;
+            Some((*ready, *id, wrapped_rows(&text.lines[..*line])))
+        })
+        .collect();
     let body = Paragraph::new(text).wrap(Wrap { trim: false });
     let lines = u16::try_from(body.line_count(body_area.width)).unwrap_or(u16::MAX);
     let max_scroll = lines.saturating_sub(body_area.height);
-    let body = body.scroll((panel_state.scroll.min(max_scroll), 0));
+    let scroll = panel_state.scroll.min(max_scroll);
+    let body = body.scroll((scroll, 0));
     frame.render_widget(body, body_area);
-    max_scroll
+    let mut drawn = Vec::new();
+    for (ready, id, start) in starts {
+        let top = i64::try_from(start).unwrap_or(i64::MAX) - i64::from(scroll);
+        let bottom = top + i64::from(ready.height());
+        // 見える行にかからない画像は描かない（`SlicedImage` も描かない）。
+        if bottom <= 0 || top >= i64::from(body_area.height) {
+            continue;
+        }
+        let position = SignedPosition::from((0, i16::try_from(top).unwrap_or(i16::MIN)));
+        frame.render_widget(SlicedImage::new(&ready.image.0, position), body_area);
+        drawn.push(id);
+    }
+    (max_scroll, body_area.width, drawn)
 }
 
 /// 開いている課題のコメントを1件。返り値はスクロールの上限。
@@ -1553,10 +1617,22 @@ fn body_text<'a>(
     color: bool,
     keys: &[&str],
 ) -> Text<'a> {
-    let mut text = if markdown {
-        markdown_text(description, width, color, keys)
+    body_text_with_images(description, markdown, width, color, keys, &[]).0
+}
+
+/// `body_text` に、本文の中に出す画像（`markdown_text` の `images`）を渡す。返り値の 2 つめは画像の名前と開始行。
+fn body_text_with_images<'a>(
+    description: &'a str,
+    markdown: bool,
+    width: u16,
+    color: bool,
+    keys: &[&str],
+    images: &[(&str, u16)],
+) -> (Text<'a>, Vec<(String, usize)>) {
+    let (mut text, positions) = if markdown {
+        markdown_text(description, width, color, keys, images)
     } else {
-        Text::raw(description)
+        (Text::raw(description), Vec::new())
     };
     let no_color = |style: Style| Style {
         fg: None,
@@ -1583,7 +1659,7 @@ fn body_text<'a>(
     if !color {
         text.style = no_color(text.style);
     }
-    text
+    (text, positions)
 }
 
 /// API の日時（RFC 3339、例 `2026-12-01T00:00:00Z`）を JST の `2026-12-01 09:00` にする。読めなければ値のまま出す。
@@ -2580,6 +2656,122 @@ mod tests {
             assert_eq!(lines("-\n- b"), ["● ", "● b"]);
             assert_eq!(lines("-\n  foo"), ["● foo"]);
         }
+    }
+
+    /// 本文が `description` で、添付 `a.png`（id 21）の高さ `height` 行の赤い画像が変換済みの詳細の画面。
+    /// 画像はテストだけ Halfblocks で作る（端末に問い合わせない）。
+    fn state_with_body_image(description: &str, height: u16) -> State {
+        use crate::tui::state::{BodyImage, ReadyImage};
+        use ratatui_image::picker::Picker;
+        use ratatui_image::sliced::SlicedProtocol;
+        let mut state = state_with_detail(true, description);
+        state.images.enabled = true;
+        state.detail.shown.as_mut().unwrap().attachments = vec![Attachment {
+            id: 21,
+            name: "a.png".to_string(),
+            size: 10,
+        }];
+        let picker = Picker::halfblocks();
+        let font = picker.font_size();
+        let image = image::RgbImage::from_pixel(
+            u32::from(font.width) * 6,
+            u32::from(font.height) * u32::from(height),
+            image::Rgb([255, 0, 0]),
+        );
+        let image = SlicedProtocol::new(&picker, image.into(), None).unwrap();
+        state.images.ready.insert(
+            21,
+            ReadyImage {
+                width: 40,
+                image: BodyImage(image),
+                drawn: false,
+            },
+        );
+        state
+    }
+
+    /// 赤い画像のセルがある画面の行。
+    fn image_rows(buffer: &ratatui::buffer::Buffer) -> Vec<u16> {
+        let red = Color::Rgb(255, 0, 0);
+        (0..buffer.area.height)
+            .filter(|y| {
+                (0..buffer.area.width).any(|x| {
+                    let cell = &buffer[(x, *y)];
+                    cell.fg == red || cell.bg == red
+                })
+            })
+            .collect()
+    }
+
+    fn row_of(buffer: &ratatui::buffer::Buffer, text: &str) -> u16 {
+        let screen = buffer_text(buffer);
+        let row = screen.lines().position(|l| l.contains(text));
+        u16::try_from(row.expect(text)).unwrap()
+    }
+
+    #[test]
+    fn detail_body_draws_a_ready_image_over_blank_rows_at_its_position() {
+        let state = state_with_body_image("前の文\n![image][a.png]\n後の文", 3);
+        for color in [true, false] {
+            let buffer = draw_buffer(&state, 100, 40, color);
+            let before = row_of(&buffer, "前の文");
+            // 前後に空行が 1 行ずつ入り、後の文は画像の高さ分下がる。NO_COLOR でも画像を出す。
+            assert_eq!(image_rows(&buffer), [before + 2, before + 3, before + 4]);
+            assert_eq!(row_of(&buffer, "後の文"), before + 6);
+            assert!(!buffer_text(&buffer).contains("![image]"));
+        }
+        let mut terminal = Terminal::new(TestBackend::new(100, 40)).unwrap();
+        let mut limits = ScrollLimits::default();
+        terminal
+            .draw(|frame| limits = draw(frame, &state, true))
+            .unwrap();
+        assert_eq!(limits.drawn_images, [21]);
+        assert!(limits.detail_width > 0);
+    }
+
+    #[test]
+    fn detail_body_image_start_counts_wrapped_rows_and_is_clipped_by_scroll() {
+        // 前の文は幅で折り返す（2 行）。
+        let long = "長い文が続いて本文の幅で折り返す".repeat(8);
+        // 後ろに行を足して、スクロールできる長さにする。
+        let tail = "\n\n続き".repeat(30);
+        let mut state = state_with_body_image(&format!("{long}\n![image][a.png]\n後の文{tail}"), 4);
+        let buffer = draw_buffer(&state, 100, 40, true);
+        let top = row_of(&buffer, "長い文");
+        let rows = image_rows(&buffer);
+        assert_eq!(rows.len(), 4);
+        // 画像の開始行は、折り返した前の文（2 行以上）と空行の後。
+        let start = rows[0] - top;
+        assert!(start >= 3, "{rows:?} {top}");
+        assert_eq!(row_of(&buffer, "後の文"), rows[3] + 2);
+        // スクロールで上の端にかかった画像は、見える行だけ出す。
+        state.detail.scroll = start + 2;
+        let scrolled = draw_buffer(&state, 100, 40, true);
+        assert_eq!(image_rows(&scrolled), [top, top + 1]);
+        assert_eq!(row_of(&scrolled, "後の文"), top + 3);
+    }
+
+    #[test]
+    fn detail_body_keeps_an_undrawn_image_as_text_while_a_popup_is_open() {
+        let mut state = state_with_body_image("![image][a.png]\n後の文", 2);
+        state.links = Some(LinkPopup {
+            links: vec![BodyLink {
+                target: LinkTarget::Url("https://u.example".to_string()),
+                label: None,
+            }],
+            cursor: 0,
+        });
+        let buffer = draw_buffer(&state, 100, 40, true);
+        assert!(image_rows(&buffer).is_empty());
+        assert!(buffer_text(&buffer).contains("![image][a.png]"));
+        // 一度描いた画像は、ポップアップの間も描き続ける。
+        state.images.ready.get_mut(&21).unwrap().drawn = true;
+        let buffer = draw_buffer(&state, 100, 40, true);
+        assert_eq!(image_rows(&buffer).len(), 2);
+        // 閉じたら、まだ描いていない画像も描く。
+        state.images.ready.get_mut(&21).unwrap().drawn = false;
+        state.links = None;
+        assert_eq!(image_rows(&draw_buffer(&state, 100, 40, true)).len(), 2);
     }
 
     #[test]
