@@ -461,6 +461,9 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
         Effect::OpenInBrowser { key } => Msg::BrowserOpened {
             result: open_in_browser(space_url, &key),
         },
+        Effect::CopyIssue { key, summary } => Msg::Copied {
+            result: copy_issue(space_url, &key, summary.as_deref()),
+        },
         Effect::OpenUrl { url } => Msg::BrowserOpened {
             result: open_url(&url),
         },
@@ -718,6 +721,67 @@ fn open_in_browser(space_url: &str, key: &str) -> Result<(), String> {
     open_url(&format!("{space_url}/view/{}", api::path_segment(key)))
 }
 
+/// `y` / `Y` でクリップボードに書くテキスト（`KEY` / `KEY 件名`）と HTML（課題キーだけを課題の URL へのリンクにし、
+/// 件名を続ける）。URL は `open_in_browser` と同じ組み立て。
+fn copy_payload(space_url: &str, key: &str, summary: Option<&str>) -> (String, String) {
+    let url = format!(
+        "{}/view/{}",
+        space_url.trim_end_matches('/'),
+        api::path_segment(key)
+    );
+    let link = format!(
+        r#"<a href="{}">{}</a>"#,
+        escape_html(&url),
+        escape_html(key)
+    );
+    match summary {
+        Some(summary) => (
+            format!("{key} {summary}"),
+            format!("{link} {}", escape_html(summary)),
+        ),
+        None => (key.to_string(), link),
+    }
+}
+
+/// HTML の本文と属性の値のために `&` `<` `>` `"` をエスケープする（`&` を最初に）。
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// JXA で一般のペーストボードを空にし、argv[0] を HTML、argv[1] をテキストとして書く。書けなければ throw して
+/// 0 以外で終わる。値はスクリプトに埋め込まず argv で受け取る。
+const COPY_SCRIPT: &str = "ObjC.import('AppKit');
+function run(argv) {
+  const pasteboard = $.NSPasteboard.generalPasteboard;
+  pasteboard.clearContents;
+  if (!pasteboard.setStringForType($(argv[0]), 'public.html')) throw new Error('public.html');
+  if (!pasteboard.setStringForType($(argv[1]), 'public.utf8-plain-text')) throw new Error('public.utf8-plain-text');
+}";
+
+/// 課題のキー（`summary` があれば件名も）をテキストと HTML の 2 形式で、macOS の `osascript` でクリップボードに書く。
+/// shell は介さない。成功ならコピーしたテキスト。
+fn copy_issue(space_url: &str, key: &str, summary: Option<&str>) -> Result<String, String> {
+    let (text, html) = copy_payload(space_url, key, summary);
+    let status = std::process::Command::new("osascript")
+        .args(["-l", "JavaScript", "-e", COPY_SCRIPT, &html, &text])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("コピーできませんでした: osascript を起動できません（{e}）"))?;
+    if status.success() {
+        Ok(text)
+    } else {
+        Err(format!(
+            "コピーできませんでした: osascript が失敗しました（{status}）"
+        ))
+    }
+}
+
 /// URL を macOS の `open` に 1 つの引数で渡す。shell は介さない。
 fn open_url(url: &str) -> Result<(), String> {
     let status = std::process::Command::new("open")
@@ -966,6 +1030,56 @@ mod tests {
             )
             .unwrap();
         bytes
+    }
+
+    #[test]
+    fn copy_payload_of_key_is_the_key_and_a_link_to_the_issue() {
+        assert_eq!(
+            copy_payload("https://example.backlog.com", "PRJ-123", None),
+            (
+                "PRJ-123".to_string(),
+                r#"<a href="https://example.backlog.com/view/PRJ-123">PRJ-123</a>"#.to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn copy_payload_with_summary_follows_the_link_with_the_summary() {
+        assert_eq!(
+            copy_payload("https://example.backlog.com", "PRJ-123", Some("ログインできない")),
+            (
+                "PRJ-123 ログインできない".to_string(),
+                r#"<a href="https://example.backlog.com/view/PRJ-123">PRJ-123</a> ログインできない"#
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn copy_payload_escapes_the_key_and_summary_only_in_the_html() {
+        let (text, html) = copy_payload(
+            "https://example.backlog.com",
+            r#"A&"<>-1"#,
+            Some(r#"a & b <c> "d" &lt;"#),
+        );
+        assert_eq!(text, r#"A&"<>-1 a & b <c> "d" &lt;"#);
+        assert_eq!(
+            html,
+            concat!(
+                r#"<a href="https://example.backlog.com/view/A%26%22%3C%3E-1">"#,
+                "A&amp;&quot;&lt;&gt;-1</a> ",
+                "a &amp; b &lt;c&gt; &quot;d&quot; &amp;lt;"
+            )
+        );
+    }
+
+    #[test]
+    fn copy_payload_does_not_double_the_slash_after_the_space_url() {
+        let (_, html) = copy_payload("https://example.backlog.com/", "PRJ-1", None);
+        assert_eq!(
+            html,
+            r#"<a href="https://example.backlog.com/view/PRJ-1">PRJ-1</a>"#
+        );
     }
 
     #[test]

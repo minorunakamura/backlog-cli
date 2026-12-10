@@ -1292,6 +1292,10 @@ pub enum Msg {
     BrowserOpened {
         result: Result<(), String>,
     },
+    /// クリップボードへのコピーの結果。成功ならコピーしたテキスト。
+    Copied {
+        result: Result<String, String>,
+    },
     /// 添付の保存の結果。成功なら保存したファイルのパス。
     AttachmentDownloaded {
         result: Result<std::path::PathBuf, String>,
@@ -1405,6 +1409,12 @@ pub enum Effect {
     OpenInBrowser { key: String },
     /// 本文のリンクの URL をブラウザで開く。`OpenInBrowser` と同じく thread で行い、結果は `Msg::BrowserOpened`。
     OpenUrl { url: String },
+    /// 課題のキー（`summary` があれば件名も）をクリップボードに書く。`OpenInBrowser` と同じく thread で行い、
+    /// 結果は `Msg::Copied`。
+    CopyIssue {
+        key: String,
+        summary: Option<String>,
+    },
     /// 課題 `key` の添付 `id` を `$HOME/Downloads` に保存する（`GET /issues/:key/attachments/:id` を1回）。
     /// 結果は `Msg::AttachmentDownloaded`。
     DownloadAttachment { key: String, id: u64, name: String },
@@ -1849,6 +1859,13 @@ impl State {
                 }
                 Vec::new()
             }
+            Msg::Copied { result } => {
+                match result {
+                    Ok(text) => self.notice = Some(format!("コピーしました: {text}")),
+                    Err(message) => self.error = Some(message),
+                }
+                Vec::new()
+            }
             Msg::AttachmentDownloaded { result } => {
                 match result {
                     Ok(path) => self.notice = Some(format!("保存しました: {}", path.display())),
@@ -2158,6 +2175,15 @@ impl State {
                 }],
                 None => Vec::new(),
             },
+            KeyCode::Char('y') => match self.target_issue_key() {
+                Some(key) => {
+                    let key = key.to_string();
+                    self.error = None;
+                    vec![Effect::CopyIssue { key, summary: None }]
+                }
+                None => Vec::new(),
+            },
+            KeyCode::Char('Y') => self.copy_issue_with_summary(),
             KeyCode::Enter if self.focus == Focus::Issues => self.open_selected_issue(),
             KeyCode::Right | KeyCode::Char('n') if self.focus == Focus::Issues => {
                 self.go_to_page(1)
@@ -2666,6 +2692,33 @@ impl State {
         } else {
             self.selected_issue().map(|i| i.key.as_str())
         }
+    }
+
+    /// 対象の課題のキーと件名をコピーする。件名は、詳細の画面では開いている課題の詳細、それ以外では課題一覧の行。
+    /// 詳細の画面で開いている課題の詳細がまだ届いていなければ、コピーせずに「取得中です」と出す。
+    fn copy_issue_with_summary(&mut self) -> Vec<Effect> {
+        let (key, summary) = if self.focus.on_detail_screen() {
+            let Some(opened) = self.opened.as_deref() else {
+                return Vec::new();
+            };
+            match self.detail.shown.as_ref().filter(|d| d.key == opened) {
+                Some(detail) => (detail.key.clone(), detail.summary.clone()),
+                None => {
+                    self.notice = Some("取得中です".to_string());
+                    return Vec::new();
+                }
+            }
+        } else {
+            match self.selected_issue() {
+                Some(issue) => (issue.key.clone(), issue.summary.clone()),
+                None => return Vec::new(),
+            }
+        };
+        self.error = None;
+        vec![Effect::CopyIssue {
+            key,
+            summary: Some(summary),
+        }]
     }
 
     /// 選択中の課題を詳細の画面で開き、詳細とコメントを合わせる。
@@ -4853,6 +4906,123 @@ mod tests {
                 key: "AAA-1".to_string()
             }]
         );
+    }
+
+    fn copy_issue(key: &str, summary: Option<&str>) -> Vec<Effect> {
+        vec![Effect::CopyIssue {
+            key: key.to_string(),
+            summary: summary.map(str::to_string),
+        }]
+    }
+
+    #[test]
+    fn copy_on_issue_list_targets_selected_issue_and_its_row_summary() {
+        let mut state = with_three_issues();
+        state.update(key(KeyCode::Down));
+        assert_eq!(state.update(char_key('y')), copy_issue("AAA-1", None));
+        assert_eq!(
+            state.update(char_key('Y')),
+            copy_issue("AAA-1", Some("件名 1"))
+        );
+    }
+
+    #[test]
+    fn copy_on_detail_screen_targets_opened_issue_in_both_focuses() {
+        let mut state = with_linked_issue("", "");
+        for focus in [Focus::Detail, Focus::Comments] {
+            state.focus = focus;
+            assert_eq!(state.update(char_key('y')), copy_issue("AAA-1", None));
+            assert_eq!(
+                state.update(char_key('Y')),
+                copy_issue("AAA-1", Some("AAA-1 の件名"))
+            );
+        }
+    }
+
+    #[test]
+    fn copy_with_summary_waits_for_the_detail_and_copy_of_key_does_not() {
+        let mut state = with_three_issues();
+        state.update(key(KeyCode::Down));
+        state.update(key(KeyCode::Enter));
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(state.update(char_key('Y')), Vec::new());
+        assert_eq!(state.notice.as_deref(), Some("取得中です"));
+        assert_eq!(state.update(char_key('y')), copy_issue("AAA-1", None));
+
+        // 表示中の詳細が開いている課題と別の課題。
+        let mut state = with_linked_issue("", "");
+        state.opened = Some("AAA-2".to_string());
+        assert_eq!(state.notice, None);
+        assert_eq!(
+            state.detail.shown.as_ref().map(|d| d.key.as_str()),
+            Some("AAA-1")
+        );
+        assert_eq!(state.update(char_key('Y')), Vec::new());
+        assert_eq!(state.notice.as_deref(), Some("取得中です"));
+    }
+
+    #[test]
+    fn copy_keys_are_not_taken_in_popups_search_or_forms() {
+        let copies = |effects: Vec<Effect>| {
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::CopyIssue { .. }))
+        };
+        let press_both = |state: &mut State| {
+            copies(state.update(char_key('y'))) || copies(state.update(char_key('Y')))
+        };
+
+        let mut state = with_linked_issue("BBB-1", "");
+        state.update(char_key('l'));
+        assert!(state.links.is_some());
+        assert!(!press_both(&mut state), "links");
+
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        state.update(char_key('t'));
+        assert!(state.checklist.is_some());
+        assert!(!press_both(&mut state), "checklist");
+
+        let mut state = with_three_issues();
+        state.update(char_key('/'));
+        assert!(state.search.is_some());
+        assert!(!press_both(&mut state), "search");
+
+        let mut state = with_three_issues();
+        state.update(char_key('c'));
+        assert!(state.create.is_some());
+        assert!(!press_both(&mut state), "form");
+
+        let mut state = with_three_issues();
+        state.update(char_key('P'));
+        assert_eq!(state.focus, Focus::Projects);
+        assert!(!press_both(&mut state), "projects");
+    }
+
+    #[test]
+    fn copied_result_is_shown_as_notice_or_error() {
+        let mut state = with_three_issues();
+        state.update(Msg::Copied {
+            result: Ok("AAA-1 件名 1".to_string()),
+        });
+        assert_eq!(
+            state.notice.as_deref(),
+            Some("コピーしました: AAA-1 件名 1")
+        );
+        state.update(Msg::Copied {
+            result: Err(
+                "コピーできませんでした: osascript が失敗しました（exit status: 1）".to_string(),
+            ),
+        });
+        assert_eq!(
+            state.error.as_deref(),
+            Some("コピーできませんでした: osascript が失敗しました（exit status: 1）")
+        );
+        assert_eq!(state.update(char_key('y')), copy_issue("AAA-0", None));
+        assert_eq!(state.error, None);
+        state.update(Msg::Copied {
+            result: Ok("AAA-0".to_string()),
+        });
+        assert_eq!(state.notice.as_deref(), Some("コピーしました: AAA-0"));
     }
 
     /// 要求の一覧から、コメントの要求の対象と取り方を得る。
