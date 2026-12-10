@@ -11,7 +11,7 @@ use tui_input::{Input, InputRequest};
 
 use ratatui_image::sliced::SlicedProtocol;
 
-use super::markdown::{body_links, standalone_images};
+use super::markdown::{body_links, body_tasks, standalone_images, toggled_body};
 use crate::config::IssueCreateSettings;
 use crate::resolve::resolve_id;
 use crate::sanitize::sanitize;
@@ -992,6 +992,52 @@ pub struct LinkPopup {
     pub cursor: usize,
 }
 
+/// 課題の本文のチェック項目（`t` のポップアップの 1 行）。`markdown::body_tasks` が返す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BodyTask {
+    /// 原文の `[ ]` / `[x]` / `[X]` の 3 バイト。
+    pub range: std::ops::Range<usize>,
+    /// 済み（`[x]` か `[X]`）。
+    pub checked: bool,
+    /// リストの入れ子の深さ（一番外のリストが 0。引用は数えない）。
+    pub depth: usize,
+    /// 印のある行の原文の、印の後ろの空白の後ろから行末まで（無害化していない）。
+    pub text: String,
+}
+
+/// 本文のチェックリストのポップアップ（`t`）。開いている間、キーはポップアップが受け取る。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChecklistPopup {
+    /// 本文の課題のキー。
+    pub key: String,
+    /// 開いたときの本文（無害化する前の原文）。送る本文はこれを書き換える。
+    pub body: String,
+    pub tasks: Vec<BodyTask>,
+    /// 行ごとに、開いたときから切り替えたか。
+    pub toggled: Vec<bool>,
+    /// 選択位置。
+    pub cursor: usize,
+    pub stage: ChecklistStage,
+}
+
+impl ChecklistPopup {
+    /// 切り替えた行の数。
+    pub fn changes(&self) -> usize {
+        self.toggled.iter().filter(|&&t| t).count()
+    }
+}
+
+/// チェックリストのポップアップの段階。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChecklistStage {
+    /// 操作中。
+    Editing,
+    /// 送信中の要求の世代。
+    Sending(u64),
+    /// 結果不明か実施済みで、書込みの結果の文。`Esc` で閉じるだけ。
+    Done(String),
+}
+
 /// リンクから課題をたどる（`Backspace` で戻るときも）詳細の要求。取得が成功してから、開いている課題と履歴を変える。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Follow {
@@ -1560,6 +1606,8 @@ pub struct State {
     pub follow: Option<Follow>,
     /// 開いているリンクの一覧のポップアップ。
     pub links: Option<LinkPopup>,
+    /// 開いているチェックリストのポップアップ。
+    pub checklist: Option<ChecklistPopup>,
     /// 本文の中の画像。
     pub images: BodyImages,
     /// スペースの URL（profile の `spaceUrl`）。同じスペースの課題の URL を課題として開くために使う。
@@ -1608,6 +1656,7 @@ impl State {
             history: Vec::new(),
             follow: None,
             links: None,
+            checklist: None,
             images: BodyImages::default(),
             space_url,
             detail: DetailPanel::default(),
@@ -1946,6 +1995,14 @@ impl State {
                 }
                 effects
             }
+            Msg::IssueUpdated { generation, result }
+                if self
+                    .checklist
+                    .as_ref()
+                    .is_some_and(|p| p.stage == ChecklistStage::Sending(generation)) =>
+            {
+                self.on_checklist_written(result)
+            }
             Msg::IssueCreated { generation, result }
             | Msg::IssueUpdated { generation, result }
             | Msg::CommentWritten { generation, result } => {
@@ -1993,6 +2050,9 @@ impl State {
         }
         if self.links.is_some() {
             return self.on_links_key(key);
+        }
+        if self.checklist.is_some() {
+            return self.on_checklist_key(key);
         }
         if self.focus == Focus::Projects {
             return self.on_projects_key(key);
@@ -2047,6 +2107,7 @@ impl State {
                 Vec::new()
             }
             KeyCode::Char('l') if self.focus.on_detail_screen() => self.open_links(),
+            KeyCode::Char('t') if self.focus.on_detail_screen() => self.open_checklist(),
             KeyCode::Backspace if self.focus.on_detail_screen() => self.go_back(),
             // 開くたびに検索の欄を空にし、プロジェクトの一覧を取得し直す。詳細の画面からも開ける。
             KeyCode::Char('P') => {
@@ -2890,6 +2951,122 @@ impl State {
             _ => {}
         }
         Vec::new()
+    }
+
+    /// 開いている課題の本文のチェックリストのポップアップを開く（詳細とコメントのどちらのフォーカスでも）。
+    /// 詳細が一度も届いていなければ何もしない。取得中（`r`、書込みの後の取り直し、リンクをたどる取得）は、
+    /// 届く前の古い本文を送らないよう開かない。
+    fn open_checklist(&mut self) -> Vec<Effect> {
+        let Some(opened) = self.opened.as_deref() else {
+            return Vec::new();
+        };
+        let Some(detail) = self.detail.shown.as_ref().filter(|d| d.key == opened) else {
+            return Vec::new();
+        };
+        if self.detail.pending.is_some() || self.follow.is_some() {
+            self.notice = Some("取得中です".to_string());
+            return Vec::new();
+        }
+        let tasks = if self.opened_is_markdown() {
+            body_tasks(&detail.description)
+        } else {
+            Vec::new()
+        };
+        if tasks.is_empty() {
+            self.notice = Some("チェック項目がありません".to_string());
+            return Vec::new();
+        }
+        self.checklist = Some(ChecklistPopup {
+            key: detail.key.clone(),
+            body: detail.description.clone(),
+            toggled: vec![false; tasks.len()],
+            tasks,
+            cursor: 0,
+            stage: ChecklistStage::Editing,
+        });
+        Vec::new()
+    }
+
+    /// チェックリストのポップアップのキー。送信中は受けない（`Ctrl+C` は `on_key` が受ける）。
+    fn on_checklist_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(popup) = self.checklist.as_mut() else {
+            return Vec::new();
+        };
+        match popup.stage {
+            ChecklistStage::Sending(_) => return Vec::new(),
+            ChecklistStage::Done(_) => {
+                if key.code == KeyCode::Esc {
+                    self.checklist = None;
+                }
+                return Vec::new();
+            }
+            ChecklistStage::Editing => {}
+        }
+        // 未実施のエラーは次のキーで消す。
+        self.error = None;
+        self.notice = None;
+        let last = popup.tasks.len().saturating_sub(1);
+        match key.code {
+            KeyCode::Down | KeyCode::Char('j') => popup.cursor = (popup.cursor + 1).min(last),
+            KeyCode::Up | KeyCode::Char('k') => popup.cursor = popup.cursor.saturating_sub(1),
+            KeyCode::Char(' ') => {
+                if let Some(toggled) = popup.toggled.get_mut(popup.cursor) {
+                    *toggled = !*toggled;
+                }
+            }
+            KeyCode::Esc => self.checklist = None,
+            KeyCode::Enter => {
+                let changes: Vec<(std::ops::Range<usize>, bool)> = popup
+                    .tasks
+                    .iter()
+                    .zip(&popup.toggled)
+                    .filter(|(_, toggled)| **toggled)
+                    .map(|(task, _)| (task.range.clone(), !task.checked))
+                    .collect();
+                if changes.is_empty() {
+                    self.checklist = None;
+                    self.notice = Some("変更がありません（送信しません）".to_string());
+                    return Vec::new();
+                }
+                let description = toggled_body(&popup.body, &changes);
+                let key = popup.key.clone();
+                let generation = self.generation();
+                if let Some(popup) = self.checklist.as_mut() {
+                    popup.stage = ChecklistStage::Sending(generation);
+                }
+                return vec![Effect::UpdateIssue {
+                    generation,
+                    key,
+                    form: vec![("description", description)],
+                }];
+            }
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// チェックリストの送信の結果。未実施なら切替を残して下の行にエラーを出し、取り直さない。成功なら閉じ、
+    /// 結果不明・実施済みなら結果の文を出して、どちらも課題一覧・詳細・コメントを取り直す。
+    fn on_checklist_written(&mut self, result: Result<String, WriteFailure>) -> Vec<Effect> {
+        let Some(popup) = self.checklist.as_mut() else {
+            return Vec::new();
+        };
+        match result {
+            Ok(_) => self.checklist = None,
+            Err(failure) if failure.write == Write::NotPerformed => {
+                popup.stage = ChecklistStage::Editing;
+                self.error = Some(format!("{}{}", failure.message, failure.write.sentence()));
+                return Vec::new();
+            }
+            Err(failure) => {
+                popup.stage =
+                    ChecklistStage::Done(format!("{}{}", failure.message, failure.write.sentence()))
+            }
+        }
+        let mut effects = self.refresh_issues();
+        effects.extend(self.refresh_detail());
+        effects.extend(self.refresh_comments());
+        effects
     }
 
     /// 履歴の1つ前の課題へ戻る。履歴が空なら何もしない。
@@ -5481,6 +5658,265 @@ mod tests {
         state.update(key(KeyCode::Tab));
         state.update(char_key('l'));
         assert_eq!(popup_targets(&state), [issue_link("BBB-2")]);
+    }
+
+    /// チェックリストのポップアップの行の (切り替えたか, 切替後の状態, 文字)。
+    fn checklist_rows(state: &State) -> Vec<(bool, bool, String)> {
+        let popup = state.checklist.as_ref().unwrap();
+        popup
+            .tasks
+            .iter()
+            .zip(&popup.toggled)
+            .map(|(t, &toggled)| (toggled, t.checked != toggled, t.text.clone()))
+            .collect()
+    }
+
+    /// チェックリストで切り替えて Enter を押し、出た更新の世代と form を返す。
+    fn send_checklist(state: &mut State) -> (u64, Vec<(&'static str, String)>) {
+        let effects = state.update(key(KeyCode::Enter));
+        let [
+            Effect::UpdateIssue {
+                generation,
+                key,
+                form,
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(key, "AAA-1");
+        (*generation, form.clone())
+    }
+
+    const CHECKLIST_BODY: &str = "- [ ] 牛乳\n  - [X] 卵\n1. [ ] 番号\n\n> - [x] 引用\n";
+
+    #[test]
+    fn checklist_popup_toggles_with_space_and_closes_with_esc_without_sending() {
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        // コメントのフォーカスでも、対象は課題の本文。
+        state.update(key(KeyCode::Tab));
+        assert_eq!(state.update(char_key('t')), Vec::new());
+        assert_eq!(
+            checklist_rows(&state),
+            [
+                (false, false, "牛乳".to_string()),
+                (false, true, "卵".to_string()),
+                (false, true, "引用".to_string()),
+            ]
+        );
+        // ↓↑jk で選び、端で止まる。Space で切り替え、もう一度で戻る。
+        for (code, cursor) in [
+            (KeyCode::Up, 0),
+            (KeyCode::Char('j'), 1),
+            (KeyCode::Down, 2),
+            (KeyCode::Down, 2),
+            (KeyCode::Char('k'), 1),
+        ] {
+            state.update(key(code));
+            assert_eq!(state.checklist.as_ref().unwrap().cursor, cursor, "{code:?}");
+        }
+        state.update(char_key(' '));
+        assert_eq!(checklist_rows(&state)[1], (true, false, "卵".to_string()));
+        assert_eq!(state.checklist.as_ref().unwrap().changes(), 1);
+        state.update(char_key(' '));
+        assert_eq!(state.checklist.as_ref().unwrap().changes(), 0);
+        state.update(char_key(' '));
+        // 開いている間、他のキー（q、Tab）はポップアップが受け取る。
+        state.update(char_key('q'));
+        state.update(key(KeyCode::Tab));
+        assert!(!state.quit);
+        assert_eq!(state.focus, Focus::Comments);
+        assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+        assert!(state.checklist.is_none());
+        assert_eq!(state.focus, Focus::Comments);
+    }
+
+    #[test]
+    fn checklist_enter_without_changes_closes_without_sending() {
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        state.update(char_key('t'));
+        // 切り替えて戻した場合も変更なし。
+        state.update(char_key(' '));
+        state.update(char_key(' '));
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert!(state.checklist.is_none());
+        assert_eq!(
+            state.notice.as_deref(),
+            Some("変更がありません（送信しません）")
+        );
+    }
+
+    #[test]
+    fn checklist_is_not_opened_without_items_for_backlog_notation_or_while_fetching() {
+        let mut state = with_linked_issue("1. [ ] 番号\n- [x]続き", "- [ ] コメント");
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('t'));
+        assert!(state.checklist.is_none());
+        assert_eq!(state.notice.as_deref(), Some("チェック項目がありません"));
+
+        // Backlog 記法のプロジェクト。
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        assert!(state.opened_is_markdown());
+        for project in state.projects.iter_mut().chain(
+            state
+                .issue_list
+                .iter_mut()
+                .filter_map(|l| l.resolved.as_mut())
+                .map(|r| &mut r.project),
+        ) {
+            project.markdown = false;
+        }
+        assert!(!state.opened_is_markdown());
+        state.update(char_key('t'));
+        assert!(state.checklist.is_none());
+        assert_eq!(state.notice.as_deref(), Some("チェック項目がありません"));
+
+        // r の直後（詳細の取得中）。
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        state.update(char_key('r'));
+        state.update(char_key('t'));
+        assert!(state.checklist.is_none());
+        assert_eq!(state.notice.as_deref(), Some("取得中です"));
+
+        // リンクをたどる取得中。
+        let mut state = with_linked_issue(&format!("AAA-2\n\n{CHECKLIST_BODY}"), "");
+        follow_link(&mut state, 0);
+        state.update(char_key('t'));
+        assert!(state.checklist.is_none());
+        assert_eq!(state.notice.as_deref(), Some("取得中です"));
+
+        // 詳細が一度も届いていなければ何もしない。
+        let mut state = with_three_issues();
+        state.update(key(KeyCode::Enter));
+        assert_eq!(state.update(char_key('t')), Vec::new());
+        assert!(state.checklist.is_none());
+        assert_eq!(state.notice, None);
+    }
+
+    #[test]
+    fn checklist_sends_the_body_with_only_toggled_markers_changed_once_and_refreshes() {
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        state.update(char_key('t'));
+        state.update(char_key(' '));
+        state.update(char_key('j'));
+        state.update(char_key('j'));
+        state.update(char_key(' '));
+        let (generation, form) = send_checklist(&mut state);
+        assert_eq!(
+            form,
+            [(
+                "description",
+                "- [x] 牛乳\n  - [X] 卵\n1. [ ] 番号\n\n> - [ ] 引用\n".to_string()
+            )]
+        );
+        // 送信中は入力を受けない。
+        for k in [
+            key(KeyCode::Enter),
+            key(KeyCode::Esc),
+            char_key(' '),
+            char_key('k'),
+        ] {
+            assert_eq!(state.update(k), Vec::new());
+        }
+        let popup = state.checklist.as_ref().unwrap();
+        assert_eq!(
+            (popup.stage.clone(), popup.cursor),
+            (ChecklistStage::Sending(generation), 2)
+        );
+        // 成功で閉じ、課題一覧・詳細・コメントを取り直す。
+        let effects = state.update(Msg::IssueUpdated {
+            generation,
+            result: Ok("AAA-1".to_string()),
+        });
+        assert!(state.checklist.is_none());
+        assert!(fetches_issues(&effects), "{effects:?}");
+        assert_eq!(detail_target_of(&effects).key, "AAA-1");
+        assert_eq!(comments_request_of(&effects).0.key, "AAA-1");
+    }
+
+    #[test]
+    fn checklist_keeps_toggles_when_not_performed_and_shows_uncertain_results_until_esc() {
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        state.update(char_key('t'));
+        state.update(char_key(' '));
+        let (generation, _) = send_checklist(&mut state);
+        // 世代の違う応答は捨てる。
+        let effects = state.update(Msg::IssueUpdated {
+            generation: generation + 100,
+            result: Ok("AAA-1".to_string()),
+        });
+        assert_eq!(effects, Vec::new());
+        assert_eq!(
+            state.checklist.as_ref().unwrap().stage,
+            ChecklistStage::Sending(generation)
+        );
+        // 未実施: 切替を残してエラーを出し、取り直さない。
+        let effects = state.update(Msg::IssueUpdated {
+            generation,
+            result: Err(WriteFailure {
+                message: "API エラー: Backlog がエラーを返しました（HTTP 400）".to_string(),
+                write: Write::NotPerformed,
+            }),
+        });
+        assert_eq!(effects, Vec::new());
+        assert_eq!(checklist_rows(&state)[0], (true, true, "牛乳".to_string()));
+        assert_eq!(
+            state.checklist.as_ref().unwrap().stage,
+            ChecklistStage::Editing
+        );
+        assert!(state.error.as_deref().unwrap().contains("書込み: 未実施"));
+        // 次のキーでエラーは消え、Enter で送り直せる。
+        state.update(char_key('j'));
+        assert_eq!(state.error, None);
+        for write in [Write::Unknown, Write::Performed] {
+            let (generation, _) = send_checklist(&mut state);
+            let effects = state.update(Msg::IssueUpdated {
+                generation,
+                result: Err(WriteFailure {
+                    message: "通信エラー".to_string(),
+                    write,
+                }),
+            });
+            // 結果の文を出し、裏で取り直す。Esc のほかのキーでは閉じず、送り直しもしない。
+            assert!(fetches_issues(&effects), "{effects:?}");
+            assert_eq!(detail_target_of(&effects).key, "AAA-1");
+            assert_eq!(comments_request_of(&effects).0.key, "AAA-1");
+            let ChecklistStage::Done(text) = &state.checklist.as_ref().unwrap().stage else {
+                panic!("{:?}", state.checklist);
+            };
+            assert!(text.starts_with("通信エラー"), "{text}");
+            assert!(text.ends_with(&write.sentence()), "{text}");
+            for k in [key(KeyCode::Enter), char_key(' '), char_key('q')] {
+                assert_eq!(state.update(k), Vec::new());
+            }
+            assert!(state.checklist.is_some() && !state.quit);
+            state.update(key(KeyCode::Esc));
+            assert!(state.checklist.is_none());
+            // 取り直しが届く前なので、次の確認のために開き直せるよう詳細の要求を終える。
+            state.detail.pending = None;
+            state.update(char_key('t'));
+            state.update(char_key(' '));
+        }
+    }
+
+    #[test]
+    fn issue_updated_for_the_form_is_not_taken_by_the_checklist_popup() {
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        state.update(char_key('t'));
+        state.update(char_key(' '));
+        let (generation, _) = send_checklist(&mut state);
+        // 送信中の世代と違う応答はフォームの on_issue_written へ渡る（フォームがないので捨てる）。
+        assert_eq!(
+            state.update(Msg::IssueUpdated {
+                generation: generation - 1,
+                result: Err(WriteFailure {
+                    message: "x".to_string(),
+                    write: Write::NotPerformed,
+                }),
+            }),
+            Vec::new()
+        );
+        assert_eq!(state.error, None);
     }
 
     #[test]

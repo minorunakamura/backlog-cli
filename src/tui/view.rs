@@ -12,11 +12,12 @@ use time::OffsetDateTime;
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
 
-use super::markdown::markdown_text;
+use super::markdown::{DONE_TEXT, check_span, markdown_text};
 use super::state::{
-    BodyLink, Candidate, ChangeTag, Comment, CommentChange, CreateCandidates, CreateField,
-    CreateForm, CreateResult, CreateStage, Focus, FormTarget, IssueDetail, IssueRow, LinkPopup,
-    LinkTarget, ListColumns, NewIssue, Project, ReadyImage, SearchDialog, SearchField, State,
+    BodyLink, Candidate, ChangeTag, ChecklistPopup, ChecklistStage, Comment, CommentChange,
+    CreateCandidates, CreateField, CreateForm, CreateResult, CreateStage, Focus, FormTarget,
+    IssueDetail, IssueRow, LinkPopup, LinkTarget, ListColumns, NewIssue, Project, ReadyImage,
+    SearchDialog, SearchField, State,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -101,6 +102,9 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     }
     if let Some(popup) = &state.links {
         draw_links(frame, popup, body, &style);
+    }
+    if let Some(popup) = &state.checklist {
+        draw_checklist(frame, popup, body, &style, color);
     }
     if let Some(dialog) = &state.search {
         draw_search(frame, dialog, body, &style);
@@ -1018,6 +1022,84 @@ fn draw_links(frame: &mut Frame, popup: &LinkPopup, body: Rect, style: &Styles) 
     frame.render_stateful_widget(list, inner, &mut list_state);
 }
 
+/// チェックリストのポップアップ（`t`）。リンクの一覧と同じ大きさと位置。行は、切り替えた行の `* `（でなければ空白 2 つ）、
+/// 入れ子の字下げ（1 段 2 桁）、切替後の `☐ ` / `☑ `、項目の文字（原文を無害化して 1 行にし、入らなければ末尾を `…`）。
+/// 色ありでは切替後が済みの行の文字を `DONE_TEXT` にする。結果不明・実施済みでは中身を結果の文に替える。
+fn draw_checklist(
+    frame: &mut Frame,
+    popup: &ChecklistPopup,
+    body: Rect,
+    style: &Styles,
+    color: bool,
+) {
+    let rows = u16::try_from(popup.tasks.len()).unwrap_or(u16::MAX);
+    let done = match &popup.stage {
+        ChecklistStage::Done(text) => Some(text),
+        _ => None,
+    };
+    // 結果の文は数行になるので、行が少なくても文と案内が入る高さにする。
+    let rows = if done.is_some() { rows.max(4) } else { rows };
+    let area = body.centered(
+        Constraint::Length(dialog_width(body)),
+        Constraint::Length(rows.saturating_add(2).min(body.height)),
+    );
+    frame.render_widget(Clear, area);
+    let title = match popup.changes() {
+        0 => " チェック ".to_string(),
+        n => format!(" チェック（変更 {n} 件） "),
+    };
+    let block = panel(title, true, style);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if let Some(text) = done {
+        let [rest, message] =
+            Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(inner);
+        frame.render_widget(
+            Paragraph::new(Text::styled(sanitize(text), style.error)).wrap(Wrap { trim: false }),
+            rest,
+        );
+        frame.render_widget(
+            Line::styled("再送せず、Backlog で確認してください", style.error),
+            message,
+        );
+        return;
+    }
+    let items: Vec<ListItem> = popup
+        .tasks
+        .iter()
+        .zip(&popup.toggled)
+        .map(|(task, &toggled)| {
+            let checked = task.checked != toggled;
+            let head = format!(
+                "{}{}",
+                if toggled { "* " } else { "  " },
+                " ".repeat(2 * task.depth)
+            );
+            let check = check_span(checked, color);
+            // 選択の記号（`> `）、`head`、記号と空白（2 桁）を除いた幅。
+            let width = inner
+                .width
+                .saturating_sub(4 + u16::try_from(head.len()).unwrap_or(u16::MAX));
+            let text_style = if checked && color {
+                Style::new().fg(DONE_TEXT)
+            } else {
+                Style::new()
+            };
+            ListItem::new(Line::from(vec![
+                Span::raw(head),
+                check,
+                Span::raw(" "),
+                Span::styled(ellipsis(&one_line(&task.text), width), text_style),
+            ]))
+        })
+        .collect();
+    let mut list_state = ListState::default().with_selected(Some(popup.cursor));
+    let list = List::new(items)
+        .highlight_symbol("> ")
+        .highlight_style(style.selected);
+    frame.render_stateful_widget(list, inner, &mut list_state);
+}
+
 /// リンクの一覧の1行の文字（無害化して 1 行にしたもの）。画像は `画像: <ファイル名>`（添付）か `画像: <URL>`（外部）。
 fn link_label(link: &BodyLink) -> String {
     let target = match &link.target {
@@ -1264,6 +1346,7 @@ fn draw_detail(
     // （kitty graphics は初めて描くときに画像のデータを 1 回だけ送るので、隠れた位置で送ると出ないままになる）。
     let overlay = state.focus == Focus::Projects
         || state.links.is_some()
+        || state.checklist.is_some()
         || state.search.is_some()
         || state.create.is_some();
     let ready: Vec<(&str, u64, &ReadyImage)> = state
@@ -1707,6 +1790,18 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         frame.render_widget(Line::raw(create_keys(form)), area);
         return;
     }
+    // 送信中と結果の段階は、裏の取り直しのエラーより案内を先に出す（受け付けるキーが変わるため）。
+    let checklist_keys = match state.checklist.as_ref().map(|p| &p.stage) {
+        Some(ChecklistStage::Sending(_)) => {
+            Some(" 送信中…  Ctrl+C 終了（結果は分からなくなります）")
+        }
+        Some(ChecklistStage::Done(_)) => Some(" Esc 閉じる  Ctrl+C 終了"),
+        _ => None,
+    };
+    if let Some(keys) = checklist_keys {
+        frame.render_widget(Line::raw(keys), area);
+        return;
+    }
     let line = match (&state.error, state.focus) {
         (Some(message), _) => Line::styled(format!(" {}", one_line(message)), style.error),
         (None, _) if state.search.is_none() && state.notice.is_some() => Line::raw(format!(
@@ -1752,12 +1847,15 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
             };
             Line::raw(format!(" ↑↓選択 Enter開く{download} Esc閉じる Ctrl+C終了"))
         }
+        (None, _) if state.checklist.is_some() => {
+            Line::raw(" ↑↓選択 Space切替 Enter送信 Esc捨てて閉じる Ctrl+C終了")
+        }
         (None, Focus::Issues) => Line::raw(
             " ↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了",
         ),
         // 100 列に収まるよう、`↑↓` は「移動」、`g/G` は「端」と短く書く。
         (None, Focus::Detail) => Line::raw(format!(
-            " ↑↓移動 Tabコメント lリンク{} Esc一覧 r再取得 u更新 aコメント oブラウザ c作成 /検索 s設定 q終了",
+            " ↑↓移動 Tab切替 lリンク{} tチェック Esc一覧 r再取得 u更新 a追加 o開く c作成 /検索 s設定 q終了",
             back_hint(state)
         )),
         (None, Focus::Comments) => Line::raw(format!(
@@ -2956,6 +3054,19 @@ mod tests {
         });
         let buffer = draw_buffer(&state, 100, 40, true);
         assert!(image_rows(&buffer).is_empty());
+        // チェックリストのポップアップの間も同じ。
+        let links = state.links.take();
+        state.checklist = Some(ChecklistPopup {
+            key: "AAA-1".to_string(),
+            body: String::new(),
+            tasks: Vec::new(),
+            toggled: Vec::new(),
+            cursor: 0,
+            stage: ChecklistStage::Editing,
+        });
+        assert!(image_rows(&draw_buffer(&state, 100, 40, true)).is_empty());
+        state.checklist = None;
+        state.links = links;
         assert!(buffer_text(&buffer).contains("![image][a.png]"));
         // 一度描いた画像は、ポップアップの間も描き続ける。
         state.images.ready.get_mut(&21).unwrap().drawn = true;
@@ -3713,15 +3824,147 @@ mod tests {
             result: Ok(followed),
         });
         assert_eq!(state.history, ["AAA-1"]);
-        for focus in [Focus::Detail, Focus::Comments] {
+        for (focus, hints) in [
+            (
+                Focus::Detail,
+                [
+                    "Tab切替",
+                    "lリンク",
+                    "BS戻る",
+                    "tチェック",
+                    "Esc一覧",
+                    "a追加",
+                    "o開く",
+                    "s設定",
+                ]
+                .as_slice(),
+            ),
+            (
+                Focus::Comments,
+                ["lリンク", "BS戻る", "Esc一覧", "oブラウザ", "s設定"].as_slice(),
+            ),
+        ] {
             state.focus = focus;
             let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
             let footer = footer_line(&screen);
-            for hint in ["lリンク", "BS戻る", "Esc一覧", "oブラウザ", "s設定"] {
+            for hint in hints {
                 assert!(footer.contains(hint), "{hint} {screen}");
             }
             assert!(footer.ends_with("q終了"), "{screen}");
         }
+        // 詳細のフォーカスの案内（BS戻る を含む）の全体。
+        state.focus = Focus::Detail;
+        assert_eq!(
+            footer_line(&sized_screen(&state, MIN_WIDTH, MIN_HEIGHT)),
+            " ↑↓移動 Tab切替 lリンク BS戻る tチェック Esc一覧 r再取得 u更新 a追加 o開く c作成 /検索 s設定 q終了"
+        );
+    }
+
+    #[test]
+    fn checklist_popup_shows_toggles_nesting_and_colors_and_cuts_long_items() {
+        let long = "長".repeat(60);
+        let body =
+            format!("- [ ] 牛乳\n  - [x] 卵\n\n> - [ ] 引用 **太字**\n- [ ] 改行\u{1b}{long}");
+        let mut state = state_with_detail(true, &body);
+        press(&mut state, KeyCode::Char('t'));
+        press(&mut state, KeyCode::Char(' '));
+        press(&mut state, KeyCode::Char('j'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" チェック（変更 1 件） ─"), "{screen}");
+        assert!(screen.contains("│  * ☑ 牛乳  "), "{screen}");
+        assert!(screen.contains("│>     ☑ 卵  "), "{screen}");
+        assert!(screen.contains("│    ☐ 引用 **太字**  "), "{screen}");
+        assert!(screen.contains("│    ☐ 改行\\u{1b}長"), "{screen}");
+        assert!(screen.contains("長… │"), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " ↑↓選択 Space切替 Enter送信 Esc捨てて閉じる Ctrl+C終了"
+        );
+        // 色ありでは切替後が済みの行の ☑ が緑、文字が灰色。未の行には付かない。NO_COLOR では色なし。
+        // 行 `row` の最初の `symbol` のセルの文字の色。
+        let colors = |buffer: &ratatui::buffer::Buffer, row: &str| {
+            let y = row_of(buffer, row);
+            let buffer = buffer.clone();
+            move |symbol: &str| {
+                let x = (0..buffer.area.width)
+                    .find(|&x| buffer[(x, y)].symbol() == symbol)
+                    .unwrap();
+                buffer[(x, y)].fg
+            }
+        };
+        let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
+        assert_eq!(
+            colors(&buffer, "* ☑ 牛乳")("☑"),
+            Color::Rgb(0x7e, 0xe7, 0x87)
+        );
+        assert_eq!(
+            colors(&buffer, "* ☑ 牛乳")("牛"),
+            Color::Rgb(0x8b, 0x94, 0x9e)
+        );
+        assert_eq!(colors(&buffer, "☐ 引用 **")("☐"), Color::Reset);
+        assert_eq!(colors(&buffer, "☐ 引用 **")("引"), Color::Reset);
+        let plain = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, false);
+        assert_eq!(colors(&plain, "* ☑ 牛乳")("☑"), Color::Reset);
+        assert_eq!(colors(&plain, "* ☑ 牛乳")("牛"), Color::Reset);
+        // ポップアップの行の文字は色なしでも同じ。
+        let popup_rows = |buffer: &ratatui::buffer::Buffer| -> Vec<String> {
+            buffer_text(buffer)
+                .lines()
+                .skip(10)
+                .take(6)
+                .map(str::to_string)
+                .collect()
+        };
+        assert_eq!(popup_rows(&plain), popup_rows(&buffer));
+        // Space でもう一度切り替えると * と件数が変わる。
+        press(&mut state, KeyCode::Char(' '));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" チェック（変更 2 件） ─"), "{screen}");
+        assert!(screen.contains("│> *   ☐ 卵  "), "{screen}");
+    }
+
+    #[test]
+    fn checklist_popup_footer_while_sending_and_result_text_until_esc() {
+        let mut state = state_with_detail(true, "- [ ] 牛乳");
+        press(&mut state, KeyCode::Char('t'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" チェック ─"), "{screen}");
+        press(&mut state, KeyCode::Char(' '));
+        let effects = press(&mut state, KeyCode::Enter);
+        let [Effect::UpdateIssue { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert_eq!(
+            footer_line(&screen),
+            " 送信中…  Ctrl+C 終了（結果は分からなくなります）"
+        );
+        let effects = state.update(Msg::IssueUpdated {
+            generation: *generation,
+            result: Err(crate::tui::state::WriteFailure {
+                message: "通信エラー".to_string(),
+                write: crate::Write::Unknown,
+            }),
+        });
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│通信エラー"), "{screen}");
+        assert!(
+            screen.contains("再送せず、Backlog で確認してください"),
+            "{screen}"
+        );
+        assert!(!screen.contains("牛乳  "), "{screen}");
+        assert_eq!(footer_line(&screen), " Esc 閉じる  Ctrl+C 終了");
+        // 裏の取り直しが失敗してエラーが入っても、案内は隠れない。
+        let [Effect::FetchIssues { target, .. }, ..] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::IssuesLoaded {
+            target: *target,
+            result: Err("取り直しの失敗".to_string()),
+        });
+        assert!(state.error.is_some());
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert_eq!(footer_line(&screen), " Esc 閉じる  Ctrl+C 終了");
     }
 
     fn press(state: &mut State, code: KeyCode) -> Vec<Effect> {
