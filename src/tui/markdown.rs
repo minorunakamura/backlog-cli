@@ -17,7 +17,7 @@ use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 use tui_markdown::StyleSheet;
 
-use super::state::{Attachment, BodyLink, LinkTarget};
+use super::state::{Attachment, BodyLink, BodyTask, LinkTarget};
 use super::view::TAB;
 use crate::sanitize::sanitize;
 
@@ -577,14 +577,14 @@ fn list_lines(
 /// 済みのチェックの記号 `☑` の色（番号付きのリストの番号と同じ）。
 const CHECKED_MARK: Color = Color::Rgb(0x7e, 0xe7, 0x87);
 /// 済みのチェック項目の文字の色（引用と同じ）。
-const DONE_TEXT: Color = Color::Rgb(0x8b, 0x94, 0x9e);
+pub(super) const DONE_TEXT: Color = Color::Rgb(0x8b, 0x94, 0x9e);
 /// 引用の中の未のチェックの印の代わりに `tui-markdown` に渡す私用領域の文字（UTF-8 で原文の印と同じ 3 バイト）。
 const QUOTE_TASK_UNCHECKED: char = '\u{e000}';
 /// 引用の中の済みのチェックの印の代わりに渡す私用領域の文字。
 const QUOTE_TASK_CHECKED: char = '\u{e001}';
 
 /// チェックの記号。未は `☐`、済みは `☑`（色ありでは `CHECKED_MARK`）。
-fn check_span(checked: bool, color: bool) -> Span<'static> {
+pub(super) fn check_span(checked: bool, color: bool) -> Span<'static> {
     if checked {
         let style = if color {
             Style::new().fg(CHECKED_MARK)
@@ -610,7 +610,7 @@ fn first_paragraph_lines(src: &str) -> usize {
         .count()
 }
 
-/// 引用の中の箇条書きのチェック項目の印（直接属するリストが箇条書きで、脚注の定義の中でないもの）の 3 バイトを
+/// 引用の中のチェック項目の印（`is_body_task` に当たるもの）の 3 バイトを
 /// `QUOTE_TASK_UNCHECKED` / `QUOTE_TASK_CHECKED` に置き換える。整形後に `draw_quote_tasks` が記号に替える。
 /// 本文に元からあるその文字は、先に U+FFFD にしてチェックと取り違えない（どちらも 3 バイトなので位置はずれない）。
 fn mark_quote_tasks(src: &str) -> String {
@@ -623,22 +623,12 @@ fn mark_quote_tasks(src: &str) -> String {
             Event::End(_) => {
                 parents.pop();
             }
-            Event::TaskListMarker(checked) => {
-                let in_quote = parents.iter().any(|t| matches!(t, Tag::BlockQuote(_)));
-                let in_footnote = parents
-                    .iter()
-                    .any(|t| matches!(t, Tag::FootnoteDefinition(_)));
-                let bullet = parents
-                    .iter()
-                    .rev()
-                    .find_map(|t| match t {
-                        Tag::List(start) => Some(start.is_none()),
-                        _ => None,
-                    })
-                    .unwrap_or(false);
-                if in_quote && !in_footnote && bullet && range.len() == 3 {
-                    marks.push((range, checked));
-                }
+            Event::TaskListMarker(checked)
+                if parents.iter().any(|t| matches!(t, Tag::BlockQuote(_)))
+                    && is_body_task(&parents)
+                    && range.len() == 3 =>
+            {
+                marks.push((range, checked));
             }
             _ => {}
         }
@@ -689,6 +679,68 @@ fn draw_quote_tasks(line: &mut Line<'static>, color: bool) {
         }
     }
     line.spans = spans;
+}
+
+/// 親が `parents` の印がチェック項目か（直近のリストが箇条書きで、親がリスト・項目・段落・引用だけ）。
+/// `body_tasks` と `mark_quote_tasks` で同じ判定にし、描く項目と切り替えられる項目を揃える。
+fn is_body_task(parents: &[Tag]) -> bool {
+    let only_lists_and_quotes = parents.iter().all(|t| {
+        matches!(
+            t,
+            Tag::List(_) | Tag::Item | Tag::Paragraph | Tag::BlockQuote(_)
+        )
+    });
+    let bullet = parents
+        .iter()
+        .rev()
+        .find_map(|t| match t {
+            Tag::List(start) => Some(start.is_none()),
+            _ => None,
+        })
+        .unwrap_or(false);
+    only_lists_and_quotes && bullet
+}
+
+/// 本文（原文）の、`markdown_text` が `☐` / `☑` で描くチェック項目（箇条書きの項目に直接付いた印で、
+/// 親がリスト・項目・段落・引用だけのもの）を本文の順に返す。
+/// shortcut: 表示は無害化した本文、ここは原文を読むので、制御文字（改行とタブ以外）があると描く項目と食い違いうる。
+/// 実害が出たら同じ本文から読むように揃える。
+pub(super) fn body_tasks(src: &str) -> Vec<BodyTask> {
+    let mut tasks = Vec::new();
+    let mut parents: Vec<Tag> = Vec::new();
+    for (event, range) in Parser::new_ext(src, parse_options()).into_offset_iter() {
+        match event {
+            Event::Start(tag) => parents.push(tag),
+            Event::End(_) => {
+                parents.pop();
+            }
+            Event::TaskListMarker(checked) if is_body_task(&parents) && range.len() == 3 => {
+                let depth = parents.iter().filter(|t| matches!(t, Tag::List(_))).count() - 1;
+                let rest = &src[range.end..];
+                let line = &rest[..rest.find('\n').unwrap_or(rest.len())];
+                tasks.push(BodyTask {
+                    range,
+                    checked,
+                    depth,
+                    text: line
+                        .trim_start_matches([' ', '\t'])
+                        .trim_end_matches('\r')
+                        .to_string(),
+                });
+            }
+            _ => {}
+        }
+    }
+    tasks
+}
+
+/// 本文の `changes`（`body_tasks` の印の範囲と新しい状態）の 3 バイトだけを `[x]` / `[ ]` に置き換えた全文。
+pub(super) fn toggled_body(src: &str, changes: &[(Range<usize>, bool)]) -> String {
+    let mut out = src.to_string();
+    for (range, checked) in changes {
+        out.replace_range(range.clone(), if *checked { "[x]" } else { "[ ]" });
+    }
+    out
 }
 
 /// 行を表示幅 `width` 以下に折り返す。空白の後ろで切るのを優先し、空白がなければ文字で切る。
@@ -1733,6 +1785,120 @@ mod tests {
                 url("https://a.example", None),
             ]
         );
+    }
+
+    /// `body_tasks` の (印の原文, 済み, 入れ子の深さ, 項目の文字)。
+    fn tasks(src: &str) -> Vec<(&str, bool, usize, String)> {
+        body_tasks(src)
+            .into_iter()
+            .map(|t| (&src[t.range], t.checked, t.depth, t.text))
+            .collect()
+    }
+
+    #[test]
+    fn body_tasks_lists_bullet_task_items_in_body_order() {
+        assert_eq!(
+            tasks("- [ ] 牛乳を買う\n* [x] 卵\n+ [X] **太字** のまま\n- 普通"),
+            [
+                ("[ ]", false, 0, "牛乳を買う".to_string()),
+                ("[x]", true, 0, "卵".to_string()),
+                ("[X]", true, 0, "**太字** のまま".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn body_tasks_skips_markers_directly_on_numbered_items_but_takes_bullets_inside_them() {
+        assert_eq!(
+            tasks("1. [ ] 一\n2. [x] 二\n   - [ ] 中の箇条書き"),
+            [("[ ]", false, 1, "中の箇条書き".to_string())]
+        );
+    }
+
+    #[test]
+    fn body_tasks_gives_the_nesting_depth_of_lists_and_takes_loose_lists() {
+        assert_eq!(
+            tasks("- [ ] 親\n  - [x] 子\n    - [ ] 孫\n\n- [x] 空行の後"),
+            [
+                ("[ ]", false, 0, "親".to_string()),
+                ("[x]", true, 1, "子".to_string()),
+                ("[ ]", false, 2, "孫".to_string()),
+                ("[x]", true, 0, "空行の後".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn body_tasks_takes_bullets_in_quotes_and_quotes_in_items() {
+        assert_eq!(
+            tasks("> - [ ] 引用\n> 1. [x] 番号\n\n- 項目\n  > - [x] 項目の中の引用"),
+            [
+                ("[ ]", false, 0, "引用".to_string()),
+                ("[x]", true, 1, "項目の中の引用".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn body_tasks_skips_footnotes_code_and_markers_without_a_following_space() {
+        let src = "文[^1]\n\n[^1]: - [ ] 脚注\n\n```\n- [ ] コード\n```\n\n    - [ ] 字下げ\n\n\
+                   - [x]続き\n- \\[ ] 逃がし\n- 文 [x] 途中";
+        assert_eq!(tasks(src), []);
+    }
+
+    #[test]
+    fn body_tasks_keeps_items_with_the_same_text_apart_and_reads_crlf() {
+        let src = "- [ ] 同じ\r\n- [ ] 同じ\r\n";
+        let found = body_tasks(src);
+        assert_eq!(
+            found.iter().map(|t| t.range.clone()).collect::<Vec<_>>(),
+            [2..5, 16..19]
+        );
+        assert_eq!(found[1].text, "同じ");
+    }
+
+    #[test]
+    fn body_tasks_are_the_items_markdown_text_draws_with_check_symbols() {
+        let src = "- [ ] 一\n  - [x] 入れ子\n\n- [X] 空行の後\n\n1. [ ] 番号\n   - [x] 番号の中\n\n\
+                   > - [ ] 引用\n> 1. [x] 引用の番号\n\n> 用語\n> : - [ ] 定義\n\n- 項目\n  > - [x] 項目の中の引用\n\n\
+                   ```\n- [ ] コード\n```\n\n+ [x]続き\n\n文[^1]\n\n[^1]: - [ ] 脚注\n";
+        let (text, _) = markdown_text(src, true, 60, false, &[], &[]);
+        let drawn: Vec<bool> = text
+            .lines
+            .iter()
+            .flat_map(|line| line.to_string().chars().collect::<Vec<_>>())
+            .filter_map(|c| match c {
+                '\u{2610}' => Some(false),
+                '\u{2611}' => Some(true),
+                _ => None,
+            })
+            .collect();
+        let found: Vec<bool> = body_tasks(src).iter().map(|t| t.checked).collect();
+        assert_eq!(found, [false, true, true, true, false, true]);
+        assert_eq!(drawn, found);
+    }
+
+    #[test]
+    fn toggled_body_replaces_only_the_three_bytes_of_the_toggled_markers() {
+        let src =
+            "日本語の本文\r\n\r\n- [ ] 同じ\r\n- [X] 同じ\r\n> - [x] 引用\r\n- [ ] そのまま\r\n";
+        let found = body_tasks(src);
+        let changes = [
+            (found[0].range.clone(), true),
+            (found[2].range.clone(), false),
+        ];
+        let out = toggled_body(src, &changes);
+        assert_eq!(
+            out,
+            "日本語の本文\r\n\r\n- [x] 同じ\r\n- [X] 同じ\r\n> - [ ] 引用\r\n- [ ] そのまま\r\n"
+        );
+        // 切り替えていない部分はバイト単位で同じ。
+        let differ: Vec<usize> = (0..src.len())
+            .filter(|&i| src.as_bytes()[i] != out.as_bytes()[i])
+            .collect();
+        assert_eq!(out.len(), src.len());
+        assert_eq!(differ, [found[0].range.start + 1, found[2].range.start + 1]);
+        assert_eq!(toggled_body(src, &[]), src);
     }
 
     #[test]

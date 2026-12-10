@@ -603,7 +603,7 @@ SHIM=$(mktemp -d -t bl-open); printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > %s/
 | D3 制御文字 | d1b の画面 | 件名が `[bl-verify] blverifydetail D1 \u{9b}31m`、本文の行が `ここに CSI があります: \u{9b}2J 終わり`（D6 の画面）。課題一覧の件名の列も `\u{9b}31m`。画面の色が変わったり消えたりしない | 画面のテキスト。d1-view.json に U+009B があること（`jq '[.summary, .description \| explode[] \| select(. == 155)] \| length'` が 2） |
 | D4 JST | d1b の画面 | `登録日 <created+9h>`（`YYYY-MM-DD HH:MM`）。期待は d1-view.json の `.created` を9時間進めた値。更新日時は出ない | 期待を `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'` で作り、画面と比べる |
 | D5 別の課題へ移る | `hc keys "$TT" esc down enter`、3秒後に `d5a-next`。`hc keys "$TT" esc up enter`、3秒後に `d5b-back` | d5a: 詳細のタイトルと件名が、一覧で選んだ次の課題に変わる（d1b と違う）。d5b: `$D1` の詳細に戻る | 詳細のタイトルのキー。前の課題の内容が残らないこと。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::detail_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する（画面では応答の順を作れない） |
-| D6 本文のスクロール | 詳細の画面を開いたまま（フォーカスは詳細）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`↑↓スクロール`、`oブラウザ`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `概要`（Work Item #54 以降、`#` は出ない）に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
+| D6 本文のスクロール | 詳細の画面を開いたまま（フォーカスは詳細）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`↑↓スクロール`、`o開く`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `概要`（Work Item #54 以降、`#` は出ない）に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
 | D7 詳細の再取得 | 詳細にフォーカスがある状態で `hc keys "$TT" r`、すぐに `d7a-refreshing`、3秒後に `d7b-refreshed` | d7a: 詳細のタイトルに `取得中`（速いと見えない）。表示中の詳細は残る。d7b: 同じ課題の詳細。最下行にエラーがない | 画面のタイトル、最下行。再取得の失敗で元の詳細を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_detail_refresh_keeps_shown_detail` が保証する |
 | D8 ブラウザで開く | `hc keys "$TT" o`、1秒後に `d8-open`。証拠には host を伏せて残す: `sed -E 's#^https://[^/]+/#https://<host>/#' "$SHIM/argv.txt" > "$EV/d8-argv.txt"`（`$SHIM/argv.txt` を `$EV` に写さない） | `argv.txt` の1行目が `1`（引数が1つ）、2行目が `https://<spaceUrl の host>/view/$D1`。host が隔離設定の `spaceUrl` と同じ（比べるだけで表示しない）。画面の最下行にエラーがない | `U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); [ "$(sed -n 2p "$SHIM/argv.txt")" = "${U%/}/view/$D1" ] && echo URL_MATCH`（値は表示しない。`bl` は `spaceUrl` の末尾の `/` を除いて使うので、期待も除く）。shell を介さないことはコード（`Command::new("open").arg(url)`）で確かめる |
 | D9 Backlog 記法の原文表示 | 実 Backlog では行わない（開発用スペースのプロジェクトは Markdown だけで、Agent はプロジェクトの設定を変えない） | Backlog 記法のプロジェクトの本文が、変換されずに原文のまま出る（`* 見出し`、`\|列A\|列B\|h`、`{code}` がそのまま。Markdown の表の記法も整形しない） | 自動テスト `tui::view::tests::backlog_notation_project_body_is_shown_as_is`（`TestBackend`）。record には「実 Backlog では未確認、自動テストで保証」と書く |
@@ -988,7 +988,7 @@ L は作ったばかりなので課題一覧（更新日時の降順）の先頭
 | L1 `project` なしの起動はポップアップ | `hc send "$TT" "clear; cd $T && $BLT"`（`$T` に作業ディレクトリの設定はない）、3秒後に `l1-popup` | ヘッダーの左に `プロジェクト未選択`、右端にスペース名（` bl ` と `（JST）` はない）。中央に「プロジェクト」のポップアップ、一番上に `検索: `、`<名前> ($P)` の行、先頭に `> `。最下行 `文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了` | 画面のテキスト、`grep -c '（JST）'` と `grep -c ' bl '` が 0 |
 | L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーの左が `<名前> ($P)`。一覧が本文の領域を全部使い、本文の高さぶんの行（pane の行数 − 5。25 行なら 20 行。総数がそれより少なければその数）が見える（1ページ 100 件のうち見えない行はスクロール。Work Item #43 以降）。詳細とコメントのパネルはない。行の並びは list-expected.txt の先頭からと同じ、先頭が `$L`。更新日の列は JST の日付 `YYYY-MM-DD`（list-expected.txt の UTC を9時間進めた日付。Work Item #37 以降、時刻は出ない）。最下行が `↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了` | 画面の行のキーと list-expected.txt、先頭行の更新日と `date` で作った期待 |
 | L3 選択の移動では詳細が出ない | `hc keys "$TT" down down down`、2秒後に `l3a-moved`、`hc keys "$TT" up`、2秒後に `l3b-moved` | どちらも一覧の画面のまま（`詳細` と `コメント` の枠がない）で、`> ` が4行目、3行目。最下行にエラーなし | 画面のテキスト。要求が出ないことは自動テスト `tui::state::tests::moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once` が保証する |
-| L4 `Enter` で詳細の画面 | `hc keys "$TT" enter`、3秒後に `l4a-detail`。`hc keys "$TT" tab`、`l4b-comments-focus`。`hc keys "$TT" shift+tab`、`l4c-detail-focus` | l4a: 「詳細 <3行目のキー>」のパネル（上）と「コメント」のパネル（下）が高さ 2:1 程度（詳細の枠の行数がコメントの約2倍）。最下行が詳細の案内（`Tabコメント Esc一覧`）。l4b: コメントの枠がフォーカスの表示、最下行がコメントの案内（`←→前後`）。l4c: 詳細に戻る | 画面のテキスト、枠の行数 |
+| L4 `Enter` で詳細の画面 | `hc keys "$TT" enter`、3秒後に `l4a-detail`。`hc keys "$TT" tab`、`l4b-comments-focus`。`hc keys "$TT" shift+tab`、`l4c-detail-focus` | l4a: 「詳細 <3行目のキー>」のパネル（上）と「コメント」のパネル（下）が高さ 2:1 程度（詳細の枠の行数がコメントの約2倍）。最下行が詳細の案内（`Tab切替`、`Esc一覧`）。l4b: コメントの枠がフォーカスの表示、最下行がコメントの案内（`←→前後`）。l4c: 詳細に戻る | 画面のテキスト、枠の行数 |
 | L5 `Esc` で同じ位置の一覧 | `hc keys "$TT" esc`、`l5a-back`。`hc keys "$TT" esc`、`l5b-esc-on-list` | l5a: 一覧の画面で `> ` が3行目（L3 の位置）、ページも同じ。l5b: 何も変わらない | 画面のテキスト |
 | L6 ページを跨いだ戻り | 総数が101件以上のとき: 5秒あけて `hc keys "$TT" n`、3秒後に `down enter`、3秒後に `l6a-page2-detail`、`esc`、`l6b-page2-back` | l6a: 2ページ目の2行目の課題の詳細。l6b: `ページ 2/N`、`> ` が2行目。`hc keys "$TT" p` で1ページ目に戻す（取得し直さない） | 画面。100件以下なら「未確認（ページが1つ）」と record に書く |
 | L7 プロジェクトのポップアップ | `hc keys "$TT" shift+p`、`l7a-popup`。`hc keys "$TT" esc`、`l7b-closed`。`hc keys "$TT" shift+p enter`、2秒後に `l7c-same-project` | l7a: ポップアップが開き、`> ` が表示中の `<名前> ($P)`。最下行に `Esc消す/閉じる`。l7b: 一覧の画面に戻る（選択位置は同じ）。l7c: 同じプロジェクトの確定で閉じるだけで、タイトルに `取得中` が出ず、選択位置が残る（取得し直さない）。開発用スペースにプロジェクトが2つ以上あれば、`shift+p down enter` で別のプロジェクトの一覧に切り替わり、ヘッダーのプロジェクトが変わることも見る（1つなら「未確認」と record に書く） | 画面のテキスト。切替の要求と古い応答の破棄は自動テスト `project_popup_switches_project_or_closes_for_the_shown_one`、`response_for_previous_project_is_discarded_after_switching` が保証する |
@@ -1923,7 +1923,7 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 | K12 `NO_COLOR` | `hc send "$TT" "clear; NO_COLOR=1 PATH=$SHIM:\$PATH $BLT"`、4秒後に `enter`、3秒後に `l`、1秒後に `k12-no-color-popup`。`hc keys "$TT" esc q`、`echo "bl exit=$?"` | ポップアップの行が K1 と同じ5行。`bl exit=0` | K1 と同じ比較 |
 | K13 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、L の詳細で `l` から G へたどり、`Backspace` と `Esc` で戻る。URL を選んで既定のブラウザで開く。詳細の画面で `P` を開いて `Esc` で戻り、`c` を押す。自分のスペースで別のプロジェクトの課題へたどり、`c` を押し、`P` を開いて `Enter` を押す | 移動と戻りが期待どおり。URL がブラウザで開く。`P` のポップアップの下に詳細の画面が残り、`Esc` で詳細の画面へ戻る。同じプロジェクトの課題なら `c` で作成のフォームが開く。別のプロジェクトの課題では `c` で禁止の文（プロジェクトが違うので作成できません…）が出て、`P` のカーソルがその課題のプロジェクトにあり、`Enter` でそのプロジェクトの課題一覧へ切り替わる。最終受入 | ユーザーの目視。Agent の確認で代替しない |
 | K14 たどった先の `c`（#62） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に一覧で `$L` の行を選んで `enter`（行の位置は画面から数える）、3秒後に `hc keys "$TT" l enter`（1行目の `$G` へ）、3秒後に `k14a-followed`。`hc keys "$TT" c`、2秒後に `k14b-create`。`hc keys "$TT" esc`、1秒後に `k14c-closed` | k14a: 「詳細 $G」と `BS戻る`。k14b: 「課題の作成 $P」のフォームが開き、最下行に `プロジェクトが違う` の文がない。k14c: フォームが閉じ「詳細 $G」に戻る（送信しない。何も入力していないので破棄の確認は出ない） | 画面のテキスト |
-| K15 詳細の画面の `P`（#62） | K14 の続き（詳細のフォーカス）。`hc keys "$TT" shift+p`、3秒後に `k15a-popup-detail`。`hc keys "$TT" esc`、1秒後に `k15b-back-detail`。`hc keys "$TT" tab shift+p`、3秒後に `k15c-popup-comments`。`hc keys "$TT" esc`、1秒後に `k15d-back-comments`。`hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`k15e-after-q` | k15a/k15c: 「プロジェクト」のポップアップが開き、カーソル（`> `）が `($P)` の行。ポップアップの外に「詳細 $G」のパネルとコメントのパネルが残る（課題一覧の「課題 $P」の枠は出ない）。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了`。k15b: ポップアップが閉じ「詳細 $G」、最下行が詳細の案内（`Tabコメント`、`BS戻る`）。k15d: コメントのフォーカスの案内（`Tab詳細`、`BS戻る`）。k15e: `bl exit=0` | 画面のテキスト |
+| K15 詳細の画面の `P`（#62） | K14 の続き（詳細のフォーカス）。`hc keys "$TT" shift+p`、3秒後に `k15a-popup-detail`。`hc keys "$TT" esc`、1秒後に `k15b-back-detail`。`hc keys "$TT" tab shift+p`、3秒後に `k15c-popup-comments`。`hc keys "$TT" esc`、1秒後に `k15d-back-comments`。`hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`k15e-after-q` | k15a/k15c: 「プロジェクト」のポップアップが開き、カーソル（`> `）が `($P)` の行。ポップアップの外に「詳細 $G」のパネルとコメントのパネルが残る（課題一覧の「課題 $P」の枠は出ない）。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了`。k15b: ポップアップが閉じ「詳細 $G」、最下行が詳細の案内（`Tab切替`、`BS戻る`）。k15d: コメントのフォーカスの案内（`Tab詳細`、`BS戻る`）。k15e: `bl exit=0` | 画面のテキスト |
 
 ### 後始末
 
@@ -2123,7 +2123,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 担当: C1〜C5 は Agent（Worker が実行し、Root が自分で再実行して照合する）。C6（`☐` と `☑` の見分けやすさ、色の読みやすさ（引用の中も）、文字の始まる位置、`NO_COLOR`、Web 画面のチェックボックスの範囲との一致（`[x]続き` を除く））はユーザー。Agent の確認で代替しない。
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の本文の更新と期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。対象外の行は、変更前の版（`git archive HEAD` を一時ディレクトリに展開して build した `bl`。`$BLB`）の同じ課題の画面と比べる。
-- 書込み: 確認用の課題 C（件名 `[bl-verify] wi73 <日時>`）を再利用する（`C=<キー>`。キーは前の run の `record.md` か `create-c.stdout`）。本文が今の `$T/wi73-body.md` と違うときだけ、`bl-cli issue update --body-file` で 1 回だけ更新する（変更履歴が 1 件増える）。C がなければ同じ本文で `bl-cli issue create --body-file` で 1 件だけ作る。`bl` は GET だけ。他の課題（Web 画面の実例の課題を含む）とプロジェクトの設定は変更しない。削除はできないので課題は残る。Work Item B（`t` のポップアップ）でも同じ C を使い、`view-c` で本文が今の `$T/wi73-body.md` と一致することを確かめる（違えば BLOCKED。作り直さない）。
+- 書込み: 確認用の課題 C（件名 `[bl-verify] wi73 <日時>`）を再利用する（`C=<キー>`。キーは前の run の `record.md` か `create-c.stdout`）。本文が今の `$T/wi73-body.md` と違うときだけ、`bl-cli issue update --body-file` で 1 回だけ更新する（変更履歴が 1 件増える）。C がなければ同じ本文で `bl-cli issue create --body-file` で 1 件だけ作る。`bl` は GET だけ。他の課題（Web 画面の実例の課題を含む）とプロジェクトの設定は変更しない。削除はできないので課題は残る。Work Item #74（`t` のポップアップ）でも同じ C を使う（#74 の送信で本文の 2 行が反転するので、#74 の節の始める前の確認に従う。作り直さない）。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED。Agent はプロジェクトの設定を変えない）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の作成は Work Item #61 の節の形。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #54 の節と同じく `stty rows 25 cols 100` で固定する（詳細の本文の領域は 98 桁 x 9 行で `sed -n 11,19p`。足りなければ #54 の節と同じく `pane.resize --direction left` で広げる）。
 - 動作（設計書「TUI」>「本文のチェックリスト」の対象と見た目）: Markdown の課題の本文の箇条書きのチェック項目は、一番外のリストとその入れ子では記号の代わりに未 `☐` + 空白 1 つ、済み（`[x]`・`[X]`）`☑` + 空白 1 つで描き、原文の `[ ]`・`[x]` と後ろの空白は出さない（文字は 3 桁目から）。番号付きの項目の中の箇条書きも同じ（`  ☑ 子`）。引用の中は引用の表示のまま印の位置に記号を出す（`> - ☐ …`、`> - ☑ …`）。番号付きの項目に直接付いた印（引用の中も）、チェック項目でない項目、コードの中、`[x]続き` は #73 より前の表示。入れ子と折り返しは 2 桁ずつの字下げ。`NO_COLOR` でも同じ行。色（`☑` の緑、済みの文字の灰色）は画面のテキストに出ないので、自動テストとユーザーの目視で確かめる。
@@ -2228,4 +2228,71 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 書込みは C の本文の更新 1 回（C がなければ作成 1 件）だけ。やり直すときは本文が一致していれば更新しない。
 - 色は `hc read` で見えない。`☑` の緑、済みの項目の文字の灰色（リンクと課題キーも。太字は残る）、未の項目と済みの親の下の未の子と本文に元からある `☑` に色がないこと、引用の中の色、`NO_COLOR` で色がないこと、コメントの本文で描かないこと、対象外（番号付きに直接、引用の中の番号付き、脚注の定義・コードの中、`\[ ]`、2 つ目の印、本文に元からある U+E000）、折り返しの幅は自動テストが保証する: `tui::view::tests::markdown_task_list_items_are_drawn_with_check_symbols`、`markdown_task_list_items_color_checked_marks_and_done_text`、`markdown_long_task_list_items_wrap_with_two_column_indent`、`markdown_list_items_keep_tasks_loose_lazy_code_and_tables`。
+- `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
+
+## Work Item #74: `t` のポップアップから本文のチェックを切り替えて送る
+
+- 担当: B1〜B9 は Agent（Worker が実行し、Root が自分で再実行して照合する）。B10（`t` → `Space` → `Enter` の操作感、ポップアップの色、送信の後に本文と変更履歴が出ること）はユーザー。Agent の確認で代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値と送信の結果の確認は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: `bl` の `t` の送信 1 回だけ（C の本文が変わり、変更履歴が 1 件増える）。C は Work Item #73 の節の確認用の課題（`C=<キー>`。前の run の `record.md`）を再利用し、作らない。本文の準備の更新もしない。チェック項目のない課題 N は既存の課題（下の準備で選ぶ）で、書き換えない。他の課題（Web 画面の実例の課題を含む）とプロジェクトの設定は変更しない。やり直すごとに変更履歴が 1 件増える。
+- 期待は実行時の本文から作る: 送信で C の本文は「#73 の `wi73-body.md`」と「その `- [ ] 未の項目` と `> - [x] 引用の中の済み` の 2 行の印を反転した本文」を行き来する（毎回この 2 行を反転して送る）。始める前の本文がこの 2 つのどちらでもなければ BLOCKED（作り直さず、C の本文を直さない）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #54 の節と同じく `stty rows 25 cols 100` で固定する。
+- 動作（設計書「TUI」>「本文のチェックリスト」の操作・送る内容・送信の後）: 詳細の画面（詳細でもコメントのフォーカスでも）の `t` で「チェック」のポップアップに課題の本文のチェック項目（#73 で `☐`/`☑` で描く項目。引用の中も）を本文の順に出す。行は選択の記号 `> `、切り替えた行の `* `（でなければ空白 2 つ）、入れ子の字下げ（1 段 2 桁）、切替後の `☐ `/`☑ `、項目の原文（入らなければ末尾 `…`）。`Space` で切替、タイトルは `チェック（変更 N 件）`。`Esc` で捨てて閉じ、変更なしの `Enter` は「変更がありません（送信しません）」。`Enter` で `description` だけの課題更新を 1 回送り、成功で閉じて一覧・詳細・コメントを取り直す。チェック項目のない課題では「チェック項目がありません」。ポップアップの案内は ` ↑↓選択 Space切替 Enter送信 Esc捨てて閉じる Ctrl+C終了`、詳細のフォーカスの案内に `tチェック`。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）と、Work Item #73 の節の `wi73-body.md`（同じ本文を `$T/wi73-body.md` に書き、`$EV` に写す）に続けて:
+
+```sh
+"$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown でなければ BLOCKED
+C=<前の run の課題キー>                               # #73 の節の C（前の run の record.md）
+# 2 行の印を反転した本文（毎回送る形）。
+flip() { sed -e 's/^- \[ \] 未の項目$/- [X_] 未の項目/; s/^- \[x\] 未の項目$/- [ ] 未の項目/; s/^- \[X_\] 未の項目$/- [x] 未の項目/' \
+             -e 's/^> - \[x\] 引用の中の済み$/> - [ _] 引用の中の済み/; s/^> - \[ \] 引用の中の済み$/> - [x] 引用の中の済み/; s/^> - \[ _\] 引用の中の済み$/> - [ ] 引用の中の済み/'; }
+flip < "$T/wi73-body.md" > "$T/wi74-flipped.md"; cp "$T/wi74-flipped.md" "$EV/"
+$R "$EV" view-c-before "$BL" issue view "$C" --json
+jq -r .description "$EV/view-c-before.stdout" > "$EV/body-before.md"   # 末尾の改行は jq -r が足す（比較は jq の == で行う）
+jq --rawfile a "$T/wi73-body.md" --rawfile b "$T/wi74-flipped.md" '.description == $a or .description == $b' "$EV/view-c-before.stdout" | tee "$EV/body-start-ok.txt"   # true でなければ BLOCKED
+jq --rawfile a "$T/wi73-body.md" '.description == $a' "$EV/view-c-before.stdout" > "$EV/body-start-is-wi73.txt"   # true なら送る前は wi73-body.md
+# 期待の本文（送る前の本文の 2 行を反転）
+jq -j .description "$EV/view-c-before.stdout" | flip > "$EV/body-expected.md"
+$R "$EV" comments-before "$BL" issue comment list "$C" --json --limit 100
+jq '.items | length' "$EV/comments-before.stdout" > "$EV/comments-before-count.txt"
+# チェック項目のない課題 N: 一覧の先頭 20 件で、C 以外で本文に `[ ]`・`[x]`・`[X]` がない一番新しい課題
+N=$("$BL" issue list -p "$P" --json --limit 20 | jq -r --arg c "$C" '[.items[] | select(.issueKey != $c and ((.description // "") | test("\\[[ xX]\\]") | not))][0].issueKey'); echo "$N" > "$EV/n.txt"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+```
+
+C は課題一覧の先頭付近にある（`> ` が C の行に来るまで `down`）。ポップアップの行は画面の 4〜21 行目あたり（本文の領域の中央）で、`grep -E '[☐☑]'` と `grep 'チェック'` で拾う。
+
+### B. 操作と期待結果
+
+送る前の本文が `wi73-body.md`（`body-start-is-wi73.txt` が true）のときの期待を書く。反転した本文で始めたときは、`☐ 未の項目` と `☑ 引用の中の済み` の状態（B1）と、切替後の状態（B3、B6）が逆になる。
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| B1 詳細のフォーカスで `t` | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && stty size && $BLT"`、4秒後に `b1a-list`。C の行まで `down`、`hc keys "$TT" enter`、3秒後に `b1b-detail`。`hc keys "$TT" t`、1秒後に `b1c-popup` | b1b: 最下行が ` ↑↓移動 Tab切替 lリンク tチェック Esc一覧 r再取得 u更新 a追加 o開く c作成 /検索 s設定 q終了`（100 列に収まる）。b1c: 枠のタイトル ` チェック `。行がこの順で 14 行: `>   ☐ 未の項目`、`☑ 済みの項目`、`☑ 大文字の済みの項目`、`  ☑ 番号付きの項目の中の子`、`☐ 親の項目`、`  ☑ 子の項目`、`    ☐ 孫の項目`、`☐ 空行で区切った一`、`☑ 空行で区切った二`、`☐ 引用の中の項目`、`☑ 引用の中の済み`、`☐ 同じ文の項目` が 2 行、`☐ 幅を超える長い項目です。…`（枠の右端の前が `…`）。`番号付きの一`・`番号付きの二`・`引用の中の番号`・`コードの中の項目`・`続きは文字のまま`・`普通の項目` の行は出ない。最下行が ` ↑↓選択 Space切替 Enter送信 Esc捨てて閉じる Ctrl+C終了` | `grep -E '[☐☑]' b1c-popup.screen`、`grep -c` |
+| B2 コメントのフォーカスからも開く | `hc keys "$TT" esc tab t`、1秒後に `b2-popup-comments`。`hc keys "$TT" esc shift+tab`（詳細のフォーカスへ戻す） | b2: B1 と同じ 14 行のポップアップ（コメントのフォーカスのまま。ポップアップの外のコメントの枠がフォーカスの表示） | 画面 |
+| B3 `Space` と `Esc` | `hc keys "$TT" t space`、1秒後に `b3a-toggled`。`hc keys "$TT" esc`、1秒後に `b3b-closed`。Pi 側で `$R "$EV" view-c-after-esc "$BL" issue view "$C" --json`、`$R "$EV" comments-after-esc "$BL" issue comment list "$C" --json --limit 100` | b3a: タイトル ` チェック（変更 1 件） `、1 行目が `> * ☑ 未の項目`。b3b: ポップアップが閉じ、詳細の案内に戻る。`view-c-after-esc` の description が `view-c-before` と同じ、コメントの件数が `comments-before-count.txt` と同じ | 画面、`jq` の比較 |
+| B4 変更なしの `Enter` | `hc keys "$TT" t space space enter`、1秒後に `b4-no-change`。Pi 側で `$R "$EV" comments-after-no-change "$BL" issue comment list "$C" --json --limit 100` | ポップアップが閉じ、最下行が ` 変更がありません（送信しません）`。コメントの件数が変わらない | 画面、`jq '.items \| length'` |
+| B5 長い項目と端 | `hc keys "$TT" t`、`up`、1秒後に `b5a-top`（選択が 1 行目のまま）。`down` を 20 回、1秒後に `b5b-bottom`（選択が最後の行 `☐ 幅を超える…` のまま）。`hc keys "$TT" esc` | b5a: `> ` が 1 行目。b5b: `> ` が最後の行 | 画面 |
+| B6 2 つ切り替えて送る（書込み 1 回） | `hc keys "$TT" t space`、`down` を 10 回（11 行目 `引用の中の済み`）、`space`、1秒後に `b6a-before-send`。`hc keys "$TT" enter`、4秒後に `b6b-after-send`。Pi 側で `$R "$EV" view-c-after "$BL" issue view "$C" --json`、`$R "$EV" comments-after "$BL" issue comment list "$C" --json --limit 100` | b6a: タイトル ` チェック（変更 2 件） `、`  * ☑ 未の項目`、`> * ☐ 引用の中の済み`。b6b: ポップアップが閉じ、詳細の本文の先頭付近に `☑ 未の項目`（取り直した本文）。`view-c-after` の description が `body-expected.md` と一致し、`view-c-before` との違いがその 2 行だけ。`comments-after` の件数が送る前 + 1 で、増えた 1 件（`.items[0]`）の `content` が null、`changeLog` が `field == "description"` の 1 件だけ | `jq --rawfile e body-expected.md '.description == $e'`、`diff`、`jq '.items[0] \| {content, changeLog: [.changeLog[].field]}'` |
+| B7 コメントのパネルに変更履歴 | B6 の後、3秒後に `hc keys "$TT" tab`、1秒後に `b7-comments` | コメントのパネルのタイトルの件数が 1 増え、最新の項目に `詳細` の行と、`-`/`+` の差分の行（`- [ ] 未の項目`→`- [x] 未の項目` の形）が出る | 画面 |
+| B8 チェック項目のない課題 | `hc keys "$TT" esc`、N の行まで `down`/`up`、`enter`、3秒後に `t`、1秒後に `b8-no-items` | ポップアップが出ず、最下行が ` チェック項目がありません` | 画面 |
+| B9 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`b9-after-q` | `bl exit=0` | 画面 |
+| B10 利用者の端末（ユーザー） | ユーザーが自分の端末で C を開き、`t` → `Space` → `Enter` を試す | 操作感、ポップアップの色（`☑` の緑、済みの文字の灰色）、送信の後に本文と変更履歴が出る。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`wi73-body.md`、`wi74-flipped.md`、`text-formatting-rule.txt`、`view-c-before.*`、`body-before.md`、`body-start-ok.txt`、`body-start-is-wi73.txt`、`body-expected.md`、`comments-before*`、`view-c-after-esc.*`、`comments-after-esc.*`、`comments-after-no-change.*`、`view-c-after.*`、`comments-after.*`、`n.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、C と N、書込みの回数（1 回）、送る前の本文がどちらだったか、送信後の本文（`view-c-after` の description）、各ケースの期待と観測、429 の有無、未確認の範囲（色、未実施・結果不明・実施済み、古い応答、B10）を書く。
+
+### 注意
+
+- 書込みは B6 の送信 1 回だけ。B3・B4・B5 で `Enter` を押さない（B4 は切り替えて戻してから押す）。失敗してやり直すときは、C の本文が 2 つの形のどちらかであることを確かめてから最初からやり直す（変更履歴はやり直すごとに増える）。
+- 色、未実施（`Write::NotPerformed`）・結果不明・実施済みの表示、送信中の入力の無視と案内、古い世代の応答、取得中の `t`（「取得中です」）、Backlog 記法のプロジェクト、抽出と書き換えのバイト単位の一致は、実 Backlog で起こせないか画面に出ないので自動テストが保証する: `tui::markdown::tests::body_tasks_*`、`toggled_body_replaces_only_the_three_bytes_of_the_toggled_markers`、`tui::state::tests::checklist_*`、`issue_updated_for_the_form_is_not_taken_by_the_checklist_popup`、`tui::view::tests::checklist_popup_*`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
