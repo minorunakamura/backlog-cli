@@ -1,0 +1,8 @@
+# 使い方: expect -f question-key.exp <コマンド> [引数...]
+# コマンド（bl）を 25 行 x 100 桁の pty で起動し、Ctrl+G を `?` に置き換えて渡す（hc keys は `?` を送れない。Work Item #78 の節）。
+# 他のキーはそのまま渡す。コマンドの終了コードで終わる。
+set stty_init "rows 25 cols 100"
+spawn -noecho {*}$argv
+interact "\007" {send "?"}
+catch wait result
+exit [lindex $result 3]

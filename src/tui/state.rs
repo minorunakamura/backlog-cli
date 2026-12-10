@@ -1038,6 +1038,175 @@ pub enum ChecklistStage {
     Done(String),
 }
 
+/// キーのヘルプのポップアップ（`?`）。開いている間、キーはポップアップが受け取る。
+/// `Enter` でポップアップを閉じ、選んだ行のキーを本体の `on_key` に渡す。
+/// 出す表は今のフォーカスで決まる（開いている間にフォーカスが変わればその表）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HelpPopup {
+    /// 選択中の行。表が短くなると表の長さを超えうるので、使うときに最後の行で抑える。
+    pub cursor: usize,
+}
+
+/// ヘルプに出す行（描画と実行が同じ行の列を使う）。課題一覧の画面は一覧のキー、詳細の画面は共通のキーと
+/// 今のフォーカスのキー。空になることはない。
+pub fn help_keys(focus: Focus) -> Vec<HelpKey> {
+    match focus {
+        Focus::Projects | Focus::Issues => ISSUE_LIST_HELP.to_vec(),
+        Focus::Detail => [DETAIL_COMMON_HELP, DETAIL_FOCUS_HELP].concat(),
+        Focus::Comments => [DETAIL_COMMON_HELP, COMMENTS_FOCUS_HELP].concat(),
+    }
+}
+
+/// ヘルプの1行。`Enter` で `code` と `modifiers` のキーを実行する。`key` は表示（括弧の中は同じ操作の別名）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HelpKey {
+    pub code: KeyCode,
+    pub modifiers: KeyModifiers,
+    pub key: &'static str,
+    pub description: &'static str,
+}
+
+const fn help_key(code: KeyCode, key: &'static str, description: &'static str) -> HelpKey {
+    HelpKey {
+        code,
+        modifiers: KeyModifiers::NONE,
+        key,
+        description,
+    }
+}
+
+const CTRL_C_HELP: HelpKey = HelpKey {
+    code: KeyCode::Char('c'),
+    modifiers: KeyModifiers::CONTROL,
+    key: "Ctrl+C",
+    description: "終了する",
+};
+
+/// 課題一覧の画面のヘルプ。README のキー表と内容を合わせる。
+pub const ISSUE_LIST_HELP: &[HelpKey] = &[
+    help_key(
+        KeyCode::PageDown,
+        "PageDown（Ctrl+F）",
+        "見えている行数ぶん下へ",
+    ),
+    help_key(
+        KeyCode::PageUp,
+        "PageUp（Ctrl+B）",
+        "見えている行数ぶん上へ",
+    ),
+    help_key(KeyCode::Home, "Home（g）", "ページの先頭の行へ"),
+    help_key(KeyCode::End, "End（G）", "ページの末尾の行へ"),
+    help_key(KeyCode::Right, "→（n）", "次のページへ"),
+    help_key(KeyCode::Left, "←（p）", "前のページへ"),
+    help_key(KeyCode::Enter, "Enter", "選択中の課題の詳細の画面へ"),
+    help_key(KeyCode::Char(']'), "]", "右端の2列を次の組に切り替える"),
+    help_key(KeyCode::Char('['), "[", "右端の2列を前の組に切り替える"),
+    help_key(KeyCode::Char('P'), "P", "プロジェクトのポップアップを開く"),
+    help_key(KeyCode::Char('/'), "/", "検索のダイアログを開く"),
+    help_key(KeyCode::Char('c'), "c", "課題の作成のフォームを開く"),
+    help_key(
+        KeyCode::Char('u'),
+        "u",
+        "選択中の課題の更新のフォームを開く",
+    ),
+    help_key(KeyCode::Char('a'), "a", "選択中の課題にコメントを追加する"),
+    help_key(KeyCode::Char('r'), "r", "表示中のページと件数を取得し直す"),
+    help_key(KeyCode::Char('o'), "o", "選択中の課題をブラウザで開く"),
+    help_key(KeyCode::Char('y'), "y", "選択中の課題のキーをコピーする"),
+    help_key(
+        KeyCode::Char('Y'),
+        "Y",
+        "選択中の課題のキーと件名をコピーする",
+    ),
+    help_key(
+        KeyCode::Char('s'),
+        "s",
+        "共通設定のファイルを editor で開く",
+    ),
+    help_key(KeyCode::Char('q'), "q", "終了する"),
+    CTRL_C_HELP,
+];
+
+/// 詳細の画面の、詳細とコメントのフォーカスで共通のキーのヘルプ。
+pub const DETAIL_COMMON_HELP: &[HelpKey] = &[
+    help_key(
+        KeyCode::Tab,
+        "Tab",
+        "詳細とコメントのフォーカスを切り替える",
+    ),
+    HelpKey {
+        code: KeyCode::BackTab,
+        modifiers: KeyModifiers::SHIFT,
+        key: "Shift+Tab",
+        description: "詳細とコメントのフォーカスを切り替える",
+    },
+    help_key(
+        KeyCode::Char('l'),
+        "l",
+        "フォーカスのある側の本文のリンクの一覧を開く",
+    ),
+    help_key(
+        KeyCode::Char('t'),
+        "t",
+        "課題の本文のチェック項目のポップアップを開く",
+    ),
+    help_key(
+        KeyCode::Backspace,
+        "Backspace",
+        "リンクからたどる前の課題へ戻る",
+    ),
+    help_key(KeyCode::Esc, "Esc", "課題一覧の画面へ戻る"),
+    help_key(KeyCode::Char('P'), "P", "プロジェクトのポップアップを開く"),
+    help_key(KeyCode::Char('/'), "/", "検索のダイアログを開く"),
+    help_key(KeyCode::Char('c'), "c", "課題の作成のフォームを開く"),
+    help_key(
+        KeyCode::Char('u'),
+        "u",
+        "開いている課題の更新のフォームを開く",
+    ),
+    help_key(
+        KeyCode::Char('a'),
+        "a",
+        "開いている課題にコメントを追加する",
+    ),
+    help_key(KeyCode::Char('r'), "r", "フォーカスのある側を取得し直す"),
+    help_key(KeyCode::Char('o'), "o", "開いている課題をブラウザで開く"),
+    help_key(KeyCode::Char('y'), "y", "開いている課題のキーをコピーする"),
+    help_key(
+        KeyCode::Char('Y'),
+        "Y",
+        "開いている課題のキーと件名をコピーする",
+    ),
+    help_key(
+        KeyCode::Char('s'),
+        "s",
+        "共通設定のファイルを editor で開く",
+    ),
+    help_key(KeyCode::Char('q'), "q", "終了する"),
+    CTRL_C_HELP,
+];
+
+/// 詳細の画面の、詳細のフォーカスだけのキーのヘルプ。
+pub const DETAIL_FOCUS_HELP: &[HelpKey] = &[
+    help_key(KeyCode::PageUp, "PageUp", "10行上へスクロールする"),
+    help_key(KeyCode::PageDown, "PageDown", "10行下へスクロールする"),
+];
+
+/// 詳細の画面の、コメントのフォーカスだけのキーのヘルプ。
+pub const COMMENTS_FOCUS_HELP: &[HelpKey] = &[
+    help_key(KeyCode::PageUp, "PageUp", "10行上へスクロールする"),
+    help_key(KeyCode::PageDown, "PageDown", "10行下へスクロールする"),
+    help_key(KeyCode::Left, "←（p）", "ひとつ古いコメントへ"),
+    help_key(KeyCode::Right, "→（n）", "ひとつ新しいコメントへ"),
+    help_key(KeyCode::Home, "Home（g）", "最古のコメントへ"),
+    help_key(KeyCode::End, "End（G）", "最新のコメントへ"),
+    help_key(
+        KeyCode::Char('e'),
+        "e",
+        "表示中の自分のコメントの本文を編集する",
+    ),
+];
+
 /// リンクから課題をたどる（`Backspace` で戻るときも）詳細の要求。取得が成功してから、開いている課題と履歴を変える。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Follow {
@@ -1618,6 +1787,8 @@ pub struct State {
     pub links: Option<LinkPopup>,
     /// 開いているチェックリストのポップアップ。
     pub checklist: Option<ChecklistPopup>,
+    /// 開いているキーのヘルプのポップアップ。
+    pub help: Option<HelpPopup>,
     /// 本文の中の画像。
     pub images: BodyImages,
     /// スペースの URL（profile の `spaceUrl`）。同じスペースの課題の URL を課題として開くために使う。
@@ -1667,6 +1838,7 @@ impl State {
             follow: None,
             links: None,
             checklist: None,
+            help: None,
             images: BodyImages::default(),
             space_url,
             detail: DetailPanel::default(),
@@ -1766,6 +1938,8 @@ impl State {
                         ));
                         self.issue_list = None;
                         self.focus = Focus::Projects;
+                        // ヘルプは本体の画面でだけ開くので、ポップアップに戻るときは閉じる。
+                        self.help = None;
                         Vec::new()
                     }
                     Err(message) => {
@@ -2071,6 +2245,9 @@ impl State {
         if self.checklist.is_some() {
             return self.on_checklist_key(key);
         }
+        if self.help.is_some() {
+            return self.on_help_key(key);
+        }
         if self.focus == Focus::Projects {
             return self.on_projects_key(key);
         }
@@ -2184,6 +2361,10 @@ impl State {
                 None => Vec::new(),
             },
             KeyCode::Char('Y') => self.copy_issue_with_summary(),
+            KeyCode::Char('?') => {
+                self.help = Some(HelpPopup { cursor: 0 });
+                Vec::new()
+            }
             KeyCode::Enter if self.focus == Focus::Issues => self.open_selected_issue(),
             KeyCode::Right | KeyCode::Char('n') if self.focus == Focus::Issues => {
                 self.go_to_page(1)
@@ -3000,6 +3181,32 @@ impl State {
                     }
                     None => Vec::new(),
                 };
+            }
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// ヘルプのポップアップのキー。`↑` `↓`（`k` `j`）で行を選び（端で止まる）、`Enter` で閉じて選んだ行のキーを
+    /// 本体のキーとして実行する。`Esc` か `?` で閉じる。他のキーは何もしない。
+    fn on_help_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(help) = self.help.as_mut() else {
+            return Vec::new();
+        };
+        let keys = help_keys(self.focus);
+        let last = keys.len().saturating_sub(1);
+        let cursor = help.cursor.min(last);
+        self.notice = None;
+        match key.code {
+            KeyCode::Down | KeyCode::Char('j') => help.cursor = (cursor + 1).min(last),
+            KeyCode::Up | KeyCode::Char('k') => help.cursor = cursor.saturating_sub(1),
+            KeyCode::Esc | KeyCode::Char('?') => self.help = None,
+            KeyCode::Enter => {
+                let selected = keys.get(cursor).copied();
+                self.help = None;
+                if let Some(row) = selected {
+                    return self.on_key(KeyEvent::new(row.code, row.modifiers));
+                }
             }
             _ => {}
         }
@@ -4003,6 +4210,25 @@ mod tests {
         // ポップアップで選べば開き、保存する。
         target_of(&open_selected(&mut state));
         assert_eq!(state.error, None);
+
+        // 取得中に `?` で開いたヘルプは、失敗が届いてポップアップに戻るときに閉じる。
+        let (mut state, effects) = State::new(
+            Startup::Remembered("GONE".to_string()),
+            Vec::new(),
+            IssueCreateSettings::default(),
+            SPACE_URL.to_string(),
+        );
+        let [_, _, Effect::ResolveProject { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(char_key('?'));
+        assert!(state.help.is_some());
+        state.update(Msg::ProjectResolved {
+            generation: *generation,
+            result: Err("API エラー: プロジェクトがありません".to_string()),
+        });
+        assert_eq!(state.focus, Focus::Projects);
+        assert!(state.help.is_none());
     }
 
     #[test]
@@ -4996,6 +5222,252 @@ mod tests {
         state.update(char_key('P'));
         assert_eq!(state.focus, Focus::Projects);
         assert!(!press_both(&mut state), "projects");
+    }
+
+    #[test]
+    fn help_opens_with_question_mark_on_the_list_and_each_detail_focus() {
+        let mut state = with_three_issues();
+        assert_eq!(state.update(char_key('?')), Vec::new());
+        assert_eq!(state.help, Some(HelpPopup { cursor: 0 }));
+        // 開いている間、他のキー（q、o、Tab）は何もしない。
+        assert_eq!(state.update(char_key('q')), Vec::new());
+        assert_eq!(state.update(char_key('o')), Vec::new());
+        assert_eq!(state.update(key(KeyCode::Tab)), Vec::new());
+        assert!(!state.quit);
+        assert_eq!(state.focus, Focus::Issues);
+        assert!(state.help.is_some());
+        // Ctrl+C は終了する。
+        state.update(ctrl_key('c'));
+        assert!(state.quit);
+
+        let mut state = with_linked_issue("", "");
+        for focus in [Focus::Detail, Focus::Comments] {
+            state.focus = focus;
+            state.update(char_key('?'));
+            assert_eq!(state.help, Some(HelpPopup { cursor: 0 }));
+            state.update(key(KeyCode::Esc));
+            assert!(state.help.is_none());
+            assert_eq!(state.focus, focus);
+        }
+    }
+
+    #[test]
+    fn help_selection_stops_at_both_ends_and_closes_with_esc_or_question_mark() {
+        let mut state = with_linked_issue("", "");
+        state.update(char_key('?'));
+        let last = help_keys(Focus::Detail).len() - 1;
+        let cursor = |state: &State| state.help.as_ref().unwrap().cursor;
+        for (code, expected) in [
+            (KeyCode::Up, 0),
+            (KeyCode::Char('k'), 0),
+            (KeyCode::Down, 1),
+            (KeyCode::Char('j'), 2),
+            (KeyCode::Char('k'), 1),
+        ] {
+            state.update(key(code));
+            assert_eq!(cursor(&state), expected, "{code:?}");
+        }
+        for _ in 0..last + 3 {
+            state.update(char_key('j'));
+        }
+        assert_eq!(cursor(&state), last);
+        state.update(key(KeyCode::Down));
+        assert_eq!(cursor(&state), last);
+        // 詳細の本文はスクロールしない。
+        assert_eq!(state.detail.scroll, 0);
+        state.update(char_key('?'));
+        assert!(state.help.is_none());
+        assert_eq!(state.focus, Focus::Detail);
+        // 開き直すと先頭から。
+        state.update(char_key('?'));
+        assert_eq!(cursor(&state), 0);
+        state.update(key(KeyCode::Esc));
+        assert!(state.help.is_none());
+        assert_eq!(state.focus, Focus::Detail);
+    }
+
+    /// ヘルプを開き、表示が `key` の行を選んで `Enter` を押す。
+    fn run_help_row(state: &mut State, key_text: &str) -> Vec<Effect> {
+        state.update(char_key('?'));
+        let keys = help_keys(state.focus);
+        let index = keys.iter().position(|k| k.key == key_text).unwrap();
+        for _ in 0..index {
+            state.update(char_key('j'));
+        }
+        let effects = state.update(key(KeyCode::Enter));
+        assert!(state.help.is_none(), "{key_text}");
+        effects
+    }
+
+    #[test]
+    fn help_enter_closes_and_runs_the_key_of_the_selected_row() {
+        // 一覧で `o` の行。
+        let mut state = with_three_issues();
+        assert_eq!(
+            run_help_row(&mut state, "o"),
+            vec![Effect::OpenInBrowser {
+                key: "AAA-0".to_string()
+            }]
+        );
+        // 一覧で `]` の行。
+        let mut state = with_three_issues();
+        state.update(Msg::IssueListWidth { width: 130 });
+        let before = state.list_columns;
+        run_help_row(&mut state, "]");
+        assert_eq!(state.list_columns, before.next(130));
+        assert_ne!(state.list_columns, before);
+        // 一覧で `q` の行。
+        let mut state = with_three_issues();
+        run_help_row(&mut state, "q");
+        assert!(state.quit);
+        // 詳細のフォーカスで `Esc` の行は課題一覧へ戻る。
+        let mut state = with_linked_issue("", "");
+        run_help_row(&mut state, "Esc");
+        assert_eq!(state.focus, Focus::Issues);
+        // 詳細のフォーカスで `Tab` の行はコメントのフォーカスへ。
+        let mut state = with_linked_issue("", "");
+        run_help_row(&mut state, "Tab");
+        assert_eq!(state.focus, Focus::Comments);
+        // `Ctrl+C` の行は終了する。
+        let mut state = with_linked_issue("", "");
+        run_help_row(&mut state, "Ctrl+C");
+        assert!(state.quit);
+        // `e` の行はコメントのフォーカスの表にだけある。
+        assert!(help_keys(Focus::Comments).iter().any(|k| k.key == "e"));
+        assert!(!help_keys(Focus::Detail).iter().any(|k| k.key == "e"));
+    }
+
+    #[test]
+    fn help_follows_the_focus_changed_while_open() {
+        // コメントのフォーカスでたどってから Backspace で戻る。取得中に `?` を開く。
+        let mut state = with_linked_issue("本文", "AAA-2 を参照");
+        state.update(key(KeyCode::Tab));
+        let target = follow_link(&mut state, 0);
+        followed(&mut state, target);
+        state.update(key(KeyCode::Tab));
+        assert_eq!(state.focus, Focus::Comments);
+        let back = detail_target_of(&state.update(key(KeyCode::Backspace)));
+        state.update(char_key('?'));
+        let comments_last = help_keys(Focus::Comments).len() - 1;
+        for _ in 0..comments_last {
+            state.update(char_key('j'));
+        }
+        assert_eq!(
+            state.help,
+            Some(HelpPopup {
+                cursor: comments_last
+            })
+        );
+        // 取得が成功するとフォーカスは詳細へ。ヘルプは開いたままで、表は詳細のフォーカスのもの。
+        followed(&mut state, back);
+        assert_eq!(state.focus, Focus::Detail);
+        assert!(state.help.is_some());
+        let keys = help_keys(state.focus);
+        assert!(!keys.iter().any(|k| k.key == "e"));
+        // 表より長い選択は最後の行（PageDown）に抑えて実行する。
+        assert_eq!(keys.last().unwrap().code, KeyCode::PageDown);
+        state.update(Msg::DetailScrollLimit { max: 100 });
+        state.update(key(KeyCode::Enter));
+        assert!(state.help.is_none());
+        assert_eq!(state.detail.scroll, 10);
+
+        // 抑えた位置から `k` で 1 つ上へ。
+        state.focus = Focus::Comments;
+        state.update(char_key('?'));
+        for _ in 0..comments_last {
+            state.update(char_key('j'));
+        }
+        state.focus = Focus::Detail;
+        state.update(char_key('k'));
+        let detail_last = help_keys(Focus::Detail).len() - 1;
+        assert_eq!(
+            state.help,
+            Some(HelpPopup {
+                cursor: detail_last - 1
+            })
+        );
+    }
+
+    /// ヘルプの行の `code` と `modifiers` の表示（括弧の外のキー）。
+    fn help_key_name(row: &HelpKey) -> String {
+        match (row.code, row.modifiers) {
+            (KeyCode::Char(c), KeyModifiers::CONTROL) => format!("Ctrl+{}", c.to_ascii_uppercase()),
+            (KeyCode::Char(c), KeyModifiers::NONE) => c.to_string(),
+            (KeyCode::BackTab, KeyModifiers::SHIFT) => "Shift+Tab".to_string(),
+            (code, KeyModifiers::NONE) => match code {
+                KeyCode::PageDown => "PageDown",
+                KeyCode::PageUp => "PageUp",
+                KeyCode::Home => "Home",
+                KeyCode::End => "End",
+                KeyCode::Right => "→",
+                KeyCode::Left => "←",
+                KeyCode::Enter => "Enter",
+                KeyCode::Tab => "Tab",
+                KeyCode::Backspace => "Backspace",
+                KeyCode::Esc => "Esc",
+                _ => panic!("{row:?}"),
+            }
+            .to_string(),
+            _ => panic!("{row:?}"),
+        }
+    }
+
+    #[test]
+    fn help_tables_have_one_runnable_key_per_row_without_arrows_or_question_mark() {
+        for (screen, rows) in [
+            (Focus::Issues, 21),
+            (Focus::Detail, 20),
+            (Focus::Comments, 25),
+        ] {
+            let keys = help_keys(screen);
+            assert_eq!(keys.len(), rows, "{screen:?}");
+            let mut seen = BTreeSet::new();
+            for row in &keys {
+                // 表示の括弧の外が実行するキー。
+                let outside = row.key.split('（').next().unwrap();
+                assert_eq!(outside, help_key_name(row), "{row:?}");
+                assert!(!row.key.contains('↑') && !row.key.contains('↓'), "{row:?}");
+                assert_ne!(row.code, KeyCode::Char('?'), "{row:?}");
+                assert!(seen.insert(row.key), "重複 {row:?}");
+            }
+            for key in ["y", "Y"] {
+                assert!(keys.iter().any(|k| k.key == key), "{screen:?} {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn help_is_not_opened_in_popups_search_or_forms() {
+        let mut state = with_linked_issue("BBB-1", "");
+        state.update(char_key('l'));
+        state.update(char_key('?'));
+        assert!(state.links.is_some() && state.help.is_none(), "links");
+
+        let mut state = with_linked_issue(CHECKLIST_BODY, "");
+        state.update(char_key('t'));
+        state.update(char_key('?'));
+        assert!(
+            state.checklist.is_some() && state.help.is_none(),
+            "checklist"
+        );
+
+        let mut state = with_three_issues();
+        state.update(char_key('/'));
+        state.update(char_key('?'));
+        assert!(state.search.is_some() && state.help.is_none(), "search");
+
+        let mut state = with_three_issues();
+        state.update(char_key('c'));
+        state.update(char_key('?'));
+        assert!(state.create.is_some() && state.help.is_none(), "form");
+
+        let mut state = with_three_issues();
+        state.update(char_key('P'));
+        state.update(char_key('?'));
+        assert_eq!(state.focus, Focus::Projects);
+        assert!(state.help.is_none(), "projects");
+        // プロジェクトのポップアップでは検索の欄の入力になる。
+        assert_eq!(state.project_filter.value(), "?");
     }
 
     #[test]
