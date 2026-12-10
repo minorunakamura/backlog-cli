@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
@@ -2118,3 +2118,114 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - Backlog への書込みはしない。課題キーと添付の id、本文の行はこの節に書かない。
 - 画面では観測できない保証は自動テストが担う: 対象の画像と要求（`tui::state::tests::body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown`、`body_images_are_not_requested_when_disabled_or_in_backlog_notation`、`body_images_wait_for_the_body_width_before_requesting`）、古い応答と違う幅の応答（`body_image_responses_for_another_issue_or_width_are_discarded`）、editor からの戻り（`returning_from_the_editor_discards_and_rebuilds_the_shown_body_images`）、保持の上限（`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、本文の中の位置と行数（`tui::markdown::tests::markdown_text_puts_blank_rows_for_an_image_alone_on_a_top_level_paragraph_line`、`markdown_text_separates_consecutive_images_and_other_blocks_by_one_blank_line`、`markdown_text_keeps_other_images_as_text`）、描画（`tui::view::tests::detail_body_draws_a_ready_image_over_blank_rows_at_its_position`、`detail_body_image_start_counts_wrapped_rows_and_is_clipped_by_scroll`、`detail_body_keeps_an_undrawn_image_as_text_while_a_popup_is_open`）、decode と縮小（`src/bin/bl.rs` の `decode_image_reads_by_content_and_fails_on_broken_data`、`body_image_shrinks_to_the_width_keeping_the_ratio_and_does_not_enlarge`）、設定（`config::tests::images_defaults_to_auto_and_takes_the_three_values`、`images_rejects_other_values`）。
+
+## Work Item #73: 本文のチェック項目を `☐` / `☑` で描く
+
+- 担当: C1〜C5 は Agent（Worker が実行し、Root が自分で再実行して照合する）。C6（`☐` と `☑` の見分けやすさ、色の読みやすさ（引用の中も）、文字の始まる位置、`NO_COLOR`、Web 画面のチェックボックスの範囲との一致（`[x]続き` を除く））はユーザー。Agent の確認で代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題の本文の更新と期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。対象外の行は、変更前の版（`git archive HEAD` を一時ディレクトリに展開して build した `bl`。`$BLB`）の同じ課題の画面と比べる。
+- 書込み: 確認用の課題 C（件名 `[bl-verify] wi73 <日時>`）を再利用する（`C=<キー>`。キーは前の run の `record.md` か `create-c.stdout`）。本文が今の `$T/wi73-body.md` と違うときだけ、`bl-cli issue update --body-file` で 1 回だけ更新する（変更履歴が 1 件増える）。C がなければ同じ本文で `bl-cli issue create --body-file` で 1 件だけ作る。`bl` は GET だけ。他の課題（Web 画面の実例の課題を含む）とプロジェクトの設定は変更しない。削除はできないので課題は残る。Work Item B（`t` のポップアップ）でも同じ C を使い、`view-c` で本文が今の `$T/wi73-body.md` と一致することを確かめる（違えば BLOCKED。作り直さない）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED。Agent はプロジェクトの設定を変えない）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の作成は Work Item #61 の節の形。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #54 の節と同じく `stty rows 25 cols 100` で固定する（詳細の本文の領域は 98 桁 x 9 行で `sed -n 11,19p`。足りなければ #54 の節と同じく `pane.resize --direction left` で広げる）。
+- 動作（設計書「TUI」>「本文のチェックリスト」の対象と見た目）: Markdown の課題の本文の箇条書きのチェック項目は、一番外のリストとその入れ子では記号の代わりに未 `☐` + 空白 1 つ、済み（`[x]`・`[X]`）`☑` + 空白 1 つで描き、原文の `[ ]`・`[x]` と後ろの空白は出さない（文字は 3 桁目から）。番号付きの項目の中の箇条書きも同じ（`  ☑ 子`）。引用の中は引用の表示のまま印の位置に記号を出す（`> - ☐ …`、`> - ☑ …`）。番号付きの項目に直接付いた印（引用の中も）、チェック項目でない項目、コードの中、`[x]続き` は #73 より前の表示。入れ子と折り返しは 2 桁ずつの字下げ。`NO_COLOR` でも同じ行。色（`☑` の緑、済みの文字の灰色）は画面のテキストに出ないので、自動テストとユーザーの目視で確かめる。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+"$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown でなければ BLOCKED
+cat > "$T/wi73-body.md" <<'MD'
+wi73 チェックリストの確認
+
+- [ ] 未の項目
+- [x] 済みの項目
+- [X] 大文字の済みの項目
+- 普通の項目
+
+1. [ ] 番号付きの一
+2. [x] 番号付きの二
+
+番号付きの項目の中の箇条書き:
+
+1. 手順
+   - [x] 番号付きの項目の中の子
+
+- [ ] 親の項目
+  - [x] 子の項目
+    - [ ] 孫の項目
+
+* [ ] 空行で区切った一
+
+* [x] 空行で区切った二
+
+> - [ ] 引用の中の項目
+> - [x] 引用の中の済み
+
+> 1. [ ] 引用の中の番号
+
+```
+- [ ] コードの中の項目
+```
+
++ [ ] 同じ文の項目
++ [ ] 同じ文の項目
++ [ ] 幅を超える長い項目です。この項目は本文の領域の幅を超えるので、二桁の字下げで次の行に折り返されることを確かめるための文です。
++ [x]続きは文字のまま
+
+wi73 最後の行
+MD
+cp "$T/wi73-body.md" "$EV/wi73-body.md"
+C=<前の run の課題キー>                               # 再利用（前の run の record.md か create-c.stdout）
+$R "$EV" view-c-before "$BL" issue view "$C" --json
+jq --rawfile b "$T/wi73-body.md" '.description == $b' "$EV/view-c-before.stdout"   # false のときだけ次の更新を 1 回
+$R "$EV" update-c "$BL" issue update "$C" --body-file "$T/wi73-body.md" --json
+# C がない（view-c-before が失敗する）ときだけ、update-c の代わりに Work Item #61 の節の形で作る:
+#   $R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json; $R "$EV" priority-json "$BL" priority list --json
+#   $R "$EV" create-c "$BL" issue create -p "$P" --title "[bl-verify] wi73 $(date +%Y%m%d-%H%M%S)" --issue-type "$(jq -r '.items[0].name' "$EV/issue-type-json.stdout")" \
+#     --priority "$(jq -r '.items[0].name' "$EV/priority-json.stdout")" --body-file "$T/wi73-body.md" --json; C=$(jq -r .issueKey "$EV/create-c.stdout")
+$R "$EV" view-c "$BL" issue view "$C" --json
+jq --rawfile b "$T/wi73-body.md" '.description == $b' "$EV/view-c.stdout"   # true
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+# 変更前の版の bl（対象外の行の比較に使う。$T の下に置き、後始末で消える）
+mkdir "$T/base"; git archive HEAD | tar -x -C "$T/base"; (cd "$T/base" && cargo build --locked --bin bl -q); BLB=$T/base/target/debug/bl
+git diff --quiet HEAD -- src || echo "HEAD は変更前の版"   # 実装が未コミットのときだけ HEAD が変更前。コミット後は HEAD~ など変更前の commit を archive する
+# 詳細の本文を先頭から読み、本文の領域の 9 行の後は `down` を 1 回ずつ送って最下行を足していく（最後のスクロールで行が
+# 重ならないように 1 行ずつ。画面が変わらなくなるまで。<接頭辞>-step<n>.screen を保存し、<接頭辞>-body-all.txt を作る）
+body_all() {
+  i=1; "$S" "$EV" "$1-step$i" "$TT" > /dev/null
+  sed -n 11,19p "$EV/$1-step$i.screen" | sed 's/^│//; s/ *│$//' > "$EV/$1-body-all.txt"
+  while [ "$i" -lt 60 ]; do
+    hc keys "$TT" down > /dev/null; sleep 0.6
+    i=$((i+1)); "$S" "$EV" "$1-step$i" "$TT" > /dev/null
+    cmp -s "$EV/$1-step$((i-1)).screen" "$EV/$1-step$i.screen" && break
+    sed -n 19p "$EV/$1-step$i.screen" | sed 's/^│//; s/ *│$//' >> "$EV/$1-body-all.txt"
+  done
+}
+```
+
+C は本文を更新した直後なら課題一覧の先頭にある（先頭にないときは `down` で選ぶ）。本文は本文の領域（9 行）を超えるので `body_all` でつなぐ。
+
+### C. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| C1 詳細の本文（色あり、100 列） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && stty size && $BLT"`、4秒後に `c1a-list`（`$C` の行に `> `）。`hc keys "$TT" enter`、3秒後に `c1b-detail`。`body_all c1` | `c1-body-all.txt` に次の行がこの順で（間の空行は自動テストの規則どおり）: `☐ 未の項目`、`☑ 済みの項目`、`☑ 大文字の済みの項目`、`● 普通の項目`、`1. [ ] 番号付きの一`、`2. [x] 番号付きの二`、`1. 手順`、`  ☑ 番号付きの項目の中の子`、`☐ 親の項目`、`  ☑ 子の項目`、`    ☐ 孫の項目`、`☐ 空行で区切った一`、`☑ 空行で区切った二`、`> - ☐ 引用の中の項目`、`> - ☑ 引用の中の済み`、引用の中の番号の行（C2 で変更前と同じ）、`☐ 同じ文の項目` が 2 行、`☐ 幅を超える長い項目です。…` と、続きの行が 2 桁の字下げ、`● [x]続きは文字のまま`、`wi73 最後の行`。`[ ]`・`[x]`・`[X]` は番号付き・引用の中の番号・コードの行のほかに出ない。どの行も 98 桁以内 | `c1-body-all.txt` の `grep -nE '☐\|☑\|^ *[●○▸]\|^[0-9]+\. '`、`grep -n '\['` |
+| C2 変更前の版との違い | `hc keys "$TT" q`。`hc send "$TT" "clear; $BLB"`（`$T/work` で。同じ大きさ）、4秒後に `enter`、3秒後に `body_all c2`。`q` | `diff c2-body-all.txt c1-body-all.txt` の違いが対象のチェック項目の行（記号と印。引用の中の 2 行と番号付きの項目の中の子を含む。長い項目の折り返しの位置）だけで、番号付きに直接付いた印の行（`1. [ ] 番号付きの一`、`2. [x] 番号付きの二`）、`1. 手順`、引用の中の番号の行、コードブロックの行（`- [ ] コードの中の項目` を含む 3 行）、`● 普通の項目`、`● [x]続きは文字のまま`、1 行目と最後の行は同じ | `diff` |
+| C3 `NO_COLOR` | `hc send "$TT" "clear; NO_COLOR=1 $BLT"`、4秒後に `enter`、3秒後に `c3a-no-color`、`body_all c3` | 1行目が `[<種別>] $C …`（色なし）。C1 と同じチェック項目の行（`☐`/`☑`/引用の中/番号付きの中/入れ子/折り返し）。違うのはコードブロックの表示だけ（`NO_COLOR` では ```` ``` ```` の行で囲む。今と同じ） | `diff c1-body-all.txt c3-body-all.txt` がコードブロックの行だけ |
+| C4 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`c4-after-q` | `bl exit=0` | 画面 |
+| C5 コメントの本文と色 | 実 Backlog では確かめない（コメントを作らない。色は画面のテキストに出ない） | コメントの本文のチェック項目は文字のまま（`● [ ] …`、`>[x]  - …`）。色ありで `☑` が緑、済みの文字が灰色、`NO_COLOR` で色なし | 自動テスト（「注意」） |
+| C6 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し C の詳細を読む。同じ課題を Web 画面で開く。`NO_COLOR=1 bl` でも開く | `☐` と `☑` が見分けやすく、色（`☑` の緑、済みの文字の灰色。引用の中も）が読みやすく、文字の始まる位置が揃う。`NO_COLOR=1` でも読める。Web 画面でチェックボックスになる項目と `bl` の `☐`/`☑` の項目が `[x]続き` を除いて合う（合わなければ報告して設計に戻る）。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`$T` を消すので変更前の版の build も消える）。
+
+### 証拠
+
+`*.screen`、`c1-body-all.txt`、`c2-body-all.txt`、`c3-body-all.txt`、`wi73-body.md`、`text-formatting-rule.txt`、`view-c-before.*`、`update-c.*`（または `create-c.*`）、`view-c.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー C（再利用か作成か）と書込みの回数、本文の一致、各ケースの期待と観測（チェック項目の行、`diff` の結果、`bl exit=`）、429 の有無、未確認の範囲（色、コメントの本文、C6）を書く。
+
+### 注意
+
+- 書込みは C の本文の更新 1 回（C がなければ作成 1 件）だけ。やり直すときは本文が一致していれば更新しない。
+- 色は `hc read` で見えない。`☑` の緑、済みの項目の文字の灰色（リンクと課題キーも。太字は残る）、未の項目と済みの親の下の未の子と本文に元からある `☑` に色がないこと、引用の中の色、`NO_COLOR` で色がないこと、コメントの本文で描かないこと、対象外（番号付きに直接、引用の中の番号付き、脚注の定義・コードの中、`\[ ]`、2 つ目の印、本文に元からある U+E000）、折り返しの幅は自動テストが保証する: `tui::view::tests::markdown_task_list_items_are_drawn_with_check_symbols`、`markdown_task_list_items_color_checked_marks_and_done_text`、`markdown_long_task_list_items_wrap_with_two_column_indent`、`markdown_list_items_keep_tasks_loose_lazy_code_and_tables`。
+- `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
