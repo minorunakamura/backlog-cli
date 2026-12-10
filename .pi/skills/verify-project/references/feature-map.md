@@ -603,7 +603,7 @@ SHIM=$(mktemp -d -t bl-open); printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > %s/
 | D3 制御文字 | d1b の画面 | 件名が `[bl-verify] blverifydetail D1 \u{9b}31m`、本文の行が `ここに CSI があります: \u{9b}2J 終わり`（D6 の画面）。課題一覧の件名の列も `\u{9b}31m`。画面の色が変わったり消えたりしない | 画面のテキスト。d1-view.json に U+009B があること（`jq '[.summary, .description \| explode[] \| select(. == 155)] \| length'` が 2） |
 | D4 JST | d1b の画面 | `登録日 <created+9h>`（`YYYY-MM-DD HH:MM`）。期待は d1-view.json の `.created` を9時間進めた値。更新日時は出ない | 期待を `date -j -u -v+9H -f '%Y-%m-%dT%H:%M:%SZ' <値> '+%Y-%m-%d %H:%M'` で作り、画面と比べる |
 | D5 別の課題へ移る | `hc keys "$TT" esc down enter`、3秒後に `d5a-next`。`hc keys "$TT" esc up enter`、3秒後に `d5b-back` | d5a: 詳細のタイトルと件名が、一覧で選んだ次の課題に変わる（d1b と違う）。d5b: `$D1` の詳細に戻る | 詳細のタイトルのキー。前の課題の内容が残らないこと。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::detail_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する（画面では応答の順を作れない） |
-| D6 本文のスクロール | 詳細の画面を開いたまま（フォーカスは詳細）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`↑↓スクロール`、`o開く`）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `概要`（Work Item #54 以降、`#` は出ない）に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
+| D6 本文のスクロール | 詳細の画面を開いたまま（フォーカスは詳細）、`d6a-focus`。`hc keys "$TT" pagedown pagedown`、`d6b-scrolled`。`hc keys "$TT" pagedown pagedown pagedown pagedown pagedown pagedown`、`d6c-end`。`hc keys "$TT" up`、`d6d-up`。`hc keys "$TT" pageup pageup pageup pageup pageup pageup pageup pageup`、`d6e-top` | d6a: 詳細のパネルの罫線がフォーカスの表示になり、最下行が詳細のキーの案内（`↑↓移動`、`oブラウザ`。Work Item #78 以降）。d6b: 本文が20行進む（見出しと件名の行は動かない）。d6c: 最後の行 `最後の行です。` が本文の領域の最下行に出て、それより先へ進まない。d6d: 1行戻る。d6e: 本文の先頭 `概要`（Work Item #54 以降、`#` は出ない）に戻る | 画面のテキスト。スクロールの上限は `tui::state::tests::detail_scroll_stays_within_limit_and_resets_on_another_issue` も確かめる |
 | D7 詳細の再取得 | 詳細にフォーカスがある状態で `hc keys "$TT" r`、すぐに `d7a-refreshing`、3秒後に `d7b-refreshed` | d7a: 詳細のタイトルに `取得中`（速いと見えない）。表示中の詳細は残る。d7b: 同じ課題の詳細。最下行にエラーがない | 画面のタイトル、最下行。再取得の失敗で元の詳細を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_detail_refresh_keeps_shown_detail` が保証する |
 | D8 ブラウザで開く | `hc keys "$TT" o`、1秒後に `d8-open`。証拠には host を伏せて残す: `sed -E 's#^https://[^/]+/#https://<host>/#' "$SHIM/argv.txt" > "$EV/d8-argv.txt"`（`$SHIM/argv.txt` を `$EV` に写さない） | `argv.txt` の1行目が `1`（引数が1つ）、2行目が `https://<spaceUrl の host>/view/$D1`。host が隔離設定の `spaceUrl` と同じ（比べるだけで表示しない）。画面の最下行にエラーがない | `U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); [ "$(sed -n 2p "$SHIM/argv.txt")" = "${U%/}/view/$D1" ] && echo URL_MATCH`（値は表示しない。`bl` は `spaceUrl` の末尾の `/` を除いて使うので、期待も除く）。shell を介さないことはコード（`Command::new("open").arg(url)`）で確かめる |
 | D9 Backlog 記法の原文表示 | 実 Backlog では行わない（開発用スペースのプロジェクトは Markdown だけで、Agent はプロジェクトの設定を変えない） | Backlog 記法のプロジェクトの本文が、変換されずに原文のまま出る（`* 見出し`、`\|列A\|列B\|h`、`{code}` がそのまま。Markdown の表の記法も整形しない） | 自動テスト `tui::view::tests::backlog_notation_project_body_is_shown_as_is`（`TestBackend`）。record には「実 Backlog では未確認、自動テストで保証」と書く |
@@ -986,7 +986,7 @@ L は作ったばかりなので課題一覧（更新日時の降順）の先頭
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | L1 `project` なしの起動はポップアップ | `hc send "$TT" "clear; cd $T && $BLT"`（`$T` に作業ディレクトリの設定はない）、3秒後に `l1-popup` | ヘッダーの左に `プロジェクト未選択`、右端にスペース名（` bl ` と `（JST）` はない）。中央に「プロジェクト」のポップアップ、一番上に `検索: `、`<名前> ($P)` の行、先頭に `> `。最下行 `文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了` | 画面のテキスト、`grep -c '（JST）'` と `grep -c ' bl '` が 0 |
-| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーの左が `<名前> ($P)`。一覧が本文の領域を全部使い、本文の高さぶんの行（pane の行数 − 5。25 行なら 20 行。総数がそれより少なければその数）が見える（1ページ 100 件のうち見えない行はスクロール。Work Item #43 以降）。詳細とコメントのパネルはない。行の並びは list-expected.txt の先頭からと同じ、先頭が `$L`。更新日の列は JST の日付 `YYYY-MM-DD`（list-expected.txt の UTC を9時間進めた日付。Work Item #37 以降、時刻は出ない）。最下行が `↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了` | 画面の行のキーと list-expected.txt、先頭行の更新日と `date` で作った期待 |
+| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーの左が `<名前> ($P)`。一覧が本文の領域を全部使い、本文の高さぶんの行（pane の行数 − 5。25 行なら 20 行。総数がそれより少なければその数）が見える（1ページ 100 件のうち見えない行はスクロール。Work Item #43 以降）。詳細とコメントのパネルはない。行の並びは list-expected.txt の先頭からと同じ、先頭が `$L`。更新日の列は JST の日付 `YYYY-MM-DD`（list-expected.txt の UTC を9時間進めた日付。Work Item #37 以降、時刻は出ない）。最下行が ` ↑↓移動 Enter詳細 ←→ページ /検索 Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了`（Work Item #78 以降） | 画面の行のキーと list-expected.txt、先頭行の更新日と `date` で作った期待 |
 | L3 選択の移動では詳細が出ない | `hc keys "$TT" down down down`、2秒後に `l3a-moved`、`hc keys "$TT" up`、2秒後に `l3b-moved` | どちらも一覧の画面のまま（`詳細` と `コメント` の枠がない）で、`> ` が4行目、3行目。最下行にエラーなし | 画面のテキスト。要求が出ないことは自動テスト `tui::state::tests::moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once` が保証する |
 | L4 `Enter` で詳細の画面 | `hc keys "$TT" enter`、3秒後に `l4a-detail`。`hc keys "$TT" tab`、`l4b-comments-focus`。`hc keys "$TT" shift+tab`、`l4c-detail-focus` | l4a: 「詳細 <3行目のキー>」のパネル（上）と「コメント」のパネル（下）が高さ 2:1 程度（詳細の枠の行数がコメントの約2倍）。最下行が詳細の案内（`Tab切替`、`Esc一覧`）。l4b: コメントの枠がフォーカスの表示、最下行がコメントの案内（`←→前後`）。l4c: 詳細に戻る | 画面のテキスト、枠の行数 |
 | L5 `Esc` で同じ位置の一覧 | `hc keys "$TT" esc`、`l5a-back`。`hc keys "$TT" esc`、`l5b-esc-on-list` | l5a: 一覧の画面で `> ` が3行目（L3 の位置）、ページも同じ。l5b: 何も変わらない | 画面のテキスト |
@@ -1923,7 +1923,7 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 | K12 `NO_COLOR` | `hc send "$TT" "clear; NO_COLOR=1 PATH=$SHIM:\$PATH $BLT"`、4秒後に `enter`、3秒後に `l`、1秒後に `k12-no-color-popup`。`hc keys "$TT" esc q`、`echo "bl exit=$?"` | ポップアップの行が K1 と同じ5行。`bl exit=0` | K1 と同じ比較 |
 | K13 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、L の詳細で `l` から G へたどり、`Backspace` と `Esc` で戻る。URL を選んで既定のブラウザで開く。詳細の画面で `P` を開いて `Esc` で戻り、`c` を押す。自分のスペースで別のプロジェクトの課題へたどり、`c` を押し、`P` を開いて `Enter` を押す | 移動と戻りが期待どおり。URL がブラウザで開く。`P` のポップアップの下に詳細の画面が残り、`Esc` で詳細の画面へ戻る。同じプロジェクトの課題なら `c` で作成のフォームが開く。別のプロジェクトの課題では `c` で禁止の文（プロジェクトが違うので作成できません…）が出て、`P` のカーソルがその課題のプロジェクトにあり、`Enter` でそのプロジェクトの課題一覧へ切り替わる。最終受入 | ユーザーの目視。Agent の確認で代替しない |
 | K14 たどった先の `c`（#62） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に一覧で `$L` の行を選んで `enter`（行の位置は画面から数える）、3秒後に `hc keys "$TT" l enter`（1行目の `$G` へ）、3秒後に `k14a-followed`。`hc keys "$TT" c`、2秒後に `k14b-create`。`hc keys "$TT" esc`、1秒後に `k14c-closed` | k14a: 「詳細 $G」と `BS戻る`。k14b: 「課題の作成 $P」のフォームが開き、最下行に `プロジェクトが違う` の文がない。k14c: フォームが閉じ「詳細 $G」に戻る（送信しない。何も入力していないので破棄の確認は出ない） | 画面のテキスト |
-| K15 詳細の画面の `P`（#62） | K14 の続き（詳細のフォーカス）。`hc keys "$TT" shift+p`、3秒後に `k15a-popup-detail`。`hc keys "$TT" esc`、1秒後に `k15b-back-detail`。`hc keys "$TT" tab shift+p`、3秒後に `k15c-popup-comments`。`hc keys "$TT" esc`、1秒後に `k15d-back-comments`。`hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`k15e-after-q` | k15a/k15c: 「プロジェクト」のポップアップが開き、カーソル（`> `）が `($P)` の行。ポップアップの外に「詳細 $G」のパネルとコメントのパネルが残る（課題一覧の「課題 $P」の枠は出ない）。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了`。k15b: ポップアップが閉じ「詳細 $G」、最下行が詳細の案内（`Tab切替`、`BS戻る`）。k15d: コメントのフォーカスの案内（`Tab詳細`、`BS戻る`）。k15e: `bl exit=0` | 画面のテキスト |
+| K15 詳細の画面の `P`（#62） | K14 の続き（詳細のフォーカス）。`hc keys "$TT" shift+p`、3秒後に `k15a-popup-detail`。`hc keys "$TT" esc`、1秒後に `k15b-back-detail`。`hc keys "$TT" tab shift+p`、3秒後に `k15c-popup-comments`。`hc keys "$TT" esc`、1秒後に `k15d-back-comments`。`hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`k15e-after-q` | k15a/k15c: 「プロジェクト」のポップアップが開き、カーソル（`> `）が `($P)` の行。ポップアップの外に「詳細 $G」のパネルとコメントのパネルが残る（課題一覧の「課題 $P」の枠は出ない）。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了`。k15b: ポップアップが閉じ「詳細 $G」、最下行が詳細の案内（`Tab切替`、`BS戻る`）。k15d: コメントのフォーカスの案内（`Tab切替`、`BS戻る`。Work Item #78 以降）。k15e: `bl exit=0` | 画面のテキスト |
 
 ### 後始末
 
@@ -2272,7 +2272,7 @@ C は課題一覧の先頭付近にある（`> ` が C の行に来るまで `do
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| B1 詳細のフォーカスで `t` | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && stty size && $BLT"`、4秒後に `b1a-list`。C の行まで `down`、`hc keys "$TT" enter`、3秒後に `b1b-detail`。`hc keys "$TT" t`、1秒後に `b1c-popup` | b1b: 最下行が ` ↑↓移動 Tab切替 lリンク tチェック Esc一覧 r再取得 u更新 a追加 o開く c作成 /検索 s設定 q終了`（100 列に収まる）。b1c: 枠のタイトル ` チェック `。行がこの順で 14 行: `>   ☐ 未の項目`、`☑ 済みの項目`、`☑ 大文字の済みの項目`、`  ☑ 番号付きの項目の中の子`、`☐ 親の項目`、`  ☑ 子の項目`、`    ☐ 孫の項目`、`☐ 空行で区切った一`、`☑ 空行で区切った二`、`☐ 引用の中の項目`、`☑ 引用の中の済み`、`☐ 同じ文の項目` が 2 行、`☐ 幅を超える長い項目です。…`（枠の右端の前が `…`）。`番号付きの一`・`番号付きの二`・`引用の中の番号`・`コードの中の項目`・`続きは文字のまま`・`普通の項目` の行は出ない。最下行が ` ↑↓選択 Space切替 Enter送信 Esc捨てて閉じる Ctrl+C終了` | `grep -E '[☐☑]' b1c-popup.screen`、`grep -c` |
+| B1 詳細のフォーカスで `t` | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && stty size && $BLT"`、4秒後に `b1a-list`。C の行まで `down`、`hc keys "$TT" enter`、3秒後に `b1b-detail`。`hc keys "$TT" t`、1秒後に `b1c-popup` | b1b: 最下行が ` ↑↓移動 Tab切替 lリンク tチェック Esc一覧 u更新 a追加 oブラウザ yコピー ?ヘルプ q終了`（100 列に収まる。Work Item #78 以降）。b1c: 枠のタイトル ` チェック `。行がこの順で 14 行: `>   ☐ 未の項目`、`☑ 済みの項目`、`☑ 大文字の済みの項目`、`  ☑ 番号付きの項目の中の子`、`☐ 親の項目`、`  ☑ 子の項目`、`    ☐ 孫の項目`、`☐ 空行で区切った一`、`☑ 空行で区切った二`、`☐ 引用の中の項目`、`☑ 引用の中の済み`、`☐ 同じ文の項目` が 2 行、`☐ 幅を超える長い項目です。…`（枠の右端の前が `…`）。`番号付きの一`・`番号付きの二`・`引用の中の番号`・`コードの中の項目`・`続きは文字のまま`・`普通の項目` の行は出ない。最下行が ` ↑↓選択 Space切替 Enter送信 Esc捨てて閉じる Ctrl+C終了` | `grep -E '[☐☑]' b1c-popup.screen`、`grep -c` |
 | B2 コメントのフォーカスからも開く | `hc keys "$TT" esc tab t`、1秒後に `b2-popup-comments`。`hc keys "$TT" esc shift+tab`（詳細のフォーカスへ戻す） | b2: B1 と同じ 14 行のポップアップ（コメントのフォーカスのまま。ポップアップの外のコメントの枠がフォーカスの表示） | 画面 |
 | B3 `Space` と `Esc` | `hc keys "$TT" t space`、1秒後に `b3a-toggled`。`hc keys "$TT" esc`、1秒後に `b3b-closed`。Pi 側で `$R "$EV" view-c-after-esc "$BL" issue view "$C" --json`、`$R "$EV" comments-after-esc "$BL" issue comment list "$C" --json --limit 100` | b3a: タイトル ` チェック（変更 1 件） `、1 行目が `> * ☑ 未の項目`。b3b: ポップアップが閉じ、詳細の案内に戻る。`view-c-after-esc` の description が `view-c-before` と同じ、コメントの件数が `comments-before-count.txt` と同じ | 画面、`jq` の比較 |
 | B4 変更なしの `Enter` | `hc keys "$TT" t space space enter`、1秒後に `b4-no-change`。Pi 側で `$R "$EV" comments-after-no-change "$BL" issue comment list "$C" --json --limit 100` | ポップアップが閉じ、最下行が ` 変更がありません（送信しません）`。コメントの件数が変わらない | 画面、`jq '.items \| length'` |
@@ -2386,3 +2386,54 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 実際の `osascript` が NSPasteboard に 2 形式を書くことは Agent は確かめない（Y9）。スクリプトの形は `script` の証拠で見る。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
 - `stty rows 25 cols 100` は、詳細の画面へ移ったあたりで pane の実際の大きさに戻ることがある（画面のテキストの行数が増える）。コピーの観測（argv と最下行）には関係しないので、そのまま続けてよい。最下行は `tail -1` で読む。
+
+## Work Item #78: `?` のヘルプと footer
+
+- 担当: H1〜H9 は Agent（Worker が実行し、Root が自分で再実行して照合する）。H10（読みやすさと実行）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。実 Backlog の `default` profile。
+- 書込み: なし（`bl` は GET だけ。ヘルプは API を呼ばない。`Enter` で実行するのは読取りだけのキー）。課題は作らず、更新しない。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
+- `?` の送り方: `hc keys` は `?` を送れない（`?`、`shift+/` は名前の誤りか `/` になる）。`bl` を macOS 標準の `/usr/bin/expect` で `scripts/question-key.exp` 越しに起動し、`hc keys "$TT" ctrl+g` を `?` に置き換えて渡す（`bl` は課題一覧と詳細の画面で `Ctrl+G` を使わない）。この helper は pty を 25 行 x 100 桁で作るので、pane の大きさが変わっても `bl` の画面は 100×25 のまま。
+- 動作（設計書「TUI」>「ヘルプ」。2026-12-10 のユーザー判断で「選んで `Enter` で実行」に変更）: 課題一覧の画面と詳細の画面（詳細とコメントのフォーカス）で `?` を押すと「ヘルプ」の枠のポップアップに今の画面のキーを、見出しのない 1 つの一覧で出す（課題一覧は一覧のキー、詳細のフォーカスは共通と詳細のフォーカスのキー、コメントのフォーカスは共通とコメントのフォーカスのキー）。`↑ ↓（k j）` の行と `?` の行はない。1 行に 2 つのキーがあったもの（`]` と `[`、`Tab` と `Shift+Tab`、`q` と `Ctrl+C` など）は別の行。`↑` `↓`（`k` `j`）で行を選び（`> ` と反転。端で止まる）、`Enter` でヘルプを閉じて選んだ行のキーを実行する。`Esc` か `?` で閉じる。他のキーは何もしない。開いている間の最下行は ` ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了`。最下行の案内は、課題一覧 ` ↑↓移動 Enter詳細 ←→ページ /検索 Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了`、詳細のフォーカス ` ↑↓移動 Tab切替 lリンク tチェック Esc一覧 u更新 a追加 oブラウザ yコピー ?ヘルプ q終了`、コメントのフォーカス ` ←→前後 ↑↓移動 Tab切替 lリンク e編集 a追加 Esc一覧 oブラウザ yコピー ?ヘルプ q終了`（たどった履歴があれば `lリンク` の後に ` BS戻る`）。
+- `Enter` で実行するキー: 読取りだけで安全なもの（`]`、`[`、`Tab`、`Esc`）だけ。`c` `u` `a` `e` `s` `o` `y` `Y` `P` `/` の行は選んでも `Enter` を押さない。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+QK=$PWD/.pi/skills/verify-project/scripts/question-key.exp
+foot() { grep -v '^ *$' "$EV/$1.screen" | tail -1 | sed 's/ *$//'; }   # bl の画面の最下行（右の空白を除く）
+```
+
+### H. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| H1 一覧の footer | `hc send "$TT" "clear; cd $T/work && expect -f $QK $BLT"`、4秒後に `h1-list` | 課題一覧（「課題 $P」）。見出しに `優先度` と `更新日`。最下行が上の課題一覧の案内と一致 | `foot h1-list` |
+| H2 一覧で `?` | `hc keys "$TT" ctrl+g`（`?`）、1秒後に `h2-help` | 「ヘルプ」の枠が開き、先頭の行が `> PageDown（Ctrl+F）  見えている行数ぶん下へ`。続いて `PageUp（Ctrl+B）`、…、`]`、`[`、…、`y`、`Y`、`s`、`q`、最後が `Ctrl+C  終了する` の 21 行（全部見える）。`↑ ↓` の行、`?` の行、`共通` などの見出しはない。最下行が ` ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了` | `grep -E '  (y|Y) +選択中'`、`grep -c '↑ ↓'` と `grep -cE '│ *>? *\? '` が 0、`foot h2-help` |
+| H3 選択が動き端で止まる、他のキーは何もしない | `hc keys "$TT" j`、1秒後に `h3a-down`。`hc keys "$TT" k k`、1秒後に `h3b-top`。`hc keys "$TT" q`、1秒後に `h3c-q-ignored` | h3a: `> PageUp（Ctrl+B）` の行。h3b: `> PageDown（Ctrl+F）` の行（先頭で止まる）。h3c: h3b と同じ（ヘルプが開いたまま、`bl` は終わらない） | 画面のテキスト |
+| H4 `Enter` で `]` を実行 | `hc keys "$TT" j j j j j j j`（`]` の行。1秒後に `h4a-bracket-selected`）。`hc keys "$TT" enter`、1秒後に `h4b-columns` | h4a: `> ]  右端の2列を次の組に切り替える`。h4b: ヘルプが閉じ、課題一覧の見出しの右端の 2 列が `カテゴリー` と `マイルストーン` に変わる（`優先度` と `更新日` はない）。最下行が課題一覧の案内 | 画面のテキスト、`foot h4b-columns` |
+| H5 `Enter` で `[` を実行と、下の端 | `hc keys "$TT" ctrl+g`、`hc keys "$TT" j j j j j j j j`（`[` の行）、1秒後に `h5a-bracket-selected`。`hc keys "$TT" enter`、1秒後に `h5b-columns`。`hc keys "$TT" ctrl+g`、`hc keys "$TT" j` を 25 回、1秒後に `h5c-bottom`。`hc keys "$TT" esc`、1秒後に `h5d-closed` | h5a: 開き直すと先頭から選ぶので、`> [  右端の2列を前の組に切り替える`。h5b: 見出しが `優先度` と `更新日` に戻る。h5c: `> Ctrl+C  終了する`（最後の行で止まる。その下が枠の下端）。h5d: ヘルプが閉じ、h1 と同じ最下行 | 画面のテキスト、`foot` |
+| H6 詳細のフォーカスのヘルプと `Tab` の実行 | `hc keys "$TT" enter`、3秒後に `h6a-detail`。`hc keys "$TT" ctrl+g`、1秒後に `h6b-help`。`hc keys "$TT" enter`、1秒後に `h6c-tab` | h6a: 「詳細 <キー>」、最下行が上の詳細のフォーカスの案内と一致。h6b: 先頭が `> Tab        詳細とコメントのフォーカスを切り替える`、`Shift+Tab` の行、`y` `Y` の行、最後の 2 行が `PageUp` と `PageDown`（20 行、全部見える）。`e` の行、`←（p）` の行、見出しはない。最下行がヘルプの案内。h6c: ヘルプが閉じ、コメントのフォーカス（最下行がコメントのフォーカスの案内） | 画面のテキスト、`grep -cE '│ *>? *e  '` が 0、`foot` |
+| H7 コメントのフォーカスのヘルプ | `hc keys "$TT" ctrl+g`、1秒後に `h7a-help`。`hc keys "$TT" j` を 30 回、1秒後に `h7b-bottom`。`hc keys "$TT" ctrl+g`、1秒後に `h7c-closed` | h7a: 先頭が `> Tab`。`y` `Y` の行。25 行のうち最後の `e` の行は見えない。h7b: `> e          表示中の自分のコメントの本文を編集する` が見え（`←（p）`、`→（n）`、`Home（g）`、`End（G）` の行もある）、その下が枠の下端。h7c: 閉じてコメントのフォーカスのまま | 画面のテキスト、`foot` |
+| H8 `Enter` で `Esc` を実行 | `hc keys "$TT" ctrl+g j j j j j`（`Esc` の行）、1秒後に `h8a-esc-selected`。`hc keys "$TT" enter`、1秒後に `h8b-list` | h8a: `> Esc        課題一覧の画面へ戻る`。h8b: ヘルプが閉じ、課題一覧の画面（「課題 $P」、最下行が課題一覧の案内） | 画面のテキスト、`foot` |
+| H9 ポップアップの中の `?`（任意） | `hc keys "$TT" enter`、3秒後に `t`、1秒後に `h9a-popup`。チェックのポップアップが開いたら `hc keys "$TT" ctrl+g`、1秒後に `h9b-no-help`、`hc keys "$TT" esc`。開かなければ（最下行が `チェック項目がありません`）`hc keys "$TT" l` で同じことを行う。どちらも開かなければ「未確認（課題にリンクも項目もない）」と record に書く。最後に `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`h9c-after-q` | h9b: 「ヘルプ」の枠は開かず、ポップアップとその案内のまま。h9c: `bl exit=0` | 画面のテキスト |
+| H10 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、`?` のヘルプと最下行の案内を見て、ヘルプの行を選んで `Enter` で実行する | 読みやすく、選んだキーが実行される | ユーザーの目視 |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、開いた課題キー、各ケースの期待と観測（最下行、ヘルプの行、選択の位置、`Enter` で実行したキーと結果）、`stty size`、429 の有無、未確認の範囲（色、検索・フォーム・プロジェクトのポップアップの中の `?`）を書く。
+
+### 注意
+
+- 読取りだけで Backlog に書き込まない。
+- 自動テストが担う保証: `?` で開く（一覧・詳細・コメントで内容が違う。`tui::state::tests::help_opens_with_question_mark_on_the_list_and_each_detail_focus`）、選択が端で止まり `Esc` / `?` で閉じる（`help_selection_stops_at_both_ends_and_closes_with_esc_or_question_mark`）、`Enter` で閉じて選んだ行のキーを実行する（`o`、`]`、`q`、`Esc`、`Tab`、`Ctrl+C`。`e` の行はコメントのフォーカスだけ。`help_enter_closes_and_runs_the_key_of_the_selected_row`）、表に `↑ ↓` と `?` の行がなく、行数・重複なし・表示のキーと実行するキーの対応（`help_tables_have_one_runnable_key_per_row_without_arrows_or_question_mark`）、リンク・チェックのポップアップ・検索・フォーム・プロジェクトのポップアップの中で開かない（`help_is_not_opened_in_popups_search_or_forms`）、100×25 の一覧・詳細・コメントのヘルプの `y` `Y` の行・`> ` の選択・最後の行まで動かしたときの表示・ヘルプの案内（`tui::view::tests::help_popup_shows_the_keys_of_the_focus_and_follows_the_selection_in_the_smallest_terminal`）、3 つの footer の文言と 100 列以内（`list_footer_shows_main_keys_and_help_within_100_columns`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`）。
+- `bl` の画面は expect の pty の 100×25 で、pane の残りの行は空白になる。最下行は空白でない最後の行（`foot`）で読む。
+- `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。

@@ -16,8 +16,8 @@ use super::markdown::{DONE_TEXT, check_span, markdown_text};
 use super::state::{
     BodyLink, Candidate, ChangeTag, ChecklistPopup, ChecklistStage, Comment, CommentChange,
     CreateCandidates, CreateField, CreateForm, CreateResult, CreateStage, Focus, FormTarget,
-    IssueDetail, IssueRow, LinkPopup, LinkTarget, ListColumns, NewIssue, Project, ReadyImage,
-    SearchDialog, SearchField, State,
+    HelpPopup, IssueDetail, IssueRow, LinkPopup, LinkTarget, ListColumns, NewIssue, Project,
+    ReadyImage, SearchDialog, SearchField, State, help_keys,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -106,6 +106,9 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     if let Some(popup) = &state.checklist {
         draw_checklist(frame, popup, body, &style, color);
     }
+    if let Some(popup) = &state.help {
+        draw_help(frame, popup, state.focus, body, &style);
+    }
     if let Some(dialog) = &state.search {
         draw_search(frame, dialog, body, &style);
     }
@@ -119,6 +122,21 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
 /// ダイアログとフォームの最大幅（100 列の端末での幅）。広い端末で間延びさせない。
 const DIALOG_MAX_WIDTH: u16 = MIN_WIDTH - 4;
 
+/// ポップアップの範囲を消す。左隣の桁の全角の文字は枠の桁にかかって枠を隠すので、空白にする。
+fn clear_popup(frame: &mut Frame, area: Rect) {
+    frame.render_widget(Clear, area);
+    let Some(left) = area.x.checked_sub(1) else {
+        return;
+    };
+    let buffer = frame.buffer_mut();
+    for y in area.top()..area.bottom() {
+        let cell = &mut buffer[(left, y)];
+        if Span::raw(cell.symbol()).width() > 1 {
+            cell.set_symbol(" ");
+        }
+    }
+}
+
 /// ダイアログとフォームの幅。本文の領域の左右を2桁ずつ空け、DIALOG_MAX_WIDTH で抑える。
 fn dialog_width(body: Rect) -> u16 {
     body.width.saturating_sub(4).min(DIALOG_MAX_WIDTH)
@@ -130,7 +148,7 @@ fn draw_search<'a>(frame: &mut Frame, dialog: &'a SearchDialog, body: Rect, styl
         Constraint::Length(dialog_width(body)),
         Constraint::Length(body.height.min(20)),
     );
-    frame.render_widget(Clear, area);
+    clear_popup(frame, area);
     let block = Block::bordered()
         .title(" 検索 ")
         .border_style(style.focused);
@@ -261,7 +279,7 @@ fn draw_create(frame: &mut Frame, form: &CreateForm, body: Rect, style: &Styles)
         Constraint::Length(dialog_width(body)),
         Constraint::Length(body.height.min(22)),
     );
-    frame.render_widget(Clear, area);
+    clear_popup(frame, area);
     let (verb, target) = match &form.target {
         FormTarget::Create(project) => ("課題の作成", project.key.clone()),
         FormTarget::Update(key) => ("課題の更新", key.clone()),
@@ -967,7 +985,7 @@ fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
         Constraint::Length(body.width.min(60)),
         Constraint::Length(rows.saturating_add(3).min(body.height)),
     );
-    frame.render_widget(Clear, area);
+    clear_popup(frame, area);
     let title = if state.projects_pending.is_some() {
         " プロジェクト（取得中） ".to_string()
     } else {
@@ -1004,7 +1022,7 @@ fn draw_links(frame: &mut Frame, popup: &LinkPopup, body: Rect, style: &Styles) 
         Constraint::Length(dialog_width(body)),
         Constraint::Length(rows.saturating_add(2).min(body.height)),
     );
-    frame.render_widget(Clear, area);
+    clear_popup(frame, area);
     let block = panel(" リンク ".to_string(), true, style);
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -1043,7 +1061,7 @@ fn draw_checklist(
         Constraint::Length(dialog_width(body)),
         Constraint::Length(rows.saturating_add(2).min(body.height)),
     );
-    frame.render_widget(Clear, area);
+    clear_popup(frame, area);
     let title = match popup.changes() {
         0 => " チェック ".to_string(),
         n => format!(" チェック（変更 {n} 件） "),
@@ -1094,6 +1112,39 @@ fn draw_checklist(
         })
         .collect();
     let mut list_state = ListState::default().with_selected(Some(popup.cursor));
+    let list = List::new(items)
+        .highlight_symbol("> ")
+        .highlight_style(style.selected);
+    frame.render_stateful_widget(list, inner, &mut list_state);
+}
+
+/// ヘルプのポップアップ（`?`）。リンクの一覧と同じ幅と位置。行は、キー（全行で最長のキーの幅に揃える）、空白 2 つ、説明。
+/// 選んだ行は `> ` と反転で示し、選んだ行が見えるようにするスクロールは `List` に任せる。
+fn draw_help(frame: &mut Frame, popup: &HelpPopup, focus: Focus, body: Rect, style: &Styles) {
+    let keys = help_keys(focus);
+    let key_width = keys
+        .iter()
+        .map(|k| Span::raw(k.key).width())
+        .max()
+        .unwrap_or(0);
+    let items: Vec<ListItem> = keys
+        .iter()
+        .map(|k| {
+            let pad = key_width - Span::raw(k.key).width();
+            ListItem::new(format!("{}{}  {}", k.key, " ".repeat(pad), k.description))
+        })
+        .collect();
+    let rows = u16::try_from(items.len()).unwrap_or(u16::MAX);
+    let area = body.centered(
+        Constraint::Length(dialog_width(body)),
+        Constraint::Length(rows.saturating_add(2).min(body.height)),
+    );
+    clear_popup(frame, area);
+    let block = panel(" ヘルプ ".to_string(), true, style);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let selected = popup.cursor.min(keys.len().saturating_sub(1));
+    let mut list_state = ListState::default().with_selected(Some(selected));
     let list = List::new(items)
         .highlight_symbol("> ")
         .highlight_style(style.selected);
@@ -1347,6 +1398,7 @@ fn draw_detail(
     let overlay = state.focus == Focus::Projects
         || state.links.is_some()
         || state.checklist.is_some()
+        || state.help.is_some()
         || state.search.is_some()
         || state.create.is_some();
     let ready: Vec<(&str, u64, &ReadyImage)> = state
@@ -1850,21 +1902,25 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         (None, _) if state.checklist.is_some() => {
             Line::raw(" ↑↓選択 Space切替 Enter送信 Esc捨てて閉じる Ctrl+C終了")
         }
+        (None, _) if state.help.is_some() => Line::raw(HELP_FOOTER),
+        // 100 列に収まるよう主要なキーだけを出す（残りは `?` のヘルプ）。`↑↓` は「移動」と短く書く。
         (None, Focus::Issues) => Line::raw(
-            " ↑↓移動 Enter詳細 ←→ページ Pプロジェクト /検索 c作成 u更新 aコメント oブラウザ r再取得 s設定 q終了",
+            " ↑↓移動 Enter詳細 ←→ページ /検索 Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了",
         ),
-        // 100 列に収まるよう、`↑↓` は「移動」、`g/G` は「端」と短く書く。
         (None, Focus::Detail) => Line::raw(format!(
-            " ↑↓移動 Tab切替 lリンク{} tチェック Esc一覧 r再取得 u更新 a追加 o開く c作成 /検索 s設定 q終了",
+            " ↑↓移動 Tab切替 lリンク{} tチェック Esc一覧 u更新 a追加 oブラウザ yコピー ?ヘルプ q終了",
             back_hint(state)
         )),
         (None, Focus::Comments) => Line::raw(format!(
-            " ←→前後 g/G端 ↑↓移動 e編集 a追加 u更新 Tab詳細 lリンク{} Esc一覧 r再取得 oブラウザ s設定 q終了",
+            " ←→前後 ↑↓移動 Tab切替 lリンク{} e編集 a追加 Esc一覧 oブラウザ yコピー ?ヘルプ q終了",
             back_hint(state)
         )),
     };
     frame.render_widget(line, area);
 }
+
+/// ヘルプを開いている間の案内。
+const HELP_FOOTER: &str = " ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了";
 
 /// 履歴があるときだけ出す `BS戻る` の案内（前に空白を付ける）。
 fn back_hint(state: &State) -> &'static str {
@@ -1910,7 +1966,7 @@ mod tests {
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
         Attachment, Candidate, CommentPage, CreateCandidates, CreateOptions, DetailTarget, Effect,
-        IssuePage, IssueRow, Msg, NewIssue, Project, Resolved, Startup, UpdateOptions,
+        HelpKey, IssuePage, IssueRow, Msg, NewIssue, Project, Resolved, Startup, UpdateOptions,
         description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -3806,7 +3862,7 @@ mod tests {
         let footer = footer_line(&screen);
         assert!(footer.contains("lリンク"), "{screen}");
         assert!(!footer.contains("BS戻る"), "{screen}");
-        assert!(footer.ends_with("q終了"), "{screen}");
+        assert!(footer.ends_with("?ヘルプ q終了"), "{screen}");
 
         // たどった後は BS戻る も出て、詳細とコメントのどちらでも 100 列に収まる。
         press(&mut state, KeyCode::Char('l'));
@@ -3833,15 +3889,13 @@ mod tests {
                     "BS戻る",
                     "tチェック",
                     "Esc一覧",
-                    "a追加",
-                    "o開く",
-                    "s設定",
+                    "yコピー",
                 ]
                 .as_slice(),
             ),
             (
                 Focus::Comments,
-                ["lリンク", "BS戻る", "Esc一覧", "oブラウザ", "s設定"].as_slice(),
+                ["lリンク", "BS戻る", "Esc一覧", "oブラウザ", "yコピー"].as_slice(),
             ),
         ] {
             state.focus = focus;
@@ -3850,13 +3904,139 @@ mod tests {
             for hint in hints {
                 assert!(footer.contains(hint), "{hint} {screen}");
             }
-            assert!(footer.ends_with("q終了"), "{screen}");
+            assert!(footer.ends_with("?ヘルプ q終了"), "{screen}");
+            assert!(
+                Span::raw(footer).width() <= usize::from(MIN_WIDTH),
+                "{screen}"
+            );
         }
-        // 詳細のフォーカスの案内（BS戻る を含む）の全体。
+        // 詳細とコメントのフォーカスの案内（BS戻る を含む）の全体。
         state.focus = Focus::Detail;
         assert_eq!(
             footer_line(&sized_screen(&state, MIN_WIDTH, MIN_HEIGHT)),
-            " ↑↓移動 Tab切替 lリンク BS戻る tチェック Esc一覧 r再取得 u更新 a追加 o開く c作成 /検索 s設定 q終了"
+            " ↑↓移動 Tab切替 lリンク BS戻る tチェック Esc一覧 u更新 a追加 oブラウザ yコピー ?ヘルプ q終了"
+        );
+        state.focus = Focus::Comments;
+        assert_eq!(
+            footer_line(&sized_screen(&state, MIN_WIDTH, MIN_HEIGHT)),
+            " ←→前後 ↑↓移動 Tab切替 lリンク BS戻る e編集 a追加 Esc一覧 oブラウザ yコピー ?ヘルプ q終了"
+        );
+    }
+
+    #[test]
+    fn list_footer_shows_main_keys_and_help_within_100_columns() {
+        let mut state = state_with_detail(true, "本文");
+        press(&mut state, KeyCode::Esc);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let footer = footer_line(&screen);
+        assert_eq!(
+            footer,
+            " ↑↓移動 Enter詳細 ←→ページ /検索 Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了"
+        );
+        assert!(
+            Span::raw(footer).width() <= usize::from(MIN_WIDTH),
+            "{screen}"
+        );
+    }
+
+    /// ヘルプの行の文字（キーを全行で最長のキーの幅に揃え、空白 2 つ、説明）。
+    fn help_row_text(keys: &[HelpKey], row: &HelpKey) -> String {
+        let width = keys.iter().map(|k| Span::raw(k.key).width()).max().unwrap();
+        let pad = width - Span::raw(row.key).width();
+        format!("{}{}  {}", row.key, " ".repeat(pad), row.description)
+    }
+
+    /// 画面に、ヘルプの `row` の行があるか。`selected` なら先頭に `> ` が付いた行。
+    fn shows_help_row(screen: &str, keys: &[HelpKey], row: &HelpKey, selected: bool) -> bool {
+        let text = help_row_text(keys, row);
+        let prefix = if selected { "> " } else { "  " };
+        screen
+            .lines()
+            .any(|line| line.contains(&format!("{prefix}{text}")))
+    }
+
+    #[test]
+    fn popup_left_border_is_not_hidden_by_a_wide_character_on_its_left() {
+        // 詳細のパネルの全角の文字（「作成者」など）がポップアップの左の枠の桁にかからない。
+        let mut state = state_with_detail(true, "本文");
+        press(&mut state, KeyCode::Char('?'));
+        let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
+        let top = (0..MIN_HEIGHT)
+            .find(|&y| (0..MIN_WIDTH).any(|x| buffer[(x, y)].symbol() == "┌" && x > 1))
+            .unwrap();
+        let left = (2..MIN_WIDTH)
+            .find(|&x| buffer[(x, top)].symbol() == "┌")
+            .unwrap();
+        for y in top + 1..MIN_HEIGHT - 2 {
+            if buffer[(left, y)].symbol() == "└" {
+                break;
+            }
+            assert_eq!(buffer[(left, y)].symbol(), "│", "y={y}");
+            assert!(
+                Span::raw(buffer[(left - 1, y)].symbol()).width() <= 1,
+                "y={y} {}",
+                buffer_text(&buffer)
+            );
+        }
+    }
+
+    #[test]
+    fn help_popup_shows_the_keys_of_the_focus_and_follows_the_selection_in_the_smallest_terminal() {
+        // 課題一覧の画面、詳細のフォーカス、コメントのフォーカス。
+        for focus in [Focus::Issues, Focus::Detail, Focus::Comments] {
+            let mut state = state_with_detail(true, "本文");
+            match focus {
+                Focus::Issues => {
+                    press(&mut state, KeyCode::Esc);
+                }
+                _ => state.focus = focus,
+            }
+            assert_eq!(state.focus, focus);
+            press(&mut state, KeyCode::Char('?'));
+            let keys = help_keys(focus);
+            let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+            assert!(screen.contains(" ヘルプ ─"), "{screen}");
+            // 先頭の行が選ばれている。
+            assert!(shows_help_row(&screen, &keys, &keys[0], true), "{screen}");
+            for key in ["y", "Y"] {
+                let row = keys.iter().find(|k| k.key == key).unwrap();
+                assert!(shows_help_row(&screen, &keys, row, false), "{key} {screen}");
+            }
+            // 見出しはない。
+            assert!(!screen.contains("詳細のフォーカス"), "{screen}");
+            assert_eq!(footer_line(&screen), HELP_FOOTER);
+
+            // 最後の行まで動かすと、最後の行が選ばれて見える。
+            for _ in 0..keys.len() {
+                press(&mut state, KeyCode::Char('j'));
+            }
+            let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+            let last = keys.last().unwrap();
+            assert!(shows_help_row(&screen, &keys, last, true), "{screen}");
+            // 最後の行の下は枠。
+            let lines: Vec<&str> = screen.lines().collect();
+            let row = lines
+                .iter()
+                .position(|l| l.contains(&help_row_text(&keys, last)))
+                .unwrap();
+            assert!(lines[row + 1].contains("└"), "{screen}");
+
+            press(&mut state, KeyCode::Esc);
+            let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+            assert!(!screen.contains(" ヘルプ ─"), "{screen}");
+            assert!(footer_line(&screen).ends_with("?ヘルプ q終了"), "{screen}");
+        }
+        assert_eq!(HELP_FOOTER, " ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了");
+
+        // コメントのフォーカスの行は 100×25 に入りきらず、最後の行は選ぶまで見えない。
+        let mut state = state_with_detail(true, "本文");
+        state.focus = Focus::Comments;
+        press(&mut state, KeyCode::Char('?'));
+        let keys = help_keys(Focus::Comments);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(
+            !screen.contains(&help_row_text(&keys, keys.last().unwrap())),
+            "{screen}"
         );
     }
 
