@@ -25,17 +25,24 @@ use crate::sanitize::sanitize;
 /// 色の除去と制御文字の再無害化は呼び出し元で行う。`keys` は課題キーの色付けに使う取得済みのプロジェクトのキー。
 /// `images` は本文の中に出せる画像（添付の名前と高さの行数）。一番外の段落で行にその画像だけがある行を
 /// 高さ分の空行に置き換え、画像の名前と開始行（返す `Text` の行の位置。折り返し前）を本文の順に返す。
-/// それ以外の画像は文字のまま。
+/// それ以外の画像は文字のまま。`tasks` が真なら（課題の本文）箇条書きのチェック項目を `☐` / `☑` で描く
+/// （一番外のリストとその入れ子は `list_lines`、引用の中は `mark_quote_tasks` と `draw_quote_tasks`）。
 pub(super) fn markdown_text(
     src: &str,
+    tasks: bool,
     width: u16,
     color: bool,
     keys: &[&str],
     images: &[(&str, u16)],
 ) -> (Text<'static>, Vec<(String, usize)>) {
     let mut positions = Vec::new();
+    let mut src = unresolve_reference_definitions(src);
+    if tasks {
+        src = mark_quote_tasks(&src);
+    }
     let lines = blocks_text(
-        &unresolve_reference_definitions(src),
+        &src,
+        tasks,
         width,
         color,
         keys,
@@ -130,10 +137,11 @@ fn image_lines(src: &str, names: &[&str]) -> Vec<(Range<usize>, String)> {
 /// 原文を一番外の区切り線（`depth` が 0 のときだけ）とリストで片に分けて整形する。
 /// `depth` はリストの入れ子の深さ（リストの項目の中身を再帰で整形するときに 1 ずつ増える）。
 /// `outer_footnotes` は、この原文の外（項目を囲む原文）で定義された脚注の label。
-/// `images` と `positions` は `markdown_text` の画像（`depth` が 0 のときだけ使う）。
+/// `images` と `positions` は `markdown_text` の画像（`depth` が 0 のときだけ使う）。`tasks` は `markdown_text` と同じ。
 #[allow(clippy::too_many_arguments)]
 fn blocks_text(
     src: &str,
+    tasks: bool,
     width: u16,
     color: bool,
     keys: &[&str],
@@ -153,8 +161,11 @@ fn blocks_text(
     for list in &mut scanned.lists {
         list.range.end = list.range.end.min(src.len());
         for item in &mut list.items {
-            item.end = item.end.min(src.len());
-            item.start = item.start.min(item.end);
+            if !tasks {
+                item.task = None;
+            }
+            item.content.end = item.content.end.min(src.len());
+            item.content.start = item.content.start.min(item.content.end);
         }
     }
     // 片を分ける範囲を原文の順に並べ、最後に原文の終わりを置く。区切り線とコードブロックは一番外だけ、
@@ -208,12 +219,17 @@ fn blocks_text(
                 color_autolinks(line, keys);
             }
         }
+        if tasks {
+            for line in &mut lines {
+                draw_quote_tasks(line, color);
+            }
+        }
         blocks.push((false, None, lines));
         match kind {
             Stop::List(list) => blocks.push((
                 true,
                 None,
-                list_lines(src, list, width, color, keys, depth, &list_footnotes),
+                list_lines(src, list, tasks, width, color, keys, depth, &list_footnotes),
             )),
             Stop::Rule => {
                 let rule = vec![Line::raw("─".repeat(usize::from(width)))];
@@ -428,10 +444,15 @@ fn wrap_chars(pieces: Vec<(String, Style)>, width: usize) -> Vec<Vec<(String, St
 const LIST_INDENT: usize = 2;
 
 /// 一番外のリストを、項目ごとに記号（番号）と字下げで描く。項目の間に空行は置かない（`tui-markdown` と同じ）。
+/// 箇条書きのチェック項目は記号の代わりに未は `☐`、済みは `☑` と空白 1 つ（`check_span`）を出し、原文の印と
+/// 後ろの空白は出さない（どちらも 2 桁）。色ありでは済みの項目の印のある段落（項目の中身の最初の段落）の文字を
+/// `DONE_TEXT` にする。2 つ目以降の段落・コードブロック・入れ子のリストは変えない。
 /// `footnotes` は項目の外（リストを含む原文とその外）で定義された脚注の label。
+#[allow(clippy::too_many_arguments)]
 fn list_lines(
     src: &str,
     list: &ListScan,
+    tasks: bool,
     width: u16,
     color: bool,
     keys: &[&str],
@@ -445,26 +466,39 @@ fn list_lines(
     };
     let mut lines = Vec::new();
     for (number, item) in (list.start.unwrap_or(1)..).zip(&list.items) {
-        let marker = match list.start {
-            Some(_) => Span::styled(
+        let marker = match (list.start, &item.task) {
+            (Some(_), _) => Span::styled(
                 format!("{number}. "),
                 if color {
-                    Style::new().fg(Color::Rgb(0x7e, 0xe7, 0x87))
+                    Style::new().fg(CHECKED_MARK)
                 } else {
                     Style::new()
                 },
             ),
-            None => Span::raw(format!("{bullet} ")),
+            (None, Some(task)) => {
+                let mut check = check_span(task.checked, color);
+                check.content.to_mut().push(' ');
+                check
+            }
+            (None, None) => Span::raw(format!("{bullet} ")),
         };
         // 字下げは記号・番号の幅によらず 2 桁。
         // shortcut: 幅が記号の幅＋1 桁より狭いと行が幅を超える（中身の幅が 1 で全角も同じ）。極小の本文の幅で問題になったら直す。
         let inner_width = width.saturating_sub(LIST_INDENT as u16).max(1);
         let first_width = usize::from(width).saturating_sub(marker.width()).max(1);
         // 項目の字下げ（中身の1行目の列）を、続きの行から最大その数の空白だけ外す。lazy な継続行はそのまま。
+        // チェック項目は 1 行目から印と後ろの空白を除く（外す字下げの量は変えない）。
         // shortcut: タブの字下げは外さない。タブで字下げした項目が崩れたら列の計算にタブを入れる。
-        let line_start = src[..item.start].rfind('\n').map_or(0, |at| at + 1);
-        let column = item.start - line_start;
-        let content: String = src[item.clone()]
+        let line_start = src[..item.content.start].rfind('\n').map_or(0, |at| at + 1);
+        let column = item.content.start - line_start;
+        let first_start = item.task.as_ref().map_or(item.content.start, |task| {
+            task.range.end
+                + src[task.range.end..item.content.end]
+                    .bytes()
+                    .take_while(|b| matches!(b, b' ' | b'\t'))
+                    .count()
+        });
+        let mut content: String = src[first_start..item.content.end]
             .split_inclusive('\n')
             .enumerate()
             .map(|(i, line)| {
@@ -476,8 +510,17 @@ fn list_lines(
                 &line[spaces..]
             })
             .collect();
+        // 済みの項目で灰色にする行の数（中身の最初の段落の中の改行の数 + 1。段落の中の改行は `scan` が強制改行にする）。
+        let mut done_lines = 0;
+        if let Some(task) = &item.task {
+            escape_block_start(&mut content);
+            if task.checked && color {
+                done_lines = first_paragraph_lines(&content);
+            }
+        }
         let mut item_lines = blocks_text(
             &content,
+            tasks,
             inner_width,
             color,
             keys,
@@ -490,11 +533,19 @@ fn list_lines(
             item_lines.push(Line::default());
         }
         // 行の style（コードブロックの背景）は span に移し、差し込む記号と字下げに掛からないようにする。
-        let mut item_lines = item_lines.into_iter().map(|line| {
+        let mut item_lines = item_lines.into_iter().enumerate().map(|(i, line)| {
             let spans = line
                 .spans
                 .into_iter()
-                .map(|span| Span::styled(span.content, line.style.patch(span.style)))
+                .map(|span| {
+                    let style = line.style.patch(span.style);
+                    let style = if i < done_lines {
+                        style.fg(DONE_TEXT)
+                    } else {
+                        style
+                    };
+                    Span::styled(span.content, style)
+                })
                 .collect();
             Line {
                 spans,
@@ -521,6 +572,123 @@ fn list_lines(
         }
     }
     lines
+}
+
+/// 済みのチェックの記号 `☑` の色（番号付きのリストの番号と同じ）。
+const CHECKED_MARK: Color = Color::Rgb(0x7e, 0xe7, 0x87);
+/// 済みのチェック項目の文字の色（引用と同じ）。
+const DONE_TEXT: Color = Color::Rgb(0x8b, 0x94, 0x9e);
+/// 引用の中の未のチェックの印の代わりに `tui-markdown` に渡す私用領域の文字（UTF-8 で原文の印と同じ 3 バイト）。
+const QUOTE_TASK_UNCHECKED: char = '\u{e000}';
+/// 引用の中の済みのチェックの印の代わりに渡す私用領域の文字。
+const QUOTE_TASK_CHECKED: char = '\u{e001}';
+
+/// チェックの記号。未は `☐`、済みは `☑`（色ありでは `CHECKED_MARK`）。
+fn check_span(checked: bool, color: bool) -> Span<'static> {
+    if checked {
+        let style = if color {
+            Style::new().fg(CHECKED_MARK)
+        } else {
+            Style::new()
+        };
+        Span::styled("\u{2611}", style)
+    } else {
+        Span::raw("\u{2610}")
+    }
+}
+
+/// 原文の最初のブロックが段落なら、その中の改行（`SoftBreak` と `HardBreak`）の数 + 1。段落でなければ 0。
+/// 原文の行の数ではない（行をまたぐインラインコードなどは改行にならず表示は 1 行）。
+fn first_paragraph_lines(src: &str) -> usize {
+    let mut events = Parser::new_ext(src, parse_options());
+    if !matches!(events.next(), Some(Event::Start(Tag::Paragraph))) {
+        return 0;
+    }
+    1 + events
+        .take_while(|event| !matches!(event, Event::End(TagEnd::Paragraph)))
+        .filter(|event| matches!(event, Event::SoftBreak | Event::HardBreak))
+        .count()
+}
+
+/// 引用の中の箇条書きのチェック項目の印（直接属するリストが箇条書きで、脚注の定義の中でないもの）の 3 バイトを
+/// `QUOTE_TASK_UNCHECKED` / `QUOTE_TASK_CHECKED` に置き換える。整形後に `draw_quote_tasks` が記号に替える。
+/// 本文に元からあるその文字は、先に U+FFFD にしてチェックと取り違えない（どちらも 3 バイトなので位置はずれない）。
+fn mark_quote_tasks(src: &str) -> String {
+    let mut out = src.replace([QUOTE_TASK_UNCHECKED, QUOTE_TASK_CHECKED], "\u{fffd}");
+    let mut marks = Vec::new();
+    let mut parents: Vec<Tag> = Vec::new();
+    for (event, range) in Parser::new_ext(&out, parse_options()).into_offset_iter() {
+        match event {
+            Event::Start(tag) => parents.push(tag),
+            Event::End(_) => {
+                parents.pop();
+            }
+            Event::TaskListMarker(checked) => {
+                let in_quote = parents.iter().any(|t| matches!(t, Tag::BlockQuote(_)));
+                let in_footnote = parents
+                    .iter()
+                    .any(|t| matches!(t, Tag::FootnoteDefinition(_)));
+                let bullet = parents
+                    .iter()
+                    .rev()
+                    .find_map(|t| match t {
+                        Tag::List(start) => Some(start.is_none()),
+                        _ => None,
+                    })
+                    .unwrap_or(false);
+                if in_quote && !in_footnote && bullet && range.len() == 3 {
+                    marks.push((range, checked));
+                }
+            }
+            _ => {}
+        }
+    }
+    for (range, checked) in marks {
+        let mark = if checked {
+            QUOTE_TASK_CHECKED
+        } else {
+            QUOTE_TASK_UNCHECKED
+        };
+        out.replace_range(range, mark.encode_utf8(&mut [0; 4]));
+    }
+    out
+}
+
+/// `mark_quote_tasks` の文字を `☐` / `☑`（`check_span`）に替える。色ありでは、済みの記号の後ろから行の終わりまでの
+/// 文字を `DONE_TEXT` にする（飾りは残す）。
+fn draw_quote_tasks(line: &mut Line<'static>, color: bool) {
+    let has_mark = |s: &Span| {
+        s.content
+            .contains([QUOTE_TASK_UNCHECKED, QUOTE_TASK_CHECKED])
+    };
+    if !line.spans.iter().any(has_mark) {
+        return;
+    }
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut done = false;
+    for span in std::mem::take(&mut line.spans) {
+        let style = if done {
+            span.style.fg(DONE_TEXT)
+        } else {
+            span.style
+        };
+        let mut rest = span.content.as_ref();
+        while let Some(at) = rest.find([QUOTE_TASK_UNCHECKED, QUOTE_TASK_CHECKED]) {
+            if at > 0 {
+                spans.push(Span::styled(rest[..at].to_string(), style));
+            }
+            let checked = rest[at..].starts_with(QUOTE_TASK_CHECKED);
+            let check = check_span(checked, color);
+            spans.push(Span::styled(check.content, style.patch(check.style)));
+            done = checked && color;
+            rest = &rest[at + QUOTE_TASK_CHECKED.len_utf8()..];
+        }
+        if !rest.is_empty() {
+            let style = if done { style.fg(DONE_TEXT) } else { style };
+            spans.push(Span::styled(rest.to_string(), style));
+        }
+    }
+    line.spans = spans;
 }
 
 /// 行を表示幅 `width` 以下に折り返す。空白の後ろで切るのを優先し、空白がなければ文字で切る。
@@ -970,8 +1138,49 @@ struct ListScan {
     range: Range<usize>,
     /// 番号付きのリストの開始番号。箇条書きは `None`。
     start: Option<u64>,
-    /// 各項目の中身（記号の後ろから項目の終わりまで）の範囲。
-    items: Vec<Range<usize>>,
+    items: Vec<ItemScan>,
+}
+
+/// チェック項目の印と後ろの空白を除いた中身の 1 行目が、段落でないもの（見出し・引用・リスト・区切り線・
+/// コードブロック・参照リンクや脚注の定義など）として読まれるなら、先頭の記号の前（番号付きリストの形なら番号の
+/// 後ろの `.` / `)` の前）に `\` を入れて段落の文字にする。原文で印の後ろは段落の中身なので、表示を合わせる。
+/// 段落として読まれるとき（`**太字**`、`<https://…>` など）は変えない（逃がすとインラインの意味が消える）。
+fn escape_block_start(content: &mut String) {
+    let starts_paragraph = Parser::new_ext(content, parse_options())
+        .into_offset_iter()
+        .next()
+        .is_some_and(|(event, range)| {
+            matches!(event, Event::Start(Tag::Paragraph)) && range.start == 0
+        });
+    if starts_paragraph {
+        return;
+    }
+    let bytes = content.as_bytes();
+    let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+    let at = if digits > 0 && matches!(bytes.get(digits), Some(b'.' | b')')) {
+        digits
+    } else if bytes.first().is_some_and(u8::is_ascii_punctuation) {
+        0
+    } else {
+        return;
+    };
+    content.insert(at, '\\');
+}
+
+/// 一番外のリストの項目。
+struct ItemScan {
+    /// 中身（記号の後ろから項目の終わりまで）の範囲。
+    content: Range<usize>,
+    /// 項目に直接属する（項目の直下か項目の段落の中の）チェックの印。入れ子のリストや引用の中の印は含まない。
+    task: Option<TaskMarker>,
+}
+
+/// チェック項目の印。
+struct TaskMarker {
+    /// 原文の `[ ]` / `[x]` / `[X]` の 3 バイト。
+    range: Range<usize>,
+    /// 済み（`[x]` か `[X]`）。
+    checked: bool,
 }
 
 /// 参照リンクの定義の先頭に `\` を挿入して普通の文字の段落にする（Backlog は参照リンクを解決しない）。
@@ -1023,7 +1232,10 @@ fn scan(src: &str) -> Scan {
                     Tag::Item if depth == 1 => {
                         if let Some(list) = scan.lists.last_mut() {
                             let start = item_content_start(src, range.start);
-                            list.items.push(start..range.end.max(start));
+                            list.items.push(ItemScan {
+                                content: start..range.end.max(start),
+                                task: None,
+                            });
                         }
                     }
                     // 一番外のリストの項目の中の定義も、項目の外の片から参照できるよう集める。
@@ -1080,6 +1292,22 @@ fn scan(src: &str) -> Scan {
             }
             Event::SoftBreak => scan.insertions.push((range.start, "\\".to_string())),
             Event::Rule if depth == 0 => scan.rules.push(range),
+            // 番号付きのリストの項目に直接付いた印はチェック項目にしない（Web 画面と同じく文字のまま）。
+            Event::TaskListMarker(checked) if depth == 2 || depth == 3 => {
+                let item = scan
+                    .lists
+                    .last_mut()
+                    .filter(|l| l.start.is_none())
+                    .and_then(|l| l.items.last_mut());
+                // 印は項目の中身の 1 行目にある（`item_content_start` の空白の数え方と食い違うときはチェック項目にしない）。
+                if let Some(item) = item
+                    && range.start >= item.content.start
+                    && src[item.content.start..range.start].trim().is_empty()
+                    && !src[item.content.start..range.start].contains('\n')
+                {
+                    item.task = Some(TaskMarker { range, checked });
+                }
+            }
             Event::FootnoteReference(label) => {
                 scan.footnote_references
                     .push((range.start, label.to_string()));
@@ -1280,7 +1508,7 @@ mod tests {
 
     /// `markdown_text` の行の文字（色なし）と画像の位置。
     fn image_layout(src: &str, images: &[(&str, u16)]) -> (Vec<String>, Vec<(String, usize)>) {
-        let (text, positions) = markdown_text(src, 40, false, &[], images);
+        let (text, positions) = markdown_text(src, true, 40, false, &[], images);
         let lines = text.lines.iter().map(ToString::to_string).collect();
         (lines, positions)
     }

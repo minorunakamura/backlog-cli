@@ -1276,6 +1276,7 @@ fn draw_detail(
     let (text, positions) = body_text_with_images(
         &description,
         markdown,
+        true,
         body_area.width,
         color,
         &keys,
@@ -1420,8 +1421,12 @@ fn comment_text<'a>(
     let mut text = Text::from(lines);
     if !content.is_empty() {
         text.lines.push(Line::raw(""));
-        text.lines
-            .extend(body_text(content, markdown, width, color, keys).lines);
+        // コメントの本文はチェック項目を描かない（文字のまま）。
+        text.lines.extend(
+            body_text_with_images(content, markdown, false, width, color, keys, &[])
+                .0
+                .lines,
+        );
     }
     text
 }
@@ -1609,7 +1614,8 @@ fn or_dash(value: String) -> String {
 }
 
 /// 本文の表示。`markdown` なら整形し、そうでなければ原文のまま出す。`description` は無害化済み。
-/// `width` は表と区切り線の幅。`keys` は課題キーの色付けに使うプロジェクトのキー。
+/// `width` は表と区切り線の幅。`keys` は課題キーの色付けに使うプロジェクトのキー。課題の本文としてチェック項目を描く。
+#[cfg(test)]
 fn body_text<'a>(
     description: &'a str,
     markdown: bool,
@@ -1617,20 +1623,22 @@ fn body_text<'a>(
     color: bool,
     keys: &[&str],
 ) -> Text<'a> {
-    body_text_with_images(description, markdown, width, color, keys, &[]).0
+    body_text_with_images(description, markdown, true, width, color, keys, &[]).0
 }
 
-/// `body_text` に、本文の中に出す画像（`markdown_text` の `images`）を渡す。返り値の 2 つめは画像の名前と開始行。
+/// `body_text` に、チェック項目を描くか（`markdown_text` の `tasks`）と本文の中に出す画像（`markdown_text` の `images`）を渡す。
+/// 返り値の 2 つめは画像の名前と開始行。
 fn body_text_with_images<'a>(
     description: &'a str,
     markdown: bool,
+    tasks: bool,
     width: u16,
     color: bool,
     keys: &[&str],
     images: &[(&str, u16)],
 ) -> (Text<'a>, Vec<(String, usize)>) {
     let (mut text, positions) = if markdown {
-        markdown_text(description, width, color, keys, images)
+        markdown_text(description, tasks, width, color, keys, images)
     } else {
         (Text::raw(description), Vec::new())
     };
@@ -2447,7 +2455,6 @@ mod tests {
     fn markdown_list_items_keep_tasks_loose_lazy_code_and_tables() {
         for color in [true, false] {
             let lines = |src: &str| text_lines(&body_text(src, true, 20, color, &[]));
-            assert_eq!(lines("- [ ] 未\n- [x] 済み"), ["● [ ] 未", "● [x] 済み"]);
             // loose（項目の間の空行と第2段落）と lazy な継続行。
             assert_eq!(
                 lines("- a\nlazy\n\n- b\n\n  第2段落"),
@@ -2471,6 +2478,192 @@ mod tests {
                 table.iter().all(|l| Line::raw(l.as_str()).width() <= 20),
                 "{table:?}"
             );
+        }
+    }
+
+    #[test]
+    fn markdown_task_list_items_are_drawn_with_check_symbols() {
+        for color in [true, false] {
+            let lines = |src: &str| text_lines(&body_text(src, true, 30, color, &[]));
+            // コメントの本文（`tasks` が偽）の表示。#73 より前の表示と同じ。
+            let comment = |src: &str| {
+                text_lines(&body_text_with_images(src, true, false, 30, color, &[], &[]).0)
+            };
+            assert_eq!(
+                lines("- [ ] 未\n- [x] 済み\n- [X] 大文字\n- 普通"),
+                ["☐ 未", "☑ 済み", "☑ 大文字", "● 普通"]
+            );
+            assert_eq!(lines("* [ ] 星\n"), ["☐ 星"]);
+            // 番号付きの項目に直接付いた印は文字のまま。番号付きの項目の中の箇条書きは描く。
+            let numbered = "1. [ ] 一\n2. [x] 二\n3. 三";
+            assert_eq!(lines(numbered), ["1. [ ] 一", "2. [x] 二", "3. 三"]);
+            assert_eq!(lines(numbered), comment(numbered));
+            assert_eq!(lines("1. 手順\n   - [x] 子"), ["1. 手順", "  ☑ 子"]);
+            // 入れ子も同じ規則（字下げは 2 桁）。
+            assert_eq!(
+                lines("- [ ] 親\n  - [x] 子\n    - [ ] 孫\n  - 普通"),
+                ["☐ 親", "  ☑ 子", "    ☐ 孫", "  ○ 普通"]
+            );
+            // 入れ子のチェックは親の項目に付けない。
+            assert_eq!(lines("- 親\n  - [ ] 子"), ["● 親", "  ☐ 子"]);
+            // loose（項目の間の空行。印は項目の段落の中）。
+            assert_eq!(
+                lines("- [ ] 一\n\n- [x] 二\n\n  第2段落"),
+                ["☐ 一", "☑ 二", "", "  第2段落"]
+            );
+            // 引用の中の箇条書きは、引用の表示のまま印の位置に記号を出す。項目の中の引用も同じ。
+            assert_eq!(
+                lines("> - [ ] 引用\n> - [x] 済み"),
+                ["> - ☐ 引用", "> - ☑ 済み"]
+            );
+            assert_eq!(lines("- > - [ ] x"), ["● > - ☐ x"]);
+            // 引用の中の番号付き、脚注の定義の中、コードの中は文字のまま（コメントの本文と同じ）。
+            let unchanged = |src: &str| {
+                assert_eq!(lines(src), comment(src), "{src}");
+                assert!(!lines(src).concat().contains(['☐', '☑']), "{src}");
+            };
+            unchanged("> 1. [ ] 番号");
+            unchanged("```\n- [ ] コード\n```");
+            unchanged("- 本文[^1]\n\n[^1]: - [ ] 脚注");
+            assert_eq!(lines("+ [x]続き"), ["● [x]続き"]);
+            assert_eq!(lines("- \\[ ] 文字"), ["● [ ] 文字"]);
+            assert_eq!(lines("- [ ] [x] 二つ目"), ["☐ [x] 二つ目"]);
+            // 本文に元からある `☐` `☑` と私用領域の文字は記号にしない（私用領域の文字は U+FFFD）。
+            assert_eq!(
+                lines("- 普通 ☑\n\n段落の ☐ ☑"),
+                ["● 普通 ☑", "", "段落の ☐ ☑"]
+            );
+            assert_eq!(lines("> \u{e000} \u{e001}"), ["> \u{fffd} \u{fffd}"]);
+            // 印の後ろはブロック（リスト・見出し・参照リンクの定義・番号付きリスト）の始まりにせず文字のまま。
+            assert_eq!(lines("- [ ] - [ ] x"), ["☐ - [ ] x"]);
+            assert_eq!(lines("- [ ] # x"), ["☐ # x"]);
+            assert_eq!(lines("- [ ] [x]: u"), ["☐ [x]: u"]);
+            assert_eq!(lines("- [ ] 1. 手順"), ["☐ 1. 手順"]);
+            // 印の後ろで改行した項目と CRLF の本文。
+            assert_eq!(lines("- [ ]\n  中身"), ["☐ 中身"]);
+            assert_eq!(lines("- [ ] 未\r\n- [x] 済み\r\n"), ["☐ 未", "☑ 済み"]);
+            // 印の後ろの空白が多くても出さない。
+            assert_eq!(lines("-  [ ]   多い空白"), ["☐ 多い空白"]);
+            // 項目の中のコードブロックと lazy な継続行は崩れない（外す字下げの量は記号の後ろの列のまま）。
+            assert_eq!(
+                lines("- [ ] a\nlazy\n- [x] b\n\n  ```\n  x\n  ```"),
+                ["☐ a", "  lazy", "☑ b", "", "  ```", "  x", "  ```"]
+            );
+            // コメントの本文は今のまま。
+            assert_eq!(
+                comment("- [ ] 未\n> - [x] 引用"),
+                ["● [ ] 未", "", ">[x]  - 引用"]
+            );
+        }
+    }
+
+    #[test]
+    fn markdown_task_list_items_color_checked_marks_and_done_text() {
+        let gray = Some(Color::Rgb(0x8b, 0x94, 0x9e));
+        let green = Some(Color::Rgb(0x7e, 0xe7, 0x87));
+        let src = "- [x] 済み **太字** https://example.com/a BL-1\n  続き\n\n  第2段落\n  - [ ] 未の子\n- [ ] 未\n- 普通 ☑";
+        let text = body_text(src, true, 60, true, &["BL"]);
+        assert_eq!(
+            text_lines(&text),
+            [
+                "☑ 済み 太字 https://example.com/a BL-1",
+                "  続き",
+                "",
+                "  第2段落",
+                "  ☐ 未の子",
+                "☐ 未",
+                "● 普通 ☑"
+            ]
+        );
+        assert_eq!(span_style(&text, "☑ ").fg, green);
+        assert_eq!(span_style(&text, "☐ ").fg, None);
+        // 済みの項目の印のある段落は灰色（リンクと課題キーも）。太字は残す。2 つ目の段落と未の子は今の色。
+        for content in ["済み ", "太字", "https://example.com/a", "BL-1", "続き"] {
+            assert_eq!(span_style(&text, content).fg, gray, "{content}");
+        }
+        assert!(
+            span_style(&text, "太字")
+                .add_modifier
+                .contains(Modifier::BOLD)
+        );
+        assert_eq!(span_style(&text, "第2段落").fg, None);
+        assert_eq!(span_style(&text, "未の子").fg, None);
+        assert_eq!(span_style(&text, "未").fg, None);
+        // 本文に元からある `☑` には色を付けない。
+        assert_eq!(span_style(&text, "普通 ☑").fg, None);
+        // 済みの親の直後の未の子は今の色。
+        let text = body_text("- [x] 親\n  - [ ] 子\n\n段落の ☑", true, 60, true, &[]);
+        assert_eq!(text_lines(&text), ["☑ 親", "  ☐ 子", "", "段落の ☑"]);
+        assert_eq!(span_style(&text, "親").fg, gray);
+        assert_eq!(span_style(&text, "子").fg, None);
+        assert_eq!(span_style(&text, "段落の ☑").fg, None);
+        // 行をまたぐインラインコードで表示が 1 行の済みの親でも、直後の未の子は今の色。
+        let text = body_text("- [x] a `c\n  d`\n  - [ ] 子", true, 60, true, &[]);
+        assert_eq!(text_lines(&text)[1], "  ☐ 子");
+        assert_eq!(span_style(&text, "☐ ").fg, None);
+        assert_eq!(span_style(&text, "子").fg, None);
+
+        // 引用の中: `☑` は緑、済みの記号の後ろから行の終わりまで灰色。未は引用の色のまま。
+        let text = body_text("> - [x] 済み [[BL-2]]\n> - [ ] 未", true, 60, true, &["BL"]);
+        assert_eq!(text_lines(&text), ["> - ☑ 済み [[BL-2]]", "> - ☐ 未"]);
+        assert_eq!(span_style(&text, "☑").fg, green);
+        assert_eq!(span_style(&text, " 済み ").fg, gray);
+        assert_eq!(span_style(&text, "[[BL-2]]").fg, gray);
+        assert_eq!(span_style(&text, "☐").fg, gray);
+
+        // `NO_COLOR` では同じ形で色がない。
+        for src in [src, "> - [x] 済み [[BL-2]]\n> - [ ] 未"] {
+            let colored = body_text(src, true, 60, true, &["BL"]);
+            let plain = body_text(src, true, 60, false, &["BL"]);
+            assert_eq!(text_lines(&plain), text_lines(&colored));
+            assert!(
+                plain
+                    .lines
+                    .iter()
+                    .all(|l| l.style.fg.is_none() && l.spans.iter().all(|s| s.style.fg.is_none())),
+                "{src}"
+            );
+        }
+    }
+
+    #[test]
+    fn markdown_long_task_list_items_wrap_with_two_column_indent() {
+        let src = "- [ ] 全角の長い項目の文字が続きとても長い ascii words here\n  - [x] 入れ子の項目も長くて折り返す全角の文字列\n\n1. 番号付き\n   - [x] 番号付きの中の長い項目も折り返す全角の文字列";
+        for color in [true, false] {
+            let lines = text_lines(&body_text(src, true, 16, color, &[]));
+            assert!(
+                lines.iter().all(|l| Line::raw(l.as_str()).width() <= 16),
+                "{lines:?}"
+            );
+            assert!(lines[0].starts_with("☐ 全"), "{lines:?}");
+            let nested = lines.iter().position(|l| l.starts_with("  ☑ ")).unwrap();
+            let blank = lines.iter().position(String::is_empty).unwrap();
+            assert_eq!(lines[blank + 1], "1. 番号付き", "{lines:?}");
+            assert!(lines[blank + 2].starts_with("  ☑ "), "{lines:?}");
+            assert!(nested > 1 && blank > nested + 1, "{lines:?}");
+            // 1 行目の続きは 2 桁、入れ子の続きは 4 桁の字下げ（文字は記号の後ろの 3 桁目からの列と揃う）。
+            assert!(
+                lines[1..nested]
+                    .iter()
+                    .all(|l| l.starts_with("  ") && !l.starts_with("   ")),
+                "{lines:?}"
+            );
+            assert!(
+                lines[nested + 1..blank]
+                    .iter()
+                    .chain(&lines[blank + 3..])
+                    .all(|l| l.starts_with("    ") && !l.starts_with("     ")),
+                "{lines:?}"
+            );
+            // 文字は失わず、原文の印は出さない。
+            let joined: String = lines
+                .concat()
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            assert!(joined.contains("続きとても長いasciiwordshere"), "{joined}");
+            assert!(joined.contains("全角の文字列"), "{joined}");
+            assert!(!joined.contains('['), "{joined}");
         }
     }
 
