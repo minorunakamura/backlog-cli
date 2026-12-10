@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
@@ -2296,3 +2296,93 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込みは B6 の送信 1 回だけ。B3・B4・B5 で `Enter` を押さない（B4 は切り替えて戻してから押す）。失敗してやり直すときは、C の本文が 2 つの形のどちらかであることを確かめてから最初からやり直す（変更履歴はやり直すごとに増える）。
 - 色、未実施（`Write::NotPerformed`）・結果不明・実施済みの表示、送信中の入力の無視と案内、古い世代の応答、取得中の `t`（「取得中です」）、Backlog 記法のプロジェクト、抽出と書き換えのバイト単位の一致は、実 Backlog で起こせないか画面に出ないので自動テストが保証する: `tui::markdown::tests::body_tasks_*`、`toggled_body_replaces_only_the_three_bytes_of_the_toggled_markers`、`tui::state::tests::checklist_*`、`issue_updated_for_the_form_is_not_taken_by_the_checklist_popup`、`tui::view::tests::checklist_popup_*`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
+
+## Work Item #77: `y` / `Y` で課題キー（と件名）をコピーする
+
+- 担当: Y1〜Y8 は Agent（Worker が実行し、Root が自分で再実行して照合する）。Y9（実際のクリップボードの 2 形式と、貼り付け先ごとの結果）はユーザー。Agent の確認で代替しない（利用者のクリップボードを書き換えるため）。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。
+- 書込み: なし（`bl` は GET だけ。コピーは API を呼ばない）。課題は作らず、更新しない。
+- コピーの観測: 本物の `osascript` は呼ばない。引数をファイルに書くだけの `osascript` の shim（`$#` と全引数を 1 つずつ別のファイルに書く。`$SHIM/fail` があれば exit 1 の失敗版、なければ exit 0 の成功版）を PATH の先頭に置いて `bl` を起動する。起動の前に、pane のシェルで `PATH=$SHIM:$PATH command -v osascript` が shim を指すことを確かめる。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #54 の節と同じく `stty rows 25 cols 100` で固定する。
+- 動作（設計書「TUI」>「コピー」）: 課題一覧の画面では選択中の課題、詳細の画面（詳細とコメントのどちらのフォーカスでも）では開いている課題について、`y` は argv が `-l` `JavaScript` `-e` `<script>` `<html>` `<text>` の 6 個で、text は `KEY`、html は `<a href="<spaceUrl>/view/KEY">KEY</a>`。`Y` は text が `KEY 件名`、html が `<a href="<spaceUrl>/view/KEY">KEY</a> 件名`。キーと件名は html の中で `&` `<` `>` `"` をエスケープする。成功で最下行に ` コピーしました: <text>`、失敗で ` コピーできませんでした: osascript が失敗しました（exit status: 1）`。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）に続けて:
+
+```sh
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+# 課題一覧の先頭の課題（作業ディレクトリの設定は project だけなので、状態で絞らない一覧と同じ並び）
+"$BL" issue list -p "$P" --status all --limit 1 --json > "$T/first.json"
+Y1=$(jq -r '.items[0].issueKey' "$T/first.json"); echo "$Y1" > "$EV/y1.txt"
+"$BL" issue view "$Y1" --json > "$T/y1-view.json"
+jq -e --slurpfile a "$T/first.json" '.summary == $a[0].items[0].summary' "$T/y1-view.json"   # 一覧と詳細の件名が同じ（true）
+# 期待（host を含むので $T に置く。$EV には host を伏せて写す）。macOS のファイル名は大文字と小文字を区別しないので、`y` と `Y` で名前を分けない
+U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); U=${U%/}
+esc() { jq -j 'gsub("&";"&amp;") | gsub("<";"&lt;") | gsub(">";"&gt;") | gsub("\"";"&quot;")'; }
+KH=$(jq -n --arg v "$Y1" '$v' | esc); SH=$(jq '.summary' "$T/y1-view.json" | esc)
+printf '%s' "$Y1" > "$T/exp-key.text"
+printf '<a href="%s/view/%s">%s</a>' "$U" "$Y1" "$KH" > "$T/exp-key.html"   # キーは英数字と - だけなので、パスの組み立ては変わらない
+jq -j --arg k "$Y1" '"\($k) \(.summary)"' "$T/y1-view.json" > "$T/exp-summary.text"
+{ cat "$T/exp-key.html"; printf ' %s' "$SH"; } > "$T/exp-summary.html"
+unset U
+# osascript の shim
+SHIM=$(mktemp -d -t bl-osascript)
+cat > "$SHIM/osascript" <<SH
+#!/bin/sh
+d=$SHIM/out; rm -rf "\$d"; mkdir -p "\$d"
+printf '%s\n' "\$#" > "\$d/argc"; i=0
+for a in "\$@"; do i=\$((i+1)); printf '%s' "\$a" > "\$d/arg\$i"; done
+[ -e $SHIM/fail ] && exit 1
+exit 0
+SH
+chmod +x "$SHIM/osascript"
+```
+
+各ケースの観測（`<case>` はケース名。shim の出力を `$EV` に写すときは host を伏せる。`$SHIM/out` は `$EV` に写さない）:
+
+```sh
+check() {   # check <case> <key|summary>（`y` の期待は key、`Y` の期待は summary）
+  o=$SHIM/out; c=$1
+  cat "$o/argc" > "$EV/$c.argc"
+  for i in 1 2 3; do cat "$o/arg$i"; echo; done > "$EV/$c.args123"   # -l JavaScript -e
+  cp "$o/arg4" "$EV/$c.script"
+  sed -E 's#https://[^/"]+/#https://<host>/#' "$o/arg5" > "$EV/$c.html"
+  cp "$o/arg6" "$EV/$c.text"
+  { cmp -s "$o/arg5" "$T/exp-$2.html" && echo HTML_MATCH || echo HTML_DIFF
+    cmp -s "$o/arg6" "$T/exp-$2.text" && echo TEXT_MATCH || echo TEXT_DIFF; } | tee "$EV/$c.match"
+}
+```
+
+### Y. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| Y0 shim | `hc send "$TT" "clear; cd $T/work && PATH=$SHIM:\$PATH command -v osascript"`、1秒後に `y0-shim` | `$SHIM/osascript` のパスが出る（`/usr/bin/osascript` ではない） | 画面。違えば以降を行わない |
+| Y1 一覧で `y` | `hc send "$TT" "clear; stty rows 25 cols 100 && PATH=$SHIM:\$PATH $BLT"`、4秒後に `y1a-list`（先頭の行が `$Y1` で `> ` が付く）。`hc keys "$TT" y`、1秒後に `y1b-copied`、`check y1 key` | `argc` が `6`、`args123` が `-l` `JavaScript` `-e`、`script` に `function run(argv)` と `NSPasteboard`、`HTML_MATCH`、`TEXT_MATCH`。最下行が ` コピーしました: $Y1` | `$EV/y1.*`、画面の最下行 |
+| Y2 一覧で `Y` | `hc keys "$TT" shift+y`、1秒後に `y2-copied`、`check y2 summary` | Y1 と同じ形で、`HTML_MATCH`、`TEXT_MATCH`（`Y` の期待）。最下行が ` コピーしました: $Y1 <件名>`（件名が長ければ右端で切れる） | 同上。件名に制御文字がありうるので、画面は `grep -F " コピーしました: $Y1"` で見る |
+| Y3 詳細のフォーカスで `y` | `hc keys "$TT" enter`、3秒後に `y3a-detail`（詳細のタイトルが `$Y1`）。`hc keys "$TT" y`、1秒後に `y3b-copied`、`check y3 key` | Y1 と同じ | 同上 |
+| Y4 詳細のフォーカスで `Y` | `hc keys "$TT" shift+y`、1秒後に `y4-copied`、`check y4 summary` | Y2 と同じ（件名は詳細から） | 同上 |
+| Y5 コメントのフォーカスで `y` | `hc keys "$TT" tab`、1秒後に `hc keys "$TT" y`、1秒後に `y5-copied`、`check y5 key` | Y1 と同じ（コメントのフォーカスのまま） | 同上 |
+| Y6 コメントのフォーカスで `Y` | `hc keys "$TT" shift+y`、1秒後に `y6-copied`、`check y6 summary` | Y2 と同じ | 同上 |
+| Y7 失敗 | Pi 側で `touch "$SHIM/fail"`。`hc keys "$TT" y`、1秒後に `y7-failed`。`rm "$SHIM/fail"` | 最下行が ` コピーできませんでした: osascript が失敗しました（exit status: 1）`。`bl` は動いたまま | 画面の最下行 |
+| Y7b 失敗の後の成功 | Y7 の後（`fail` を消した後）に `hc keys "$TT" y`、1秒後に `y7b-recovered`、`check y7b key` | 前のエラーが消え、最下行が ` コピーしました: $Y1`。Y1 と同じ `HTML_MATCH`、`TEXT_MATCH` | 画面の最下行、`$EV/y7b.*` |
+| Y8 `q` で終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`y8-after-q` | `bl exit=0` | 画面 |
+| Y9 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、`y` と `Y` でコピーして貼る | (1) Slack か Google Docs などのリッチテキストの欄ではキーがリンクになり、件名がテキストで続く。(2) エディタやターミナルではテキストだけ（`KEY` / `KEY 件名`）。(3) Backlog の入力欄（素の textarea）ではテキストだけ | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加えて `rm -rf "$SHIM"`。続けて SKILL.md 手順 4、手順 5（`$T` の期待のファイルも消える）。
+
+### 証拠
+
+`*.screen`、`y1.txt`、`y1`〜`y6` の `.argc`、`.args123`、`.script`、`.html`（host を伏せたもの）、`.text`、`.match`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、`$Y1`、各ケースの期待と観測（argc、`HTML_MATCH` / `TEXT_MATCH`、最下行）、429 の有無、未確認の範囲（実際のクリップボード、貼り付け先、未取得の `Y`、ポップアップの中、エスケープ）を書く。
+
+### 注意
+
+- 読取りだけで Backlog に書き込まない。利用者のクリップボードを書き換えないよう、`bl` は必ず shim を PATH の先頭に置いて起動する（Y0 で確かめる）。
+- 自動テストが担う保証: テキストと HTML の形・エスケープ（`&` `<` `>` `"`）・`spaceUrl` の末尾の `/`（`bin/bl.rs` の `copy_payload_*`）、対象の課題と件名（`tui::state::tests::copy_on_issue_list_targets_selected_issue_and_its_row_summary`、`copy_on_detail_screen_targets_opened_issue_in_both_focuses`）、詳細が未取得のときの `Y` の「取得中です」（`copy_with_summary_waits_for_the_detail_and_copy_of_key_does_not`。実 Backlog では取得が速く、画面で作りにくい）、リンク・チェックのポップアップ・検索・フォーム・プロジェクトのポップアップの中で反応しないこと（`copy_keys_are_not_taken_in_popups_search_or_forms`）、結果の表示（`copied_result_is_shown_as_notice_or_error`）。件名に `"` `<` `&` を含む課題は作らない（エスケープは自動テストで保証する。たまたま含む課題なら、ここの比較でも確かめられる）。
+- 実際の `osascript` が NSPasteboard に 2 形式を書くことは Agent は確かめない（Y9）。スクリプトの形は `script` の証拠で見る。
+- `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
+- `stty rows 25 cols 100` は、詳細の画面へ移ったあたりで pane の実際の大きさに戻ることがある（画面のテキストの行数が増える）。コピーの観測（argv と最下行）には関係しないので、そのまま続けてよい。最下行は `tail -1` で読む。
