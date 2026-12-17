@@ -1,12 +1,15 @@
 //! 共通設定と作業ディレクトリの設定の読込み、profile と API key の解決。
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::Error;
+use crate::sanitize::sanitize;
 
 /// 共通設定 `$XDG_CONFIG_HOME/backlog/config.json`。
 #[derive(Debug, Deserialize)]
@@ -103,8 +106,9 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, Error> {
     })
 }
 
-/// 共通設定から profile を選び、`apiKeyEnv` の環境変数から API key を得る。
-/// 指定の profile がなければエラーにし、別の profile へ切り替えない。
+/// 共通設定から profile を選び、API key を得る。`apiKeyEnv` が `op://` で始まれば 1Password のシークレット参照として
+/// `op read` の出力を、それ以外は `apiKeyEnv` が名前の環境変数の値を使う。起動ごとに 1 回読み、保存しない。
+/// 指定の profile がない、または key を得られなければ設定エラーにし、別の profile や取得元へ切り替えない。
 pub fn load_profile(name: &str) -> Result<Profile, Error> {
     let path = config_path()?;
     let config: Config = read_json(&path)?;
@@ -119,19 +123,56 @@ pub fn load_profile(name: &str) -> Result<Profile, Error> {
             "profile \"{name}\" の spaceUrl が https:// で始まっていません"
         )));
     }
-    let api_key = std::env::var(&profile.api_key_env).unwrap_or_default();
-    if api_key.is_empty() {
-        return Err(Error::config(format!(
-            "profile \"{name}\" の apiKeyEnv が指す環境変数 {} が設定されていません",
-            profile.api_key_env
-        )));
-    }
+    let api_key = if is_op_reference(&profile.api_key_env) {
+        read_op(OsStr::new("op"), name, &profile.api_key_env)?
+    } else {
+        let api_key = std::env::var(&profile.api_key_env).unwrap_or_default();
+        if api_key.is_empty() {
+            return Err(Error::config(format!(
+                "profile \"{name}\" の apiKeyEnv が指す環境変数 {} が設定されていません",
+                profile.api_key_env
+            )));
+        }
+        api_key
+    };
     Ok(Profile {
         space_url: profile.space_url.trim_end_matches('/').to_string(),
         api_key,
         editor: config.editor,
         images: config.images,
     })
+}
+
+/// `apiKeyEnv` の値が 1Password のシークレット参照か（`op://` で始まるか。大文字と小文字を区別する）。
+fn is_op_reference(api_key_env: &str) -> bool {
+    api_key_env.starts_with("op://")
+}
+
+/// `program read --no-newline <reference>` を shell を介さずに実行し、標準出力をそのまま API key にする。
+/// 標準出力は key が入りうるので、どのエラー文にも含めない。
+fn read_op(program: &OsStr, profile_name: &str, reference: &str) -> Result<String, Error> {
+    let output = Command::new(program)
+        .args(["read", "--no-newline", reference])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| {
+            Error::config(format!(
+                "profile \"{profile_name}\" の apiKeyEnv の参照 {reference} を読むための 1Password CLI（op）を起動できません: {e}"
+            ))
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(Error::config(format!(
+            "profile \"{profile_name}\" の apiKeyEnv の参照 {reference} を op read で読めませんでした: {}",
+            sanitize(stderr.trim())
+        )));
+    }
+    match String::from_utf8(output.stdout) {
+        Ok(api_key) if !api_key.is_empty() => Ok(api_key),
+        _ => Err(Error::config(format!(
+            "profile \"{profile_name}\" の apiKeyEnv の参照 {reference} について、op read の出力が空か UTF-8 ではありません"
+        ))),
+    }
 }
 
 /// 現在のディレクトリの `.backlog/settings.json` を読む。親ディレクトリは探さない。ファイルがなければ既定値。
@@ -165,6 +206,89 @@ mod tests {
             let json = format!(r#"{{"images":"{value}","profiles":{{}}}}"#);
             assert_eq!(images_of(&json).unwrap(), expected);
         }
+    }
+
+    #[test]
+    fn is_op_reference_takes_only_lowercase_op_scheme_prefix() {
+        assert!(is_op_reference("op://vault/item/field"));
+        for value in [
+            "OP://vault/item/field",
+            "xop://vault/item/field",
+            "BACKLOG_API_KEY",
+        ] {
+            assert!(!is_op_reference(value), "{value}");
+        }
+    }
+
+    /// 一時ディレクトリに実行権限つきの偽の `op` を置く。書込みのファイルを閉じてから返す。
+    #[cfg(unix)]
+    fn fake_op(dir: &tempfile::TempDir, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.path().join("op");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_op_passes_three_arguments_and_returns_stdout_as_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let op = fake_op(
+            &dir,
+            r#"[ "$#" -eq 3 ] && [ "$1" = read ] && [ "$2" = --no-newline ] && [ "$3" = "op://v/i t/f" ] || exit 9
+printf ' key value\n'
+"#,
+        );
+        let key = read_op(op.as_os_str(), "p", "op://v/i t/f").unwrap();
+        assert_eq!(key, " key value\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_op_nonzero_exit_is_config_error_with_stderr_and_without_stdout() {
+        let dir = tempfile::tempdir().unwrap();
+        let op = fake_op(
+            &dir,
+            "echo STDOUT-MARK\necho '[ERROR] not signed in' >&2\nexit 1\n",
+        );
+        let err = read_op(op.as_os_str(), "p", "op://v/i/f").unwrap_err();
+        assert!(matches!(err.kind, crate::ErrorKind::Config));
+        assert!(
+            err.message.contains("[ERROR] not signed in"),
+            "{}",
+            err.message
+        );
+        assert!(err.message.contains("op://v/i/f"), "{}", err.message);
+        assert!(!err.message.contains("STDOUT-MARK"), "{}", err.message);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_op_empty_stdout_is_config_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let op = fake_op(&dir, "exit 0\n");
+        let err = read_op(op.as_os_str(), "p", "op://v/i/f").unwrap_err();
+        assert!(matches!(err.kind, crate::ErrorKind::Config));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_op_non_utf8_stdout_is_config_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let op = fake_op(&dir, "printf '\\377'\nexit 0\n");
+        let err = read_op(op.as_os_str(), "p", "op://v/i/f").unwrap_err();
+        assert!(matches!(err.kind, crate::ErrorKind::Config));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_op_missing_program_is_config_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("op");
+        let err = read_op(missing.as_os_str(), "p", "op://v/i/f").unwrap_err();
+        assert!(matches!(err.kind, crate::ErrorKind::Config));
+        assert!(err.message.contains("op://v/i/f"), "{}", err.message);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 
@@ -2437,3 +2437,77 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 自動テストが担う保証: `?` で開く（一覧・詳細・コメントで内容が違う。`tui::state::tests::help_opens_with_question_mark_on_the_list_and_each_detail_focus`）、選択が端で止まり `Esc` / `?` で閉じる（`help_selection_stops_at_both_ends_and_closes_with_esc_or_question_mark`）、`Enter` で閉じて選んだ行のキーを実行する（`o`、`]`、`q`、`Esc`、`Tab`、`Ctrl+C`。`e` の行はコメントのフォーカスだけ。`help_enter_closes_and_runs_the_key_of_the_selected_row`）、表に `↑ ↓` と `?` の行がなく、行数・重複なし・表示のキーと実行するキーの対応（`help_tables_have_one_runnable_key_per_row_without_arrows_or_question_mark`）、リンク・チェックのポップアップ・検索・フォーム・プロジェクトのポップアップの中で開かない（`help_is_not_opened_in_popups_search_or_forms`）、100×25 の一覧・詳細・コメントのヘルプの `y` `Y` の行・`> ` の選択・最後の行まで動かしたときの表示・ヘルプの案内（`tui::view::tests::help_popup_shows_the_keys_of_the_focus_and_follows_the_selection_in_the_smallest_terminal`）、3 つの footer の文言と 100 列以内（`list_footer_shows_main_keys_and_help_within_100_columns`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`）。
 - `bl` の画面は expect の pty の 100×25 で、pane の残りの行は空白になる。最下行は空白でない最後の行（`foot`）で読む。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
+
+## Work Item #81: `apiKeyEnv` の 1Password の参照（`op://`）から API key を読む
+
+- 担当: O1〜O5 と B1〜B3 の再実行は Agent（Worker が実行し、Root が自分で再実行して照合する）。U1〜U4（実 1Password）はユーザー。Agent の確認で代替しない。
+- 入口: `bl-cli`（`target/debug/bl-cli`）と `bl`（`target/debug/bl`。O5 だけ。pane は要らない）。実 Backlog の `default` profile（隔離設定）。
+- 書込み: なし（O1 は GET だけ。O2〜O5 は要求を送らない）。
+- 本物の `op` は呼ばない。偽の `op`（`#!/bin/sh` の script）を `$T` の下のディレクトリに置き、`PATH` は子プロセスだけ `env PATH=…` で差し替える。シェルの環境、利用者の設定、実 `op` には触れない。
+- 前提: SKILL.md の前提（環境変数の profile と、その key の環境変数）。O1 は key の環境変数が要る。O2〜O5 は key がなくても実行できる。
+- 動作（設計書「設定」）: `apiKeyEnv` が `op://` で始まれば `op read --no-newline <参照>` の標準出力を API key にする。`op` がない、0 以外で終わる、出力が空なら設定エラー（終了 1）で、別の取得元へ切り替えない。エラー文に参照と `op` の標準エラーを含め、標準出力は含めない。
+
+### 準備
+
+SKILL.md の手順 1、2（`$BL`、`$T`、`$EV`、`$K`）に続けて:
+
+```sh
+R=$PWD/.pi/skills/verify-project/scripts/run-case.sh
+BLT=$PWD/target/debug/bl
+REF=op://verify/backlog/key
+mkdir -p "$T/op-xdg/backlog"
+jq --arg r "$REF" '.profiles.default.apiKeyEnv = $r' "$XDG_CONFIG_HOME/backlog/config.json" > "$T/op-xdg/backlog/config.json"
+mkdir -p "$T/fakebin-ok" "$T/fakebin-fail" "$T/fakebin-empty" "$T/fakebin-none"
+# 成功: 引数が read --no-newline <参照> の 3 つのときだけ、key を改行なしで出す。O1 は env -u "$K" で起動するので、
+# key は $T の下のファイル（600）から読む（値は printenv から写し、表示もコマンド行にも出さない）
+( umask 077; printf '%s' "$(printenv "$K")" > "$T/op-key" )
+cat > "$T/fakebin-ok/op" <<SH
+#!/bin/sh
+[ "\$#" -eq 3 ] && [ "\$1" = read ] && [ "\$2" = --no-newline ] && [ "\$3" = "$REF" ] || { echo "unexpected args" >&2; exit 9; }
+cat "$T/op-key"
+SH
+# 失敗: 標準出力に目印、標準エラーに 1 行、終了 1
+printf '#!/bin/sh\necho FAKE-OP-STDOUT-MARK\necho "[ERROR] fake op: not signed in" >&2\nexit 1\n' > "$T/fakebin-fail/op"
+# 空: 何も出さず終了 0
+printf '#!/bin/sh\nexit 0\n' > "$T/fakebin-empty/op"
+chmod 755 "$T"/fakebin-*/op
+OPC=$T/op-xdg   # op:// の設定。以下、XDG_CONFIG_HOME と PATH は env で子プロセスだけ差し替える
+```
+
+### O. 操作と期待結果
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| O0 比較元 | `$R "$EV" o0-env-json "$BL" project list --json`（環境変数の profile） | 終了 0、`{"items":[...]}` | `.exit`、`jq -e .items` |
+| O1 成功 | `$R "$EV" o1-op-ok env -u "$K" XDG_CONFIG_HOME="$OPC" PATH="$T/fakebin-ok:/usr/bin:/bin" "$BL" project list --json` | 終了 0。O0 と同じ JSON | `.exit`、`diff <(jq -S . o0-env-json.stdout) <(jq -S . o1-op-ok.stdout)` が差分なし |
+| O2 `op` が失敗 | `$R "$EV" o2-op-fail env XDG_CONFIG_HOME="$OPC" PATH="$T/fakebin-fail:/usr/bin:/bin" "$BL" project list --json` | 終了 1。標準エラーに 1 文書、`kind` が `config`、message に `$REF` と `[ERROR] fake op: not signed in` があり、`FAKE-OP-STDOUT-MARK` がない。標準出力は空 | `.exit`、`jq -e --arg r "$REF" '.error.kind=="config" and (.error.message\|contains($r)) and (.error.message\|contains("not signed in"))'`、`grep -l FAKE-OP-STDOUT-MARK "$EV"/o2-op-fail.* "$EV"/o5-bl-op-fail.*` が何も出さない、`.stdout` が 0 バイト |
+| O3 出力が空 | O2 と同じ形で `PATH="$T/fakebin-empty:/usr/bin:/bin"`（ケース名 `o3-op-empty`） | 終了 1、`kind` が `config`。標準出力は空 | `.exit`、`jq .error.kind`、`.stdout` が 0 バイト |
+| O4 `op` がない | O2 と同じ形で `PATH="$T/fakebin-none"`（`op` のない空のディレクトリだけ。`$BL` は絶対パスで起動。ケース名 `o4-op-none`） | 終了 1、`kind` が `config`、message に `$REF`。標準出力は空 | 同上 |
+| O5 `bl` の起動前 | `$R "$EV" o5-bl-op-fail env XDG_CONFIG_HOME="$OPC" PATH="$T/fakebin-fail:/usr/bin:/bin" "$BLT"`（O2 の条件。pane は要らない） | 終了 1。端末を切り替えずに、標準エラーが `設定エラー:` で始まる 1 行（参照を含む）。標準出力は空（代替画面の切替などの制御文字もない） | `.exit`、`wc -l .stderr` が 1、`head -c` で先頭、`.stdout` が 0 バイト |
+
+続けて Work Item #1 の B 節の B1〜B3（`no-key`、`no-key-json`、`empty-key`、`no-profile`）を同じ `$EV` で再実行し、環境変数の profile の動作とエラー文が変わっていないことを確かめる（B1 の文は `profile "default" の apiKeyEnv が指す環境変数 <名前> が設定されていません`）。
+
+### ユーザー担当（実 1Password）
+
+前提: 1Password の desktop app と CLI の連携が有効で、API key を入れた item がある。利用者の共通設定に `apiKeyEnv` が `op://…` の profile を足す（名前は任意。以下 `<名前>`）。
+
+| 観点 | 操作 | 期待結果 |
+| --- | --- | --- |
+| U1 `bl-cli` | 環境変数なしのシェルで `bl-cli --profile <名前> project list` | 承認ダイアログ（必要なとき）の後、一覧が出る |
+| U2 `bl` | 同じ profile で `bl --profile <名前>` を起動 | ダイアログは画面が切り替わる前に出て、承認後に画面が崩れずに出る。終了後の端末も正常 |
+| U3 拒否 | ダイアログを拒否する、または参照を誤らせる | 設定エラーの 1 行が出て終了。端末は切り替わらない |
+| U4 所要時間 | `time bl-cli --profile <名前> project list` を数回、環境変数の profile と比べる | 差を記録する。連続で呼ぶ使い方で困る大きさなら、キャッシュは別の計画にする（今回は足さない） |
+
+### 後始末
+
+SKILL.md 手順 4、手順 5（偽の `op` と `op-xdg` は `$T` の下なので一緒に消える）。
+
+### 証拠
+
+各ケースの `.cmd`、`.exit`、`.stdout`、`.stderr`、`source.txt`、`record.md`。`record.md` に、各ケースの期待と観測（終了コード、`kind`、message に参照と偽 `op` の標準エラーがあり目印がないこと、O0 と O1 の差分）、B1〜B3 の観測、未確認の範囲（実 1Password、`bl` の成功の起動）を書く。保存前に SKILL.md 手順 4 の key とスペース URL の確認を行う（`.cmd` には `$T` のパスと参照だけが入り、key は入らない）。
+
+### 注意
+
+- 偽の `op` の成功版は `$T/op-key` の key を標準出力に出す。偽 `op` の出力は `bl-cli` が捕捉するので証拠には残らない。`$T/op-key` は手順 5 で `$T` と一緒に消える。`set -x` で実行しない。key の環境変数がなければ `$T/op-key` は空になり、O1 は実行せず「未確認（key 未設定）」と record に書く。
+- `bl` の成功の起動（偽 `op` で pane の中）は Agent では行わない。key の取得は `bl-cli` と同じ `load_profile` を通り、`bl` 固有の部分（画面との順序）は U2 で確かめる。
+- 自動テストが担う保証: `op://` の判定（`config::tests::is_op_reference_takes_only_lowercase_op_scheme_prefix`）、`op` に渡す 3 つの引数と標準出力をそのまま返すこと（`read_op_passes_three_arguments_and_returns_stdout_as_is`）、0 以外の終了・出力が空・起動できないときの設定エラーと文（`read_op_nonzero_exit_is_config_error_with_stderr_and_without_stdout`、`read_op_empty_stdout_is_config_error`、`read_op_missing_program_is_config_error`）。

@@ -18,7 +18,8 @@ description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の�
 
 - `jq` と Rust（`rust-toolchain.toml` の版）がある。
 - 利用者の共通設定（`$XDG_CONFIG_HOME/backlog/config.json`、未設定なら `~/.config/backlog/config.json`）に `default` profile がある。
-- `default` profile の `apiKeyEnv` が指す環境変数が、Pi を起動したシェルにある。名前は決め打ちせず設定から読み、値は出さずに確かめる（隔離設定を作る前なので利用者設定を読む）: `K=$(jq -r .profiles.default.apiKeyEnv "${XDG_CONFIG_HOME:-$HOME/.config}/backlog/config.json") && [ -n "$(printenv "$K")" ] && echo set`。なければ BLOCKED で止まる（代わりの key を探さない）。
+- 検証は `apiKeyEnv` が環境変数の名前である profile で行う。利用者の `default` が `op://` のときは、環境変数の profile の名前を選ぶ（以下 `PROF`。手順 2 の `make-env.sh` にも同じ名前を渡す）。
+- その profile の `apiKeyEnv` が指す環境変数が、Pi を起動したシェルにある。名前は決め打ちせず設定から読み、値は出さずに確かめる（隔離設定を作る前なので利用者設定を読む）: `PROF=default; K=$(jq -r --arg p "$PROF" '.profiles[$p].apiKeyEnv' "${XDG_CONFIG_HOME:-$HOME/.config}/backlog/config.json") && [ -n "$(printenv "$K")" ] && echo set`。なければ BLOCKED で止まる（代わりの key を探さない）。
 - TUI `bl` の節は、Pi が Herdr の desktop app の pane の中で動いている（`HC_TERMINAL_ID` が空でない）ことを前提とする。なければ BLOCKED で止まる（tmux で代用しない）。手順は Map の節に書く。
 - 実 Backlog は開発用スペースだけを使う。読取り以外の操作は、その節に明記がある場合だけ行う。大量の要求や意図的な障害を起こさない。
 

@@ -35,7 +35,8 @@ cargo install --path .
 - `profiles` のキーが profile 名。`--profile <name>` で選び、省略時は `default`。
 - `spaceUrl` は `https://` で始める。
 - API key は設定に書かない。`apiKeyEnv` に書いた名前の環境変数に入れておく（例: `export BACKLOG_API_KEY=...`）。
-- 次は設定エラーになる: 指定した profile がない、環境変数が未設定か空、JSON が壊れている、知らないキーがある、`spaceUrl` が `https://` で始まらない。別の profile へは切り替えない。
+- `apiKeyEnv` が `op://` で始まるときは、1Password のシークレット参照として扱い、`op read --no-newline <参照>` の出力を API key にする（例: `"apiKeyEnv": "op://<vault>/<item>/<field>"`）。1Password CLI（`op`）が `PATH` にあることが要る。起動のたびに `op` を呼んで読む（保存しない）。
+- 次は設定エラーになる: 指定した profile がない、環境変数が未設定か空、`op` がない・未サインイン・参照の誤り・出力が空、JSON が壊れている、知らないキーがある、`spaceUrl` が `https://` で始まらない。別の profile や取得元へは切り替えない。
 
 ### 作業ディレクトリの設定
 
@@ -160,7 +161,7 @@ bl [--profile <name>]
 - 戻ると、画面の下の行に「設定ファイルの変更は次回の起動から反映します」と出す。起動中の `bl` は設定を読み直さない（profile、editor、作業ディレクトリの設定は起動したときのまま）。
 - `editor` がない、editor を起動できない、異常終了したときは、画面の下の行にエラーを出す。
 
-- profile は `bl-cli` と同じ共通設定から選ぶ（省略時は `default`）。設定の誤り（profile がない、API key の環境変数がないなど）は、画面を切り替える前に標準エラーに日本語の文で出して終了する（終了コードは `bl-cli` と同じ）。
+- profile は `bl-cli` と同じ共通設定から選ぶ（省略時は `default`）。設定の誤り（profile がない、API key の環境変数がない、1Password の参照を `op` で読めないなど）は、画面を切り替える前に標準エラーに日本語の文で出して終了する（終了コードは `bl-cli` と同じ）。
 - 作業ディレクトリの設定（起動したディレクトリの `.backlog/settings.json`）:
   - `project` があれば、起動時にそのプロジェクトを選択済みにして課題一覧を取得する（状態ファイルの最後のプロジェクトより優先し、状態ファイルには書かない）。なければ最後にポップアップで選んだプロジェクトで、それもなければプロジェクトのポップアップで始まる。
   - `issue.list.status` があれば、課題一覧をその状態（名前の完全一致。`all` も状態の名前として扱う）に絞る。名前の誤りは画面の下の行にエラーとして出る。なければ Backlog の課題一覧と同じく「完了以外」（標準の状態「完了」（ID 4）以外のすべての状態）に絞る。
@@ -407,7 +408,7 @@ add の送り方:
 | `kind` | 意味 |
 | --- | --- |
 | `input` | 引数の誤り |
-| `config` | 設定、profile、環境変数 |
+| `config` | 設定、profile、環境変数、1Password の参照（`op`） |
 | `api` | Backlog が拒否した |
 | `network` | 通信、時間切れ、読めない応答 |
 
