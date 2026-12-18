@@ -154,6 +154,9 @@ struct IssueCreateArgs {
     /// 件名
     #[arg(long)]
     title: String,
+    /// 親課題のキーか ID。数字だけなら ID、それ以外はキーとして取得して ID を得る
+    #[arg(long)]
+    parent: Option<String>,
     #[command(flatten)]
     fields: IssueFieldArgs,
 }
@@ -605,6 +608,7 @@ fn run_search(cli: &Cli, mut input: SearchInput, args: &SearchArgs) -> Result<()
 fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
     let f = &args.fields;
     non_empty("--title", Some(&args.title))?;
+    non_empty("--parent", args.parent.as_ref())?;
     check_fields(f)?;
     let body = read_body(&f.body, ISSUE_BODY_EMPTY)?;
     let mut issue_type = f.issue_type.clone();
@@ -691,6 +695,21 @@ fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
         form.push(("assigneeId", id.to_string()));
     }
     push_dates_and_milestones(&mut form, f, &names)?;
+    if let Some(parent) = &args.parent {
+        // 数字だけなら ID としてそのまま送る。それ以外はキーとして取得して ID を得る。取得できなければ作成しない。
+        let parent_id = if parent.bytes().all(|b| b.is_ascii_digit()) {
+            parent.clone()
+        } else {
+            get_id(
+                &client,
+                &format!("/issues/{}", api::path_segment(parent)),
+                "id",
+                "課題",
+            )?
+            .to_string()
+        };
+        form.push(("parentIssueId", parent_id));
+    }
     let mut issue = client.post_form("/issues", &form)?;
     print_written(cli, &mut issue, print_issue);
     Ok(())

@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 - 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84 以降）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
@@ -2816,3 +2816,54 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 実行できるのは親子課題と関連課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
 - 期待の並びは、Plan と設計書の規則（期限日の昇順、期限日なしは末尾、同日は `keyId` の数値の昇順）を `jq` で API の応答に当てたもの。同じ期限日の課題がないと同日の並びは実物で確かめられない（record に書く）。
 - 色（`●` の行の太字、完了の灰色）は `hc read` で見えない。`取得中` は速いと見えず、`取得できませんでした` と古い応答は実 Backlog で起こせない。自動テストが保証する: 組み立てと並びと数は `tui::state::tests::family_tree_orders_each_level_by_due_date_then_key_number_with_no_due_date_last`、`family_tree_is_the_same_from_the_top_a_child_or_a_grandchild_and_marks_the_opened_issue`、`family_tree_counts_done_and_all_children_and_grandchildren_without_the_top`。取得の契機と保持、取り直し・別の課題で捨てて取り直すこと、古い応答を捨てること、カーソルは `family_is_fetched_when_the_family_tab_is_first_shown_and_kept_while_the_issue_is_open`、`family_is_discarded_and_fetched_again_when_the_detail_is_fetched_again_or_another_issue_opens`。開き方ごとの要求の形は `family_requests_differ_for_the_top_a_child_and_a_grandchild`。失敗は `family_tab_is_failed_when_the_relations_or_the_family_fail_without_an_error`。描画（字下げ、`● `、太字、`NO_COLOR`、タブ名の数、関連のタブに印の桁がないこと）は `tui::view::tests::family_tab_shows_the_family_with_indents_the_opened_mark_in_bold_and_the_count_in_the_tab_name`、取得中と失敗の表示は `family_tab_shows_loading_until_the_family_arrives_and_failed_after_a_failure`。
+
+## Work Item #87: `bl-cli issue create --parent`
+
+- 担当: 全ケース Agent（Worker が実行し、Root が自分で再実行して照合する）。ユーザーは最終受入だけ。
+- 入口: `bl-cli issue create`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: 親子課題と関連課題が使える有料プランのスペース。なければ BLOCKED。`subtaskingEnabled` が真のプロジェクト `$P` に、親のない課題 Q がある（なければ BLOCKED。この節では作らない）。
+- 書込み: 1回の run で課題を2件だけ作る（Q1、Q2。件名の先頭は `[bl-verify]`）。Q を含む他の課題、プロジェクトの設定は変更しない。削除はできないので課題は残る。
+- 動作（設計書「CLI」、#87）: `--parent` の値が数字だけなら ID として `parentIssueId` に送り、親を取得しない。それ以外はキーとして `GET /issues/:key` で親を取得して ID を得る。親を取得できなければ `POST /issues` を送らず、書込みは「未実施」。空文字は入力エラー。
+
+### 準備
+
+名前、ID、課題キーは実行時に得る（Map に書かない）。種別と優先度は Work Item #4 の節と同じく一覧の先頭の名前を使う。
+
+```sh
+R=$PWD/.pi/skills/verify-project/scripts/run-case.sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.subtaskingEnabled)][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-list "$BL" issue list -p "$P" --status all --limit 100 --json
+QK=$(jq -r '[.items[] | select(.parentIssueId==null)][0].issueKey // empty' "$EV/issue-list.stdout")   # 空なら BLOCKED
+$R "$EV" q-view "$BL" issue view "$QK" --json
+QID=$(jq -r .id "$EV/q-view.stdout")
+$R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json
+$R "$EV" priority-json "$BL" priority list --json
+TYN=$(jq -r '.items[0].name' "$EV/issue-type-json.stdout"); PRN=$(jq -r '.items[0].name' "$EV/priority-json.stdout")
+STAMP=$(date +%Y%m%d-%H%M%S); TAG="[bl-verify] wi87 $STAMP"
+echo "P=$P Q=$QK QID=$QID" > "$EV/data.txt"
+# create <ケース名> <件名の末尾> <--parent の値> [追加の引数...]
+create() { c=$1 s=$2 v=$3; shift 3; $R "$EV" "$c" "$BL" issue create -p "$P" --title "$TAG $s" --issue-type "$TYN" --priority "$PRN" --parent "$v" "$@"; }
+```
+
+### Q. 親を指定した作成
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| Q1 キーで指定 | `create q1-key Q1 "$QK" --json`。`Q1=$(jq -r .issueKey "$EV/q1-key.stdout")`、`$R "$EV" q1-view "$BL" issue view "$Q1" --json` | 終了 0。標準出力は課題 object 1文書で、`parentIssueId` が Q の id。`issue view --json` も同じ | `jq -e --argjson q "$QID" --arg t "$TAG Q1" '.parentIssueId==$q and .summary==$t'` を q1-key.stdout と q1-view.stdout に |
+| Q2 ID で指定 | `create q2-id Q2 "$QID" --json`。`Q2=$(jq -r .issueKey "$EV/q2-id.stdout")`、`$R "$EV" q2-view "$BL" issue view "$Q2" --json` | Q1 と同じ（親を取得せずに送る。その要求の数は観測できないので、コードで確かめる） | Q1 と同じ `jq -e`（件名は `$TAG Q2`） |
+| Q3 存在しない親のキー | `create q3-nokey X "${P}-999999" --json`、固定表示で `create q3-nokey-text X "${P}-999999"` | 終了 1。標準エラーに1文書で `kind` が `api`、`status` 404、`write` が `not_performed`。標準出力は空。固定表示は標準エラーに `API エラー:` で始まり `書込み: 未実施` を含む1行 | `jq -e '.error.kind=="api" and .error.status==404 and .error.write=="not_performed"'`、`[ ! -s "$EV/q3-nokey.stdout" ]`、`grep -c '書込み: 未実施' "$EV/q3-nokey-text.stderr"` が 1 |
+| Q4 存在しない ID | `create q4-noid X 999999999 --json` | 終了 1。標準エラーに1文書で `kind` が `api`、`status` 400、`write` が `not_performed`。標準出力は空。課題は作られない（ID は取得しないので、Backlog の `POST /issues` の拒否がそのまま出る） | `.exit` が 1、`jq -e '.error.kind=="api" and .error.status==400 and .error.write=="not_performed"' "$EV/q4-noid.stderr"`、`[ ! -s "$EV/q4-noid.stdout" ]` |
+| Q5 空文字 | `create q5-empty X "" --json` | 終了 2。`kind` が `input`、`write` が `not_performed`、message に `--parent`。標準出力は空 | `jq -e '.error.kind=="input" and .error.write=="not_performed" and (.error.message\|contains("--parent"))'` |
+
+Q3〜Q5 で課題が作られていないことは、run の終わりに `$TAG` を含む課題が Q1 と Q2 の2件だけであることで確かめる（検索 API の制限があるので、作成から2分以上あけて実行する）: `$R "$EV" tag-count "$BL" issue list -p "$P" "wi87 $STAMP" --status all --json` の `.total` が 2。キーワード検索に出るまでの遅れで 2 未満なら、30秒あけて最大3回まで再実行し record に書く（Work Item #4 の節と同じ）。2 を超えたら、`.items[].summary` から作られた課題を特定して record に書く。
+
+### 証拠
+
+各ケースの `.cmd`、`.exit`、`.stdout`、`.stderr` と `project-list.*`、`issue-list.*`、`q-view.*`、`data.txt`、`source.txt`、`record.md`。`record.md` に、Q と作った課題キー（Q1、Q2）と件数、各ケースの期待と観測（終了コード、`parentIssueId`、`kind`、`status`、`write`）を書く。保存前に SKILL.md 手順 4 の key とスペース URL の確認を行う。
+
+### 注意
+
+- 実行できるのは親子課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
+- 作る課題は Q1 と Q2 の2件だけ。失敗したケースを直して再実行するときは新しい run にする（Q3〜Q5 は課題を作らないので同じ run で再実行してよい）。
+- 数字だけの値で親を取得しないこと、親を取得できなければ `POST /issues` を送らないことは、要求の数を実物で観測できないので、`src/bin/bl-cli.rs` の `run_create` のコードで確かめる。
