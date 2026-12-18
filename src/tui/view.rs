@@ -282,7 +282,13 @@ fn draw_create(frame: &mut Frame, form: &CreateForm, body: Rect, style: &Styles)
     );
     clear_popup(frame, area);
     let (verb, target) = match &form.target {
-        FormTarget::Create(project) => ("課題の作成", project.key.clone()),
+        FormTarget::Create { project, parent } => (
+            "課題の作成",
+            match parent {
+                Some(parent) => format!("{} 親 {parent}", project.key),
+                None => project.key.clone(),
+            },
+        ),
         FormTarget::Update(key) => ("課題の更新", key.clone()),
         FormTarget::AddComment(key) => ("コメントの追加", key.clone()),
         FormTarget::EditComment { key, comment_id } => {
@@ -303,7 +309,7 @@ fn draw_create(frame: &mut Frame, form: &CreateForm, body: Rect, style: &Styles)
         (CreateStage::Editing | CreateStage::Discarding, _) => {
             draw_create_form(frame, form, inner, style)
         }
-        (_, FormTarget::Create(_)) => draw_create_confirm(frame, form, inner, style),
+        (_, FormTarget::Create { .. }) => draw_create_confirm(frame, form, inner, style),
         (_, FormTarget::Update(_)) => draw_update_confirm(frame, form, inner, style),
         (_, FormTarget::AddComment(_) | FormTarget::EditComment { .. }) => {
             draw_comment_confirm(frame, form, inner, style)
@@ -592,7 +598,7 @@ fn draw_create_confirm(frame: &mut Frame, form: &CreateForm, area: Rect, style: 
         }
     };
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let FormTarget::Create(project) = &form.target else {
+    let FormTarget::Create { project, .. } = &form.target else {
         return;
     };
     let fields = vec![
@@ -2073,13 +2079,19 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
                         Some(LinkTarget::Attachment { .. })
                     )
             });
-            let download = if attachment {
+            let family = state
+                .links
+                .as_ref()
+                .is_some_and(|p| p.tab == LinkTab::Family);
+            let extra = if attachment {
                 " dダウンロード"
+            } else if family {
+                " a子課題追加"
             } else {
                 ""
             };
             Line::raw(format!(
-                " ↑↓選択 []タブ Enter開く{download} Esc閉じる Ctrl+C終了"
+                " ↑↓選択 []タブ Enter開く{extra} Esc閉じる Ctrl+C終了"
             ))
         }
         (None, _) if state.checklist.is_some() => {
@@ -4302,6 +4314,49 @@ mod tests {
         assert!(screen.contains("│> BBB-1 "), "{screen}");
         // 家系はタブを変えても持ち、タブ名の数も出したまま。
         assert!(screen.contains(" リンク - 親子 1/3 - 関連 ─"), "{screen}");
+    }
+
+    #[test]
+    fn family_tab_guides_a_and_the_add_child_form_shows_the_parent_key_in_the_title() {
+        let mut state = state_with_detail(true, "リンクなし");
+        let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
+        state.detail.relations = IssueRelations {
+            parent: Fetched::Loaded(None),
+            children: Fetched::Loaded(vec![IssueRow {
+                id: 12,
+                key: "AAA-12".to_string(),
+                parent_issue_id: Some(1),
+                ..row
+            }]),
+            related: Fetched::Loaded(Vec::new()),
+        };
+        press(&mut state, KeyCode::Char('l'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert_eq!(
+            footer_line(&screen),
+            " ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了",
+            "{screen}"
+        );
+        // 親子のタブだけ a を案内する（100 列に収まる）。
+        press(&mut state, KeyCode::Char(']'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let footer = footer_line(&screen);
+        assert_eq!(
+            footer, " ↑↓選択 []タブ Enter開く a子課題追加 Esc閉じる Ctrl+C終了",
+            "{screen}"
+        );
+        assert!(Span::raw(footer).width() <= usize::from(MIN_WIDTH));
+        // 子の行で a を押すと、ポップアップの上に重ねた作成のフォームの枠に親のキー。
+        press(&mut state, KeyCode::Char('j'));
+        press(&mut state, KeyCode::Char('a'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" 課題の作成 AAA 親 AAA-12 "), "{screen}");
+        assert!(state.links.is_some());
+        // 取消すると親子のタブに戻る。
+        press(&mut state, KeyCode::Esc);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(!screen.contains(" 課題の作成 "), "{screen}");
+        assert!(screen.contains("│>     AAA-12 "), "{screen}");
     }
 
     #[test]

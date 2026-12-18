@@ -2867,3 +2867,84 @@ Q3〜Q5 で課題が作られていないことは、run の終わりに `$TAG` 
 - 実行できるのは親子課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
 - 作る課題は Q1 と Q2 の2件だけ。失敗したケースを直して再実行するときは新しい run にする（Q3〜Q5 は課題を作らないので同じ run で再実行してよい）。
 - 数字だけの値で親を取得しないこと、親を取得できなければ `POST /issues` を送らないことは、要求の数を実物で観測できないので、`src/bin/bl-cli.rs` の `run_create` のコードで確かめる。
+
+## Work Item #88: 親子のタブの `a` で子課題を追加する
+
+- 担当: A1、A2、R1、R3、R4、Z は Agent（Worker が実行し、Root が自分で再実行して照合する）。U（truecolor の端末での追加の流れ、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。検証データの探索と期待値は `bl-cli`（プロジェクト、課題の一覧、課題 1 件）と `scripts/api-relations.sh`（子の一覧と関連課題の一覧。GET だけ）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: 親子課題と関連課題が使える有料プランのスペース。なければ BLOCKED。Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。次の検証データがスペースにある（なければ BLOCKED。この節では作らない。プロジェクトの作成と設定の変更はしない）: `subtaskingEnabled` と `grandchildIssueEnabled` が真のプロジェクト `$P` に完了でない最上位の課題 T と、別のプロジェクトの課題と関連している完了でない課題 X。`subtaskingEnabled` が真で `grandchildIssueEnabled` が偽のプロジェクト `$Q` に完了でない子 QC（親も完了でない）。X の関連の別のプロジェクトの課題 Y は完了でない。
+- 書込み: 1 回の run で課題を 2 件だけ作る（T の子 C1、C1 の子 G1。件名の先頭は `[bl-verify] wi88 <STAMP>`）。削除できないので残る。断るケースと R4 の取消では送らない。他の課題、プロジェクトの設定は変更しない。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは `stty rows 25 cols 100` で固定する。
+- 動作（設計書「TUI」>「親子課題と関連課題」の子課題の追加、#88 で決めた細部）: 親子のタブで行を選んで `a` を押すと、その行の課題を親にした作成のフォームがポップアップの上に開く。枠は ` 課題の作成 <課題一覧のプロジェクトキー> 親 <親キー> `（確認・結果の画面も `の確認`・`の結果` で同じ形）。確認の `y` で `parentIssueId` を付けた作成を 1 回送る。結果の画面を `Esc` で閉じると親子のタブに戻り、家系が届くと追加した行に `> `。タブ名と属性の表の `子課題` の総数が 1 増える。追加できない行では送らず、フォームも開かず、最下行に理由（判定の順: 課題一覧と違うプロジェクト「プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してください」、親子課題が無効「このプロジェクトは親子課題が無効なので、子課題を追加できません」、孫の行「孫課題には子課題を追加できません」、孫が無効のプロジェクトの子の行「このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません」）。ポップアップは開いたままで行も変わらない。親子のタブの案内は ` ↑↓選択 []タブ Enter開く a子課題追加 Esc閉じる Ctrl+C終了`。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、pane、FIFO）を行う。ただし `$P` と作業ディレクトリの設定は次で決める:
+
+```sh
+A=$PWD/.pi/skills/verify-project/scripts/api-relations.sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.subtaskingEnabled and .grandchildIssueEnabled)][0].projectKey // empty' "$EV/project-list.stdout")          # 空なら BLOCKED
+Q=$(jq -r '[.items[] | select(.subtaskingEnabled and (.grandchildIssueEnabled | not))][0].projectKey // empty' "$EV/project-list.stdout")  # 空なら BLOCKED
+$R "$EV" issue-list-p "$BL" issue list -p "$P" --status all --limit 100 --json
+$R "$EV" issue-list-q "$BL" issue list -p "$Q" --status all --limit 100 --json
+# T: P の完了でない最上位。QC: Q の完了でない子（親が完了でないこと: "$BL" issue view <親の ID> --json の .status.id != 4）
+T_KEY=$(jq -r '[.items[] | select(.parentIssueId==null and .status.id != 4)][0].issueKey // empty' "$EV/issue-list-p.stdout")   # 空なら BLOCKED
+T_ID=$("$BL" issue view "$T_KEY" --json | jq -r .id)
+QC_KEY=$(jq -r '[.items[] | select(.parentIssueId!=null and .status.id != 4)][0].issueKey // empty' "$EV/issue-list-q.stdout")  # 空なら BLOCKED
+# X: 関連課題に別のプロジェクトの課題があるもの（Work Item #85 の節の X と同じ探し方）
+X_KEY=$(for k in $(jq -r '.items[] | select(.status.id != 4) | .issueKey' "$EV/issue-list-p.stdout"); do
+  "$A" related "$k" | jq -e --arg p "$P" 'any(.[]; (.issueKey | sub("-[0-9]+$"; "")) != $p)' >/dev/null && { echo "$k"; break; }; done)  # 空なら BLOCKED
+TYN=$("$BL" issue-type list -p "$P" --json | jq -r '.items[0].name'); PRN=$("$BL" priority list --json | jq -r '.items[0].name')
+STAMP=$(date +%Y%m%d-%H%M%S); TAG="[bl-verify] wi88 $STAMP"
+"$BL" issue list -p "$P" --status all --limit 1 --json | jq .total > "$EV/total-p-before.txt"
+"$BL" issue list -p "$Q" --status all --limit 1 --json | jq .total > "$EV/total-q-before.txt"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+echo "P=$P Q=$Q T=$T_KEY T_ID=$T_ID QC=$QC_KEY X=$X_KEY STAMP=$STAMP" > "$EV/data.txt"
+```
+
+期待値は、操作の直前に API から計算する。`family`、`rows`、`cursor` は Work Item #86 の節と同じ。`row` と `open_issue` はプロジェクトを引数にとる形にする（課題一覧を `$Q` に切り替えるため）:
+
+```sh
+row() { "$BL" issue list -p "$1" --status all --limit 100 --json | jq --arg k "$2" '[.items[] | select(.status.id != 4) | .issueKey] | index($k)'; }
+open_issue() { hc keys "$TT" esc; sleep 1; hc keys "$TT" g $(n=$(row "$1" "$2"); i=0; while [ "$i" -lt "$n" ]; do printf 'down '; i=$((i+1)); done) enter; sleep 4; }
+# children_total <ID>: 課題より下の子と孫の数（属性の表の子課題の総数）
+children_total() { "$A" children "$1" | jq '[.[] | 1 + (.childIssueSummary.total // 0)] | add // 0'; }
+# select_row <期待の名前> <キー>: 親子のタブのカーソルを、期待（family の出力）の中の <キー> の行へ動かす（開き直した直後は開いている課題の行にある）
+select_row() { n=$(grep -v '^tab' "$EV/$1.expect" | grep -n " $2\$" | cut -d: -f1); o=$(grep -v '^tab' "$EV/$1.expect" | grep -n ' ● ' | cut -d: -f1)
+  d=$((n-o)); k=down; [ "$d" -lt 0 ] && { k=up; d=$((-d)); }; i=0; while [ "$i" -lt "$d" ]; do hc keys "$TT" "$k" >/dev/null; i=$((i+1)); done; sleep 1; }
+# add_child <ケース> <件名の末尾>: a でフォームを開き、件名・種別と優先度（先頭）を入れて確認し、y で送る。作ったキーを echo（hc の出力は捨てる。戻り値に混ざるため）
+add_child() { hc keys "$TT" a >/dev/null; sleep 3; "$S" "$EV" "$1-form" "$TT" >/dev/null
+  hc send "$TT" "$TAG $2" >/dev/null; sleep 1; hc keys "$TT" tab space tab space >/dev/null; sleep 1; hc keys "$TT" enter >/dev/null; sleep 1; "$S" "$EV" "$1-confirm" "$TT" >/dev/null
+  hc keys "$TT" y >/dev/null; sleep 4; "$S" "$EV" "$1-result" "$TT" >/dev/null
+  perl -Mutf8 -CSD -ne 'print "$1\n" if /作成しました: (\S+)/' "$EV/$1-result.screen" | head -1; }
+```
+
+### A・R. 操作と期待結果
+
+開いた詳細のタイトルが目的の課題キーであることを先に確かめる（違えば行を数え直す）。親子のタブを出した後は、家系が届くまで 3 秒待って画面を読む（「取得中」なら 3 秒待って読み直す）。
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| A1 子の追加 | `family a1 "$T_KEY"`、`children_total "$T_ID"`（前の数）。`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `open_issue "$P" "$T_KEY"`、`a1a-detail`。`hc keys "$TT" l`（起動直後はリンクのタブ）、`hc keys "$TT" ']'`、3秒後に `a1c-family`。`C1=$(add_child a1 子)`（T の行で `a`）。`family a1h "$T_KEY"`。`hc keys "$TT" esc`、2秒後に `a1h-back`。`$R "$EV" c1-view "$BL" issue view "$C1" --json`。`hc keys "$TT" esc`、1秒後に `a1i-attributes` | a1c: `a1.expect` と一致、最下行が ` ↑↓選択 []タブ Enter開く a子課題追加 Esc閉じる Ctrl+C終了`。a1-form、a1-confirm、a1-result の枠のタイトルが ` 課題の作成 $P 親 $T_KEY `、` 課題の作成の確認 $P 親 $T_KEY `、` 課題の作成の結果 $P 親 $T_KEY `。a1-result に `作成しました: $C1`。a1h-back: フォームが閉じて親子のタブ。`a1h.expect` と一致（$C1 は字下げ 1 段）、タブ名の総数が a1 の +1、`> ` は $C1。a1i: 属性の表の `子課題` の総数が a1a の +1 で、`children_total` の後の数と同じ。c1-view の `parentIssueId` が `$T_ID` | `diff "$EV/a1h.expect" <(rows a1h-back)`、`[ "$(cursor a1h-back)" = "$C1" ]`、`jq -e --argjson t "$T_ID" --arg s "$TAG 子" '.parentIssueId==$t and .summary==$s' "$EV/c1-view.stdout"`、`grep -o '子課題 *[^ │]*'` を a1a と a1i で |
+| A2 孫の追加 | `C1_ID=$(jq -r .id "$EV/c1-view.stdout")`。`hc keys "$TT" l`、2秒後に `select_row a1h "$C1"`、`a2b-select`。`G1=$(add_child a2 孫)`。`family a2f "$T_KEY"`。`hc keys "$TT" esc`、2秒後に `a2f-back`。`$R "$EV" g1-view "$BL" issue view "$G1" --json`。`hc keys "$TT" esc`、1秒後に `a2g-attributes` | a2b: `> ` が $C1。a2-form の枠が ` 課題の作成 $P 親 $C1 `。a2f-back: `a2f.expect` と一致（$G1 は字下げ 2 段）、タブ名の総数がさらに +1、`> ` は $G1。a2g: `子課題` の総数が a1i の +1。g1-view の `parentIssueId` が `$C1_ID` | A1 と同じ（`$G1`、`$C1_ID`、`$TAG 孫`） |
+| R3 孫の行 | `hc keys "$TT" l`、2秒後に `select_row a2f "$G1"`。`hc keys "$TT" a`、2秒後に `r3b-refused` | 枠に「課題の作成」がない（フォームが開かない）。ポップアップは開いたまま（タブ名がある）、`> ` は $G1 のまま。最下行 ` 孫課題には子課題を追加できません` | `grep -c 課題の作成` が 0、`tail -1`、`cursor` |
+| R1 別のプロジェクトの課題の行 | `hc keys "$TT" esc`、`open_issue "$P" "$X_KEY"`、`r1a-detail`。`"$A" related "$X_KEY" > "$EV/r1-related.json"`、`I=$(jq -r --arg p "$P" '[.[].issueKey \| sub("-[0-9]+$"; "") != $p] \| index(true)' "$EV/r1-related.json")`、`Y=$(jq -r --argjson i "$I" '.[$i].issueKey' "$EV/r1-related.json")`。`hc keys "$TT" l` に、関連のタブまで `]` か `[`（前のタブの記憶による）、`down` を `$I` 回と `enter`、4秒後に `r1c-followed`。`family r1d "$Y"`。`hc keys "$TT" l` に親子のタブまで `[`、3秒後に `r1d-family`。`hc keys "$TT" a`、2秒後に `r1e-refused` | r1c: 「詳細 $Y」、最下行に `BS戻る`、ヘッダーのプロジェクトは `($P)` のまま。r1d: `r1d.expect` と一致。r1e: フォームが開かず、ポップアップは開いたまま、行はそのまま。最下行が ` プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してく` まで（文は表示幅 105 列で、100 列の端末では最下行で切れる。下の注意） | `diff "$EV/r1d.expect" <(rows r1d-family)`、`grep -c 課題の作成` が 0、`tail -1` が上の文の先頭から始まる |
+| R4 孫が無効のプロジェクトの子の行 | `hc keys "$TT" esc`、1秒後に `hc keys "$TT" shift+p`、3秒後にプロジェクトのキー `$Q` を小文字で 1 文字ずつ `hc keys`（絞り込み）、`r4b-filtered`（`> ` が `($Q)` の行）、`hc keys "$TT" enter`、4秒後に `r4c-list-q`。`family r4 "$QC_KEY"`。一覧で `g` と `row "$Q" "$QC_KEY"` の数の `down` と `enter`、4秒後に `r4d-detail`。`hc keys "$TT" l`、3秒後に `r4e-family`。`hc keys "$TT" a`、2秒後に `r4f-refused` | r4c: ヘッダーと一覧が `$Q`。r4e: `r4.expect` と一致、`> ` は QC（字下げ 1 段）。r4f: フォームが開かず、ポップアップは開いたまま、`> ` は QC のまま。最下行 ` このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません`。参考に `hc keys "$TT" up a`、3秒後に `r4g-top-opens`（最上位の行ではフォームが開き、枠が ` 課題の作成 $Q 親 <最上位のキー> `）、`hc keys "$TT" esc`、1秒後に `r4h-cancel`（何も入れていないので破棄の確認なしで閉じ、`> ` は最上位の行のまま。送らない） | `diff "$EV/r4.expect" <(rows r4e-family)`、`grep -c 課題の作成`、`tail -1`、`cursor` |
+| Z 終了と件数 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`z-after-q`。`$P` と `$Q` の総数を `total-*-after.txt` に。`$R "$EV" tag-count "$BL" issue list -p "$P" "wi88 $STAMP" --status all --json` | `bl exit=0`。`$P` の総数が前 +2、`$Q` の総数が前と同じ（断ったケースと R4 の取消で課題が増えていない）。tag-count の `.total` が 2（C1 と G1） | `paste` で前後を比べる。tag-count が 2 未満なら検索の遅れなので 30 秒あけて最大 3 回まで再実行し record に書く（Work Item #87 の節と同じ。総数の前後比較が主） |
+| U 利用者の端末（ユーザー） | ユーザーが truecolor の端末で、有料プランのスペースの課題の親子のタブから子と孫を追加し、断る行で `a` を押す | 追加の流れ（枠の親のキー、結果の画面から親子のタブに戻り追加した行が選ばれる、タブ名と属性の表の数）と、断る文が読める。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。作った C1、G1 は残る。
+
+### 証拠
+
+`*.screen`、`*.expect`、`*.shown`、`*-issue.json`、`*-top.json`、`*-children.json`、`*-grandchildren.json`、`c1-view.*`、`g1-view.*`、`project-list.*`、`issue-list-*.*`、`r1-related.json`、`total-*.txt`、`tag-count.*`、`data.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー（T、QC、X、Y、作った C1 と G1）、作った課題の数、各ケースの期待と観測、429 の有無、未確認の範囲を書く。
+
+### 注意
+
+- 実行できるのは親子課題と関連課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
+- 作る課題は C1 と G1 の 2 件だけ。失敗したケースを直して再実行するときは新しい run にする（課題が増えるのは受け入れる）。
+- (1) の文は表示幅 105 列で、100 列の端末の最下行では末尾が切れる（既知の制限。ユーザー判断で文は変えない）。実動作は切れる手前までの先頭部分で照合し、全文は自動テストが保証する。
+- 親子課題が無効のプロジェクトはスペースにないので、自動テストだけ。結果不明・実施済み（取り直して `a` を押した行のまま）、未実施（フォームへ戻り取り直さない）、取り直し中にカーソルが 0 に抑えられても戻ること、別の課題を開いたら選ぶ行を捨てること、`c` の作成は親を送らないことも、実物で起こせないので自動テストが保証する: 判定は `tui::state::tests::add_child_refusal_refuses_a_row_of_another_project_first`、`add_child_refusal_refuses_any_row_when_subtasking_is_disabled`、`add_child_refusal_refuses_a_grandchild_row`、`add_child_refusal_refuses_a_child_row_when_grandchildren_are_disabled`、`add_child_refusal_allows_the_top_row_and_a_child_row_with_grandchildren_enabled`。状態の遷移は `add_child_opens_the_create_form_over_the_family_tab_with_the_row_as_the_parent`、`add_child_success_refreshes_the_detail_and_selects_the_created_row_when_the_family_arrives`、`add_child_result_unknown_or_performed_refreshes_and_keeps_the_row_where_a_was_pressed`、`add_child_not_performed_returns_to_the_form_without_refreshing`、`add_child_cancel_keeps_the_row_where_a_was_pressed`、`add_child_is_refused_on_rows_that_cannot_have_a_child_without_a_request`、`add_child_does_nothing_without_family_rows_or_on_other_tabs`、`add_child_row_key_to_select_is_discarded_when_another_issue_opens`、`create_with_c_has_no_parent`。描画（枠のタイトル、案内）は `tui::view::tests::family_tab_guides_a_and_the_add_child_form_shows_the_parent_key_in_the_title`。`POST /issues` の `parentIssueId` は `src/bin/bl.rs` の `create_issue`（form のテストの形がないので、コードと A1・A2 の `parentIssueId` で確かめる）。

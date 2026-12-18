@@ -670,6 +670,9 @@ fn create_issue(client: &Client, issue: &NewIssue) -> Result<String, WriteFailur
     for id in &issue.milestone_ids {
         form.push(("milestoneId[]", id.to_string()));
     }
+    if let Some(id) = issue.parent_issue_id {
+        form.push(("parentIssueId", id.to_string()));
+    }
     written_key(client.post_form("/issues", &form), "作成")
 }
 
