@@ -918,6 +918,8 @@ pub struct IssueDetail {
     pub status: String,
     /// 状態の色（`#rrggbb`）。
     pub status_color: String,
+    /// 状態の ID。親子のタブの開いている課題の行の完了（`DONE_STATUS_ID`）の判定に使う。
+    pub status_id: Option<u64>,
     pub priority: String,
     /// 優先度の ID。矢印の判定に使う。
     pub priority_id: Option<u64>,
@@ -1025,12 +1027,79 @@ pub struct BodyLink {
     pub label: Option<String>,
 }
 
-/// リンクの一覧のポップアップ（`l`）。開いている間、キーはポップアップが受け取る。
+/// `l` のポップアップのタブ。`]` で次、`[` で前のタブへ巡回する。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LinkTab {
+    /// フォーカスのある側の本文のリンクと画像。
+    #[default]
+    Links,
+    /// 開いている課題の親と直下の子。
+    Family,
+    /// 開いている課題の関連課題。
+    Related,
+}
+
+impl LinkTab {
+    pub const ORDER: [LinkTab; 3] = [LinkTab::Links, LinkTab::Family, LinkTab::Related];
+
+    /// 枠の上に出すタブ名。
+    pub fn name(self) -> &'static str {
+        match self {
+            LinkTab::Links => "リンク",
+            LinkTab::Family => "親子",
+            LinkTab::Related => "関連",
+        }
+    }
+
+    /// `step` 個先（負なら前）のタブ。端では反対の端へ巡回する。
+    fn shifted(self, step: isize) -> LinkTab {
+        let n = Self::ORDER.len() as isize;
+        let index = Self::ORDER.iter().position(|&t| t == self).unwrap_or(0) as isize;
+        Self::ORDER[(index + step).rem_euclid(n) as usize]
+    }
+}
+
+/// `l` のポップアップ。開いている間、キーはポップアップが受け取る。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkPopup {
+    /// 今のタブ。
+    pub tab: LinkTab,
+    /// リンクのタブの行（開いたときのフォーカスのある側の本文のリンク）。
     pub links: Vec<BodyLink>,
-    /// 選択位置。
+    /// 今のタブの選択位置。親子と関連のタブは行の数が届いて変わりうるので、使うときに最後の行で抑える。
     pub cursor: usize,
+}
+
+/// 親子と関連のタブの1行。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelationRow {
+    pub key: String,
+    pub status: String,
+    /// 状態の ID。完了（`DONE_STATUS_ID`）の行を灰色にする。
+    pub status_id: Option<u64>,
+    pub assignee: String,
+    /// 期限日。API の値のまま、ないときは空文字。
+    pub due_date: String,
+    pub summary: String,
+    /// 字下げの段（1 段 2 桁）。
+    pub depth: usize,
+    /// 開いている課題自身の行か（`Enter` で何もしない）。
+    pub opened: bool,
+}
+
+impl RelationRow {
+    fn from_issue(issue: &IssueRow, depth: usize) -> RelationRow {
+        RelationRow {
+            key: issue.key.clone(),
+            status: issue.status.clone(),
+            status_id: issue.status_id,
+            assignee: issue.assignee.clone(),
+            due_date: issue.due_date.clone(),
+            summary: issue.summary.clone(),
+            depth,
+            opened: false,
+        }
+    }
 }
 
 /// 課題の本文のチェック項目（`t` のポップアップの 1 行）。`markdown::body_tasks` が返す。
@@ -1184,7 +1253,7 @@ pub const DETAIL_COMMON_HELP: &[HelpKey] = &[
     help_key(
         KeyCode::Char('l'),
         "l",
-        "フォーカスのある側の本文のリンクの一覧を開く",
+        "リンク・親子・関連のポップアップを開く",
     ),
     help_key(
         KeyCode::Char('t'),
@@ -1857,8 +1926,10 @@ pub struct State {
     pub history: Vec<String>,
     /// 送信中の、課題をたどる詳細の要求。
     pub follow: Option<Follow>,
-    /// 開いているリンクの一覧のポップアップ。
+    /// 開いている `l` のポップアップ。
     pub links: Option<LinkPopup>,
+    /// `l` のポップアップで最後に見ていたタブ。次に開くときこのタブから出す（起動中だけ覚える）。
+    pub link_tab: LinkTab,
     /// 開いているチェックリストのポップアップ。
     pub checklist: Option<ChecklistPopup>,
     /// 開いているキーのヘルプのポップアップ。
@@ -1911,6 +1982,7 @@ impl State {
             history: Vec::new(),
             follow: None,
             links: None,
+            link_tab: LinkTab::default(),
             checklist: None,
             help: None,
             images: BodyImages::default(),
@@ -3207,8 +3279,8 @@ impl State {
         self.projects.iter().map(|p| p.key.as_str()).collect()
     }
 
-    /// フォーカスのある側（課題の本文か、表示中のコメントの本文）のリンクの一覧を開く。本文が未取得なら何もしない。
-    /// リンクがなければ開かずに下の行で知らせる。
+    /// `l` のポップアップを、最後に見ていたタブで開く。リンクのタブはフォーカスのある側（課題の本文か、
+    /// 表示中のコメントの本文）のリンク。本文が未取得なら何もしない。リンクがなくても開く。
     fn open_links(&mut self) -> Vec<Effect> {
         let Some(opened) = self.opened.as_deref() else {
             return Vec::new();
@@ -3237,25 +3309,119 @@ impl State {
             opened,
             attachments,
         );
-        if links.is_empty() {
-            self.notice = Some("リンクがありません".to_string());
-        } else {
-            self.links = Some(LinkPopup { links, cursor: 0 });
-        }
+        self.links = Some(LinkPopup {
+            tab: self.link_tab,
+            links,
+            cursor: 0,
+        });
         Vec::new()
     }
 
-    /// リンクの一覧のポップアップのキー。
+    /// 親子か関連のタブの行（開いている課題のもの。フォーカスによらない）。届く前は `Loading`、どれかの取得に
+    /// 失敗したら `Failed`。関連は API が返した順。親子は、親（あれば）、開いている課題、直下の子を字下げして並べる
+    /// （家系の全体はまだ出さない）。リンクのタブは空。
+    pub fn relation_rows(&self, tab: LinkTab) -> Fetched<Vec<RelationRow>> {
+        let relations = &self.detail.relations;
+        match tab {
+            LinkTab::Links => Fetched::Loaded(Vec::new()),
+            LinkTab::Related => match &relations.related {
+                Fetched::Loading => Fetched::Loading,
+                Fetched::Failed => Fetched::Failed,
+                Fetched::Loaded(related) => Fetched::Loaded(
+                    related
+                        .iter()
+                        .map(|r| RelationRow::from_issue(r, 0))
+                        .collect(),
+                ),
+            },
+            LinkTab::Family => {
+                let opened = self.opened.as_deref();
+                let detail = self
+                    .detail
+                    .shown
+                    .as_ref()
+                    .filter(|d| Some(d.key.as_str()) == opened);
+                let (Some(detail), Fetched::Loaded(parent), Fetched::Loaded(children)) =
+                    (detail, &relations.parent, &relations.children)
+                else {
+                    let failed = matches!(relations.parent, Fetched::Failed)
+                        || matches!(relations.children, Fetched::Failed);
+                    return if failed {
+                        Fetched::Failed
+                    } else {
+                        Fetched::Loading
+                    };
+                };
+                let mut rows = Vec::new();
+                if let Some(parent) = parent {
+                    rows.push(RelationRow::from_issue(parent, 0));
+                }
+                let depth = rows.len();
+                rows.push(RelationRow {
+                    key: detail.key.clone(),
+                    status: detail.status.clone(),
+                    status_id: detail.status_id,
+                    assignee: detail.assignee.clone(),
+                    due_date: detail.due_date.clone(),
+                    summary: detail.summary.clone(),
+                    depth,
+                    opened: true,
+                });
+                rows.extend(
+                    children
+                        .iter()
+                        .map(|c| RelationRow::from_issue(c, depth + 1)),
+                );
+                Fetched::Loaded(rows)
+            }
+        }
+    }
+
+    /// `l` のポップアップの今のタブの行数（届く前と失敗は 0）。
+    fn link_popup_rows(&self, popup: &LinkPopup) -> usize {
+        match popup.tab {
+            LinkTab::Links => popup.links.len(),
+            tab => match self.relation_rows(tab) {
+                Fetched::Loaded(rows) => rows.len(),
+                Fetched::Loading | Fetched::Failed => 0,
+            },
+        }
+    }
+
+    /// `l` のポップアップのキー。`[` `]` でタブを巡回し（選択は先頭へ）、親子と関連の行の `Enter` は本文の課題の
+    /// リンクと同じ経路でたどる（開いている課題自身の行は何もしない）。`d` はリンクのタブの添付の画像の行だけ。
     fn on_links_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(rows) = self.links.as_ref().map(|p| self.link_popup_rows(p)) else {
+            return Vec::new();
+        };
         let Some(popup) = self.links.as_mut() else {
             return Vec::new();
         };
-        let last = popup.links.len().saturating_sub(1);
+        let last = rows.saturating_sub(1);
+        popup.cursor = popup.cursor.min(last);
         self.notice = None;
         match key.code {
             KeyCode::Down | KeyCode::Char('j') => popup.cursor = (popup.cursor + 1).min(last),
             KeyCode::Up | KeyCode::Char('k') => popup.cursor = popup.cursor.saturating_sub(1),
             KeyCode::Esc => self.links = None,
+            KeyCode::Char(c @ ('[' | ']')) => {
+                popup.tab = popup.tab.shifted(if c == ']' { 1 } else { -1 });
+                popup.cursor = 0;
+                self.link_tab = popup.tab;
+            }
+            KeyCode::Enter if popup.tab != LinkTab::Links => {
+                let tab = popup.tab;
+                let cursor = popup.cursor;
+                let row = match self.relation_rows(tab) {
+                    Fetched::Loaded(rows) => rows.into_iter().nth(cursor),
+                    Fetched::Loading | Fetched::Failed => None,
+                };
+                if let Some(row) = row.filter(|r| !r.opened) {
+                    self.links = None;
+                    return self.follow_issue(row.key, false);
+                }
+            }
+            KeyCode::Char('d') if popup.tab != LinkTab::Links => {}
             // 添付の画像の行だけ保存する。ポップアップは開いたまま。
             KeyCode::Char('d') => {
                 if let Some(LinkTarget::Attachment { id, name }) =
@@ -3266,6 +3432,7 @@ impl State {
                     return vec![Effect::DownloadAttachment { key, id, name }];
                 }
             }
+            KeyCode::Enter if popup.links.is_empty() => {}
             KeyCode::Enter => {
                 let link = popup.links.get(popup.cursor).cloned();
                 self.links = None;
@@ -3936,6 +4103,7 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
         issue_type_color: color("issueType"),
         status: name(issue, "status"),
         status_color: color("status"),
+        status_id: id("status"),
         priority: name(issue, "priority"),
         priority_id: id("priority"),
         assignee: name(issue, "assignee"),
@@ -5113,6 +5281,7 @@ mod tests {
             issue_type_color: "#7ea800".to_string(),
             status: "未対応".to_string(),
             status_color: "#ed8077".to_string(),
+            status_id: Some(1),
             priority: "中".to_string(),
             priority_id: Some(3),
             assignee: String::new(),
@@ -6815,16 +6984,22 @@ mod tests {
     }
 
     #[test]
-    fn link_popup_is_not_opened_without_links_or_before_the_body_arrives() {
+    fn link_popup_opens_without_links_but_not_before_the_body_arrives() {
         let mut state = with_linked_issue("リンクなし a@example.com `AAA-0` ISO-9001", "");
         state.update(char_key('l'));
-        assert!(state.links.is_none());
-        assert_eq!(state.notice.as_deref(), Some("リンクがありません"));
+        let popup = state.links.clone().unwrap();
+        assert_eq!((popup.tab, popup.links.len()), (LinkTab::Links, 0));
+        assert_eq!(state.notice, None);
+        // 行がないので Enter と d は何もしない。
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert_eq!(state.update(char_key('d')), Vec::new());
+        assert!(state.links.is_some());
+        state.update(key(KeyCode::Esc));
         // 変更履歴だけのコメントも同じ。
         state.update(key(KeyCode::Tab));
         state.update(char_key('l'));
-        assert!(state.links.is_none());
-        assert_eq!(state.notice.as_deref(), Some("リンクがありません"));
+        assert!(state.links.as_ref().is_some_and(|p| p.links.is_empty()));
+        assert_eq!(state.notice, None);
 
         // 本文が未取得（取得中）なら何もしない。
         let mut state = with_three_issues();
@@ -6836,6 +7011,200 @@ mod tests {
         state.update(key(KeyCode::Esc));
         assert_eq!(state.update(char_key('l')), Vec::new());
         assert!(state.links.is_none());
+    }
+
+    /// 開いている課題の親子・関連の取得の結果を届ける。
+    fn relations_loaded(state: &mut State, relations: IssueRelations) {
+        let target = state.detail.relations_pending.clone().unwrap();
+        state.update(Msg::IssueRelationsLoaded { target, relations });
+    }
+
+    #[test]
+    fn link_popup_switches_tabs_with_brackets_and_reopens_on_the_last_tab() {
+        let mut state = with_linked_issue("AAA-2 AAA-0", "");
+        state.update(char_key('l'));
+        state.update(char_key('j'));
+        let tab = |state: &State| state.links.as_ref().map(|p| (p.tab, p.cursor));
+        assert_eq!(tab(&state), Some((LinkTab::Links, 1)));
+        // ] で次、[ で前へ。端では反対の端へ巡回し、選択は先頭へ戻る。
+        state.update(char_key(']'));
+        assert_eq!(tab(&state), Some((LinkTab::Family, 0)));
+        state.update(char_key(']'));
+        assert_eq!(tab(&state), Some((LinkTab::Related, 0)));
+        state.update(char_key(']'));
+        assert_eq!(tab(&state), Some((LinkTab::Links, 0)));
+        state.update(char_key('['));
+        assert_eq!(tab(&state), Some((LinkTab::Related, 0)));
+        // 閉じて開き直すと最後のタブから（選択は先頭）。フォーカスを変えても、別の課題へたどっても同じ。
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('l'));
+        assert_eq!(tab(&state), Some((LinkTab::Related, 0)));
+        state.update(char_key('['));
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Tab));
+        let target = detail_target_of(&state.follow_issue("AAA-2".to_string(), false));
+        followed(&mut state, target);
+        state.update(char_key('l'));
+        assert_eq!(tab(&state), Some((LinkTab::Family, 0)));
+    }
+
+    #[test]
+    fn relation_rows_are_loading_until_the_relations_arrive_and_failed_after_a_failure() {
+        let mut state = with_linked_issue("本文", "");
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Loading);
+        assert_eq!(state.relation_rows(LinkTab::Related), Fetched::Loading);
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                parent: Fetched::Loaded(None),
+                children: Fetched::Failed,
+                related: Fetched::Loaded(Vec::new()),
+            },
+        );
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Failed);
+        assert_eq!(
+            state.relation_rows(LinkTab::Related),
+            Fetched::Loaded(Vec::new())
+        );
+        // 行がないタブでも Enter は何もしない。
+        state.update(char_key('l'));
+        state.update(char_key('['));
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert!(state.links.is_some());
+    }
+
+    #[test]
+    fn family_tab_lists_the_parent_the_opened_issue_and_its_children_with_indents() {
+        let mut state = with_linked_issue("本文", "");
+        let mut parent = rows("PPP", 1).remove(0);
+        parent.status_id = Some(DONE_STATUS_ID);
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                parent: Fetched::Loaded(Some(parent)),
+                children: Fetched::Loaded(rows("CCC", 2)),
+                related: Fetched::Loaded(Vec::new()),
+            },
+        );
+        let Fetched::Loaded(family) = state.relation_rows(LinkTab::Family) else {
+            panic!("{:?}", state.relation_rows(LinkTab::Family));
+        };
+        let shape: Vec<(&str, usize, bool, Option<u64>)> = family
+            .iter()
+            .map(|r| (r.key.as_str(), r.depth, r.opened, r.status_id))
+            .collect();
+        assert_eq!(
+            shape,
+            [
+                ("PPP-0", 0, false, Some(DONE_STATUS_ID)),
+                ("AAA-1", 1, true, Some(1)),
+                ("CCC-0", 2, false, Some(1)),
+                ("CCC-1", 2, false, Some(1)),
+            ]
+        );
+        // 親がなければ開いている課題が字下げなし、子が 1 段。
+        relations_loaded_again(&mut state);
+        let Fetched::Loaded(family) = state.relation_rows(LinkTab::Family) else {
+            panic!();
+        };
+        let depths: Vec<usize> = family.iter().map(|r| r.depth).collect();
+        assert_eq!(depths, [0, 1, 1]);
+
+        // 開いている課題自身の行の Enter は何もしない。子の行はたどる。
+        state.update(char_key('l'));
+        state.update(char_key(']'));
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert!(state.links.is_some());
+        state.update(char_key('j'));
+        let target = detail_target_of(&state.update(key(KeyCode::Enter)));
+        assert_eq!(target.key, "CCC-0");
+        assert!(state.links.is_none());
+    }
+
+    /// 詳細を取り直し、親なし・子 2 件の取得の結果を届ける。
+    fn relations_loaded_again(state: &mut State) {
+        let effects = state.update(char_key('r'));
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("AAA-1")),
+        });
+        relations_loaded(
+            state,
+            IssueRelations {
+                parent: Fetched::Loaded(None),
+                children: Fetched::Loaded(rows("CCC", 2)),
+                related: Fetched::Loaded(Vec::new()),
+            },
+        );
+    }
+
+    #[test]
+    fn related_tab_rows_follow_like_body_links_and_backspace_goes_back() {
+        let mut state = with_linked_issue("![image][a.png]", "");
+        state.detail.shown.as_mut().unwrap().attachments = vec![Attachment {
+            id: 21,
+            name: "a.png".to_string(),
+            size: 10,
+        }];
+        let mut related = rows("BBB", 1);
+        related.extend(rows("AAA", 1));
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                related: Fetched::Loaded(related),
+                ..loaded_relations()
+            },
+        );
+        // API が返した順（別のプロジェクトの課題も）。
+        let Fetched::Loaded(shown) = state.relation_rows(LinkTab::Related) else {
+            panic!();
+        };
+        let keys: Vec<&str> = shown.iter().map(|r| r.key.as_str()).collect();
+        assert_eq!(keys, ["BBB-0", "AAA-0"]);
+
+        // リンクのタブの添付の画像の行では d で保存する。他のタブでは何もしない。
+        state.update(char_key('l'));
+        assert!(matches!(
+            state.update(char_key('d')).as_slice(),
+            [Effect::DownloadAttachment { .. }]
+        ));
+        state.update(char_key(']'));
+        assert_eq!(state.update(char_key('d')), Vec::new());
+        state.update(char_key(']'));
+        assert_eq!(state.update(char_key('d')), Vec::new());
+        assert!(state.links.is_some());
+
+        // Enter で本文のリンクと同じ経路でたどり、Backspace で戻る。
+        let target = detail_target_of(&state.update(key(KeyCode::Enter)));
+        assert_eq!(target.key, "BBB-0");
+        assert!(state.links.is_none());
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+        followed(&mut state, target);
+        assert_eq!(state.opened.as_deref(), Some("BBB-0"));
+        assert_eq!(state.history, ["AAA-1"]);
+        let back = detail_target_of(&state.update(key(KeyCode::Backspace)));
+        assert_eq!(back.key, "AAA-1");
+        followed(&mut state, back);
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+        assert!(state.history.is_empty());
+
+        // 開けなければ今の課題に留まってエラーを出す。
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                related: Fetched::Loaded(rows("ZZZ", 1)),
+                ..loaded_relations()
+            },
+        );
+        state.update(char_key('l'));
+        let target = detail_target_of(&state.update(key(KeyCode::Enter)));
+        state.update(Msg::IssueDetailLoaded {
+            target,
+            result: Err("課題が見つかりません".to_string()),
+        });
+        assert_eq!(state.opened.as_deref(), Some("AAA-1"));
+        assert_eq!(state.error.as_deref(), Some("課題が見つかりません"));
     }
 
     #[test]
