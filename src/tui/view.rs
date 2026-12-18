@@ -15,10 +15,10 @@ use time::format_description::well_known::Rfc3339;
 use super::markdown::{DONE_TEXT, check_span, markdown_text};
 use super::state::{
     BodyLink, Candidate, ChangeTag, ChecklistPopup, ChecklistStage, Comment, CommentChange,
-    CreateCandidates, CreateField, CreateForm, CreateResult, CreateStage, Fetched, Focus,
-    FormTarget, HelpPopup, IssueDetail, IssueRelations, IssueRow, LinkPopup, LinkTarget,
-    ListColumns, NewIssue, Project, ReadyImage, SearchDialog, SearchField, State,
-    child_issue_progress, help_keys,
+    CreateCandidates, CreateField, CreateForm, CreateResult, CreateStage, DONE_STATUS_ID, Fetched,
+    Focus, FormTarget, HelpPopup, IssueDetail, IssueRelations, IssueRow, LinkPopup, LinkTab,
+    LinkTarget, ListColumns, NewIssue, Project, ReadyImage, RelationRow, SearchDialog, SearchField,
+    State, child_issue_progress, help_keys,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -102,7 +102,7 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         draw_projects(frame, state, body, &style);
     }
     if let Some(popup) = &state.links {
-        draw_links(frame, popup, body, &style);
+        draw_links(frame, state, popup, body, &style, color);
     }
     if let Some(popup) = &state.checklist {
         draw_checklist(frame, popup, body, &style, color);
@@ -1015,33 +1015,98 @@ fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
     frame.render_stateful_widget(list, list_area, &mut list_state);
 }
 
-/// リンクの一覧のポップアップ（`l`）。本文の領域の中央に重ねる。課題は課題キー、URL は URL、`[文字](URL)` は `文字 (URL)`、画像は `画像: …`。
-/// 他人が書いた文字列なので無害化して 1 行にし、幅に入らなければ末尾を `…` にする。
-fn draw_links(frame: &mut Frame, popup: &LinkPopup, body: Rect, style: &Styles) {
-    let rows = u16::try_from(popup.links.len()).unwrap_or(u16::MAX);
+/// `l` のポップアップ。本文の領域の中央に重ね、枠の上にタブ名を並べて今のタブを反転で示す。
+/// リンクのタブは、課題は課題キー、URL は URL、`[文字](URL)` は `文字 (URL)`、画像は `画像: …`。親子と関連のタブは
+/// `relation_line` の行。他人が書いた文字列なので無害化して 1 行にし、幅に入らなければ末尾を `…` にする。
+/// 行がなければ「ありません」、届く前は「取得中」、取得に失敗したら「取得できませんでした」。
+/// 高さはタブや状態によらず検索のダイアログと同じ（本文の高さ、最大 20 行）にし、タブを切り替えても動かない。
+/// 行が中に入りきらないときだけ、枠の下に `選択の位置/行数` を出す。
+fn draw_links(
+    frame: &mut Frame,
+    state: &State,
+    popup: &LinkPopup,
+    body: Rect,
+    style: &Styles,
+    color: bool,
+) {
+    let dialog = dialog_width(body);
+    // 枠（左右）と選択の記号（`> `）の幅を除いた幅。
+    let width = dialog.saturating_sub(4);
+    let items: Result<Vec<ListItem>, &str> = match popup.tab {
+        LinkTab::Links => Ok(popup
+            .links
+            .iter()
+            .map(|link| ListItem::new(ellipsis(&link_label(link), width)))
+            .collect()),
+        tab => match state.relation_rows(tab) {
+            Fetched::Loading => Err("取得中"),
+            Fetched::Failed => Err("取得できませんでした"),
+            Fetched::Loaded(rows) => {
+                let key_width = rows
+                    .iter()
+                    .map(|r| Span::raw(one_line(&r.key)).width() + 2 * r.depth)
+                    .max()
+                    .unwrap_or(0);
+                Ok(rows
+                    .iter()
+                    .map(|row| ListItem::new(relation_line(row, key_width, width, color)))
+                    .collect())
+            }
+        },
+    };
+    let items = match items {
+        Ok(items) if items.is_empty() => Err("ありません"),
+        items => items,
+    };
     let area = body.centered(
-        Constraint::Length(dialog_width(body)),
-        Constraint::Length(rows.saturating_add(2).min(body.height)),
+        Constraint::Length(dialog),
+        Constraint::Length(body.height.min(20)),
     );
     clear_popup(frame, area);
-    let block = panel(" リンク ".to_string(), true, style);
+    let mut title = vec![Span::raw(" ")];
+    for (i, tab) in LinkTab::ORDER.into_iter().enumerate() {
+        if i > 0 {
+            title.push(Span::raw(" - "));
+        }
+        if tab == popup.tab {
+            title.push(Span::styled(tab.name(), style.selected));
+        } else {
+            title.push(Span::raw(tab.name()));
+        }
+    }
+    title.push(Span::raw(" "));
+    let mut block = Block::bordered()
+        .title(Line::from(title))
+        .border_style(style.focused);
+    // 枠の上下を除いた行数。
+    let inner_rows = usize::from(area.height.saturating_sub(2));
+    let cursor = match &items {
+        Ok(items) => popup.cursor.min(items.len().saturating_sub(1)),
+        Err(_) => 0,
+    };
+    if let Ok(items) = &items
+        && items.len() > inner_rows
+    {
+        block = block
+            .title_bottom(Line::raw(format!(" {}/{} ", cursor + 1, items.len())).right_aligned());
+    }
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    // 選択の記号（`> `）の幅を除いた幅。
-    let width = inner.width.saturating_sub(2);
-    let items: Vec<ListItem> = popup
-        .links
-        .iter()
-        .map(|link| ListItem::new(ellipsis(&link_label(link), width)))
-        .collect();
-    let mut list_state = ListState::default().with_selected(Some(popup.cursor));
+    let items = match items {
+        Ok(items) => items,
+        Err(message) => {
+            frame.render_widget(Line::raw(format!("  {message}")), inner);
+            return;
+        }
+    };
+    let mut list_state = ListState::default().with_selected(Some(cursor));
     let list = List::new(items)
         .highlight_symbol("> ")
         .highlight_style(style.selected);
     frame.render_stateful_widget(list, inner, &mut list_state);
 }
 
-/// チェックリストのポップアップ（`t`）。リンクの一覧と同じ大きさと位置。行は、切り替えた行の `* `（でなければ空白 2 つ）、
+/// チェックリストのポップアップ（`t`）。リンクの一覧と同じ幅と位置で、高さは行数に合わせる。行は、切り替えた行の `* `（でなければ空白 2 つ）、
 /// 入れ子の字下げ（1 段 2 桁）、切替後の `☐ ` / `☑ `、項目の文字（原文を無害化して 1 行にし、入らなければ末尾を `…`）。
 /// 色ありでは切替後が済みの行の文字を `DONE_TEXT` にする。結果不明・実施済みでは中身を結果の文に替える。
 fn draw_checklist(
@@ -1150,6 +1215,39 @@ fn draw_help(frame: &mut Frame, popup: &HelpPopup, focus: Focus, body: Rect, sty
         .highlight_symbol("> ")
         .highlight_style(style.selected);
     frame.render_stateful_widget(list, inner, &mut list_state);
+}
+
+/// 親子と関連のタブの1行: 字下げ（1 段 2 桁）とキー（合わせて `key_width` 桁に揃える）、状態、担当者、期限日（JST の日付。
+/// なければ `-`）、件名。状態と担当者は列の幅、件名は残りの幅に入らなければ末尾を `…`。
+/// 色ありでは完了（`DONE_STATUS_ID`）の行の文字を `DONE_TEXT` にする。
+fn relation_line(row: &RelationRow, key_width: usize, width: u16, color: bool) -> Line<'static> {
+    let cell = |text: &str, column: u16| {
+        let text = ellipsis(&one_line(text), column);
+        let pad = usize::from(column).saturating_sub(Span::raw(text.as_str()).width());
+        format!("{text}{}", " ".repeat(pad))
+    };
+    let head = format!("{}{}", " ".repeat(2 * row.depth), one_line(&row.key));
+    let pad = key_width.saturating_sub(Span::raw(head.as_str()).width());
+    let text = format!(
+        "{head}{} {} {} {} ",
+        " ".repeat(pad),
+        cell(&row.status, STATUS_WIDTH),
+        cell(&row.assignee, ASSIGNEE_WIDTH),
+        cell(&or_dash(jst_date(&row.due_date)), DATE_WIDTH),
+    );
+    let room = usize::from(width).saturating_sub(Span::raw(text.as_str()).width());
+    let text = format!(
+        "{text}{}",
+        ellipsis(
+            &one_line(&row.summary),
+            u16::try_from(room).unwrap_or(u16::MAX)
+        )
+    );
+    if color && row.status_id == Some(DONE_STATUS_ID) {
+        Line::styled(text, Style::new().fg(DONE_TEXT))
+    } else {
+        Line::raw(text)
+    }
 }
 
 /// リンクの一覧の1行の文字（無害化して 1 行にしたもの）。画像は `画像: <ファイル名>`（添付）か `画像: <URL>`（外部）。
@@ -1940,17 +2038,20 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         (None, Focus::Projects) => Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了"),
         (None, _) if state.links.is_some() => {
             let attachment = state.links.as_ref().is_some_and(|p| {
-                matches!(
-                    p.links.get(p.cursor).map(|l| &l.target),
-                    Some(LinkTarget::Attachment { .. })
-                )
+                p.tab == LinkTab::Links
+                    && matches!(
+                        p.links.get(p.cursor).map(|l| &l.target),
+                        Some(LinkTarget::Attachment { .. })
+                    )
             });
             let download = if attachment {
                 " dダウンロード"
             } else {
                 ""
             };
-            Line::raw(format!(" ↑↓選択 Enter開く{download} Esc閉じる Ctrl+C終了"))
+            Line::raw(format!(
+                " ↑↓選択 []タブ Enter開く{download} Esc閉じる Ctrl+C終了"
+            ))
         }
         (None, _) if state.checklist.is_some() => {
             Line::raw(" ↑↓選択 Space切替 Enter送信 Esc捨てて閉じる Ctrl+C終了")
@@ -2193,6 +2294,7 @@ mod tests {
                 issue_type_color: "#7ea800".to_string(),
                 status: "未対応".to_string(),
                 status_color: "#ed8077".to_string(),
+                status_id: Some(1),
                 priority: "中".to_string(),
                 priority_id: Some(3),
                 assignee: String::new(),
@@ -3163,13 +3265,15 @@ mod tests {
     fn detail_body_keeps_an_undrawn_image_as_text_while_a_popup_is_open() {
         let mut state = state_with_body_image("![image][a.png]\n後の文", 2);
         state.links = Some(LinkPopup {
+            tab: LinkTab::Links,
             links: vec![BodyLink {
                 target: LinkTarget::Url("https://u.example".to_string()),
                 label: None,
             }],
             cursor: 0,
         });
-        let buffer = draw_buffer(&state, 100, 40, true);
+        // リンクのポップアップは本文の領域の中央に 20 行の高さで重なる。本文の先頭の行が上に見えるよう、画面を高くする。
+        let buffer = draw_buffer(&state, 100, 60, true);
         assert!(image_rows(&buffer).is_empty());
         // チェックリストのポップアップの間も同じ。
         let links = state.links.take();
@@ -3187,7 +3291,7 @@ mod tests {
         assert!(buffer_text(&buffer).contains("![image][a.png]"));
         // 一度描いた画像は、ポップアップの間も描き続ける。
         state.images.ready.get_mut(&21).unwrap().drawn = true;
-        let buffer = draw_buffer(&state, 100, 40, true);
+        let buffer = draw_buffer(&state, 100, 60, true);
         assert_eq!(image_rows(&buffer).len(), 2);
         // 閉じたら、まだ描いていない画像も描く。
         state.images.ready.get_mut(&21).unwrap().drawn = false;
@@ -3917,7 +4021,7 @@ mod tests {
         press(&mut state, KeyCode::Char('l'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         // 左の罫線の桁には本文の全角の文字が重なることがあるので、罫線の後ろから比べる。
-        assert!(screen.contains(" リンク ─"), "{screen}");
+        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
         assert!(
             screen.contains("> 改行 入り\\u{1b} (https://example.com/a)  "),
             "{screen}"
@@ -3928,19 +4032,22 @@ mod tests {
         assert!(!screen.contains("a@example.com"), "{screen}");
         assert_eq!(
             footer_line(&screen),
-            " ↑↓選択 Enter開く Esc閉じる Ctrl+C終了",
+            " ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了",
             "{screen}"
         );
         // 色なしでも一覧（ポップアップの行）は同じ。
+        // 枠の上（タブ名の行）と、リンクの 3 行。
         let popup_rows = |screen: &str| -> Vec<String> {
             screen
                 .lines()
-                .skip(10)
-                .take(5)
+                .skip_while(|l| !l.contains(" リンク - 親子 - 関連 "))
+                .take(4)
                 .map(str::to_string)
                 .collect()
         };
         let plain = buffer_text(&draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, false));
+        assert_eq!(popup_rows(&screen).len(), 4, "{screen}");
+        assert!(popup_rows(&screen)[3].contains("x…│"), "{screen}");
         assert_eq!(popup_rows(&plain), popup_rows(&screen), "{plain}");
     }
 
@@ -3975,7 +4082,7 @@ mod tests {
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert_eq!(
             footer_line(&screen),
-            " ↑↓選択 Enter開く dダウンロード Esc閉じる Ctrl+C終了",
+            " ↑↓選択 []タブ Enter開く dダウンロード Esc閉じる Ctrl+C終了",
             "{screen}"
         );
         for _ in 0..2 {
@@ -3983,7 +4090,7 @@ mod tests {
             let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
             assert_eq!(
                 footer_line(&screen),
-                " ↑↓選択 Enter開く Esc閉じる Ctrl+C終了",
+                " ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了",
                 "{screen}"
             );
         }
@@ -4002,6 +4109,196 @@ mod tests {
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│> AAA-41 "), "{screen}");
         assert!(!screen.contains("│  AAA-2 "), "{screen}");
+    }
+
+    #[test]
+    fn link_popup_tabs_show_nothing_loading_failed_and_relation_rows_with_done_rows_in_gray() {
+        let mut state = state_with_detail(true, "リンクなし");
+        press(&mut state, KeyCode::Char('l'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
+        assert!(screen.contains("│  ありません "), "{screen}");
+        // 今のタブの名前だけを反転する。
+        let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
+        let reversed = |name: &str| {
+            let screen = buffer_text(&buffer);
+            let (y, line) = screen
+                .lines()
+                .enumerate()
+                .find(|(_, l)| l.contains(" リンク - "))
+                .unwrap();
+            let x = Span::raw(&line[..line.find(name).unwrap()]).width();
+            buffer[(u16::try_from(x).unwrap(), u16::try_from(y).unwrap())]
+                .modifier
+                .contains(Modifier::REVERSED)
+        };
+        assert!(reversed("リンク"));
+        assert!(!reversed("親子"));
+        assert!(!reversed("関連"));
+
+        // 届く前は取得中、失敗は取得できませんでした、空はありません。
+        press(&mut state, KeyCode::Char('['));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│  取得中 "), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了"
+        );
+        state.detail.relations.related = Fetched::Failed;
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│  取得できませんでした "), "{screen}");
+        assert_eq!(state.error, None);
+        state.detail.relations.related = Fetched::Loaded(Vec::new());
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│  ありません "), "{screen}");
+
+        // 行はキー、状態、担当者、期限日（JST。なければ -）、件名（無害化し、入らなければ …）。完了の行は灰色。
+        let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
+        state.detail.relations.related = Fetched::Loaded(vec![
+            IssueRow {
+                key: "BBB-1".to_string(),
+                status: "完了".to_string(),
+                status_id: Some(DONE_STATUS_ID),
+                assignee: "担当".to_string(),
+                due_date: "2026-12-01T15:00:00Z".to_string(),
+                summary: format!("改行\n入り\u{1b}{}", "長".repeat(60)),
+                ..row.clone()
+            },
+            IssueRow {
+                key: "AAA-12".to_string(),
+                status: "処理中".to_string(),
+                status_id: Some(2),
+                assignee: String::new(),
+                due_date: String::new(),
+                summary: "短い".to_string(),
+                ..row
+            },
+        ]);
+        let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
+        let screen = buffer_text(&buffer);
+        assert!(
+            screen.contains("│> BBB-1  完了       担当       2026-12-02 改行 入り\\u{1b}長"),
+            "{screen}"
+        );
+        assert!(screen.contains("長…│"), "{screen}");
+        assert!(
+            screen.contains("│  AAA-12 処理中                -          短い "),
+            "{screen}"
+        );
+        let fg_at = |text: &str| {
+            let y = row_of(&buffer, text);
+            let line = screen.lines().nth(usize::from(y)).unwrap();
+            let x = Span::raw(&line[..line.find(text).unwrap()]).width();
+            buffer[(u16::try_from(x).unwrap(), y)].fg
+        };
+        assert_eq!(fg_at("完了 "), DONE_TEXT);
+        assert_eq!(fg_at("短い"), Color::Reset);
+        // 色なしでは灰色にしない。
+        let plain = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, false);
+        let y = row_of(&plain, "BBB-1 ");
+        assert!((0..MIN_WIDTH).all(|x| plain[(x, y)].fg == Color::Reset));
+    }
+
+    /// リンクのポップアップの枠の上と下の行（画面の行の位置）。
+    fn link_popup_border_rows(screen: &str) -> (usize, usize) {
+        let lines: Vec<&str> = screen.lines().collect();
+        let top = lines
+            .iter()
+            .position(|l| l.contains(" リンク - 親子 - 関連 "))
+            .expect(screen);
+        // 本文の枠の内側（2 桁目）から始まる、ポップアップの下の枠。
+        let bottom = lines
+            .iter()
+            .enumerate()
+            .skip(top + 1)
+            .find(|(_, l)| l.chars().nth(2) == Some('└'))
+            .map(|(y, _)| y)
+            .expect(screen);
+        (top, bottom)
+    }
+
+    #[test]
+    fn link_popup_keeps_one_height_across_tabs_and_states() {
+        let mut state = state_with_detail(true, "リンクなし");
+        press(&mut state, KeyCode::Char('l'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│  ありません "), "{screen}");
+        let links = link_popup_border_rows(&screen);
+        // 本文の高さ（20 行以上）に関わらず 20 行。
+        assert_eq!(links.1 - links.0 + 1, 20, "{screen}");
+        press(&mut state, KeyCode::Char('['));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│  取得中 "), "{screen}");
+        assert_eq!(link_popup_border_rows(&screen), links, "{screen}");
+        let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
+        state.detail.relations.related = Fetched::Loaded(
+            (1..=3)
+                .map(|n| IssueRow {
+                    key: format!("BBB-{n}"),
+                    ..row.clone()
+                })
+                .collect(),
+        );
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> BBB-1 "), "{screen}");
+        assert_eq!(link_popup_border_rows(&screen), links, "{screen}");
+        // 行が入りきるときは位置/総数を出さない。
+        assert!(!screen.contains("1/3"), "{screen}");
+    }
+
+    #[test]
+    fn link_popup_shows_position_and_total_on_the_bottom_border_only_when_rows_overflow() {
+        let mut state = state_with_detail(true, "リンクなし");
+        press(&mut state, KeyCode::Char('l'));
+        press(&mut state, KeyCode::Char('['));
+        let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
+        state.detail.relations.related = Fetched::Loaded(
+            (1..=30)
+                .map(|n| IssueRow {
+                    key: format!("BBB-{n}"),
+                    ..row.clone()
+                })
+                .collect(),
+        );
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let (_, bottom) = link_popup_border_rows(&screen);
+        let bottom_line = screen.lines().nth(bottom).unwrap();
+        assert!(bottom_line.contains("─ 1/30 ┘"), "{screen}");
+        for _ in 0..4 {
+            press(&mut state, KeyCode::Char('j'));
+        }
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> BBB-5 "), "{screen}");
+        assert!(screen.contains("─ 5/30 ┘"), "{screen}");
+        assert!(!screen.contains("1/30"), "{screen}");
+        // 一番下でも総数を超えない。
+        for _ in 0..40 {
+            press(&mut state, KeyCode::Char('j'));
+        }
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> BBB-30 "), "{screen}");
+        assert!(screen.contains("─ 30/30 ┘"), "{screen}");
+        // 行が減って選択が行の外になっても、描くときに最後の行に寄せる。
+        if let Fetched::Loaded(rows) = &mut state.detail.relations.related {
+            rows.truncate(25);
+        }
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> BBB-25 "), "{screen}");
+        assert!(screen.contains("─ 25/25 ┘"), "{screen}");
+        // 取得中などの文の状態では出さない。
+        state.detail.relations.related = Fetched::Loading;
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│  取得中 "), "{screen}");
+        assert!(!screen.contains("/30"), "{screen}");
+    }
+
+    #[test]
+    fn help_describes_l_as_links_family_and_related() {
+        let l = help_keys(Focus::Detail)
+            .into_iter()
+            .find(|k| k.code == KeyCode::Char('l'))
+            .unwrap();
+        assert_eq!(l.description, "リンク・親子・関連のポップアップを開く");
     }
 
     #[test]
