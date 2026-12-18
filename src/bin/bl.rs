@@ -14,10 +14,11 @@ use backlog_cli::search::IssueQuery;
 use backlog_cli::state_file;
 use backlog_cli::tui::state::{
     BODY_IMAGE_CACHE_LIMIT, BodyImage, COMMENTS_PAGE_SIZE, Candidates, CommentFetch, CommentPage,
-    CreateCandidates, CreateOptions, Effect, Fetched, IssueDetail, IssuePage, IssueRelations, Msg,
-    NewIssue, PAGE_SIZE, Resolved, Startup, State, UpdateOptions, WriteFailure, create_options,
-    parse_candidates, parse_comments, parse_issue_detail, parse_issue_values, parse_issues,
-    parse_project, parse_projects, startup_project,
+    CreateCandidates, CreateOptions, Effect, FamilyFetch, FamilyIssues, Fetched, IssueDetail,
+    IssuePage, IssueRelations, IssueRow, Msg, NewIssue, PAGE_SIZE, Resolved, Startup, State,
+    UpdateOptions, WriteFailure, create_options, parents_of_grandchildren, parse_candidates,
+    parse_comments, parse_issue_detail, parse_issue_values, parse_issues, parse_project,
+    parse_projects, startup_project,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, Write, config};
@@ -457,6 +458,10 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
             relations: fetch_issue_relations(client, &target.key, issue_id, parent_issue_id),
             target,
         },
+        Effect::FetchIssueFamily { target, fetch } => Msg::IssueFamilyLoaded {
+            result: fetch_issue_family(client, &fetch).map_err(|e| describe(&e)),
+            target,
+        },
         Effect::FetchComments {
             target,
             fetch,
@@ -696,23 +701,24 @@ fn fetch_issue_relations(
     issue_id: u64,
     parent_issue_id: Option<u64>,
 ) -> IssueRelations {
-    let rows = |path: &str| match client.get(path).ok().as_ref().and_then(parse_issues) {
+    let children = match children_of(client, &[issue_id]) {
+        Ok(rows) => Fetched::Loaded(rows),
+        Err(_) => Fetched::Failed,
+    };
+    let related = match client
+        .get(&format!("/issues/{}/relatedIssues", api::path_segment(key)))
+        .ok()
+        .as_ref()
+        .and_then(parse_issues)
+    {
         Some(rows) => Fetched::Loaded(rows),
         None => Fetched::Failed,
     };
-    let children = rows(&format!(
-        "/issues?parentIssueId%5B%5D={issue_id}&sort=dueDate&order=asc&expand%5B%5D=childIssueSummary&count=100"
-    ));
-    let related = rows(&format!("/issues/{}/relatedIssues", api::path_segment(key)));
     let parent = match parent_issue_id {
         None => Fetched::Loaded(None),
-        Some(id) => match client
-            .get(&format!("/issues/{id}"))
-            .ok()
-            .and_then(|issue| parse_issues(&Value::Array(vec![issue])))
-        {
-            Some(mut rows) => Fetched::Loaded(rows.pop()),
-            None => Fetched::Failed,
+        Some(id) => match issue_row(client, id) {
+            Ok(row) => Fetched::Loaded(Some(row)),
+            Err(_) => Fetched::Failed,
         },
     };
     IssueRelations {
@@ -720,6 +726,53 @@ fn fetch_issue_relations(
         children,
         related,
     }
+}
+
+/// 家系の残り: 最上位（`GET /issues/:id`）、子の階層（最上位の子。期限日の昇順、孫の件数つき、100 件まで）、
+/// 孫（子を持つ子の ID をまとめた 1 要求。100 件まで）。どれかに失敗したら失敗。
+fn fetch_issue_family(client: &Client, fetch: &FamilyFetch) -> Result<FamilyIssues, Error> {
+    let top = match fetch.top_id {
+        None => None,
+        Some(id) => Some(issue_row(client, id)?),
+    };
+    let children = match fetch.children_of {
+        None => None,
+        Some(id) => Some(children_of(client, &[id])?),
+    };
+    let parents = match &children {
+        Some(children) => parents_of_grandchildren(children),
+        None => fetch.grandchildren_of.clone(),
+    };
+    let grandchildren = if parents.is_empty() {
+        Vec::new()
+    } else {
+        children_of(client, &parents)?
+    };
+    Ok(FamilyIssues {
+        top,
+        children,
+        grandchildren,
+    })
+}
+
+/// 課題 `ids` の直下の子をまとめた 1 要求（期限日の昇順、孫の件数つき。100 件まで）。
+fn children_of(client: &Client, ids: &[u64]) -> Result<Vec<IssueRow>, Error> {
+    let parents: String = ids
+        .iter()
+        .map(|id| format!("parentIssueId%5B%5D={id}&"))
+        .collect();
+    let path =
+        format!("/issues?{parents}sort=dueDate&order=asc&expand%5B%5D=childIssueSummary&count=100");
+    parse_issues(&client.get(&path)?)
+        .ok_or_else(|| Error::network("Backlog の課題一覧の応答の形が違います"))
+}
+
+/// 課題 `id` の 1 行（`GET /issues/:id`）。
+fn issue_row(client: &Client, id: u64) -> Result<IssueRow, Error> {
+    let issue = client.get(&format!("/issues/{id}"))?;
+    parse_issues(&Value::Array(vec![issue]))
+        .and_then(|mut rows| rows.pop())
+        .ok_or_else(|| Error::network("Backlog の課題の応答の形が違います"))
 }
 
 /// コメントの1ページ。`minId` と `maxId` は境界の ID 自体を含まない。

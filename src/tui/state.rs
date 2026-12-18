@@ -104,6 +104,74 @@ pub fn child_issue_progress(children: &[IssueRow]) -> (u64, u64) {
     })
 }
 
+/// 親子のタブの家系の全体。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Family {
+    /// 最上位、各子、その下に孫（各階層で期限日の昇順、同じ期限日は課題の番号の昇順、期限日なしは末尾）。
+    pub rows: Vec<RelationRow>,
+    /// 最上位を除く子と孫のうち完了（`DONE_STATUS_ID`）の数。
+    pub closed: usize,
+    /// 最上位を除く子と孫の数。
+    pub total: usize,
+}
+
+/// 家系を組み立てる。`top` は最上位の行、`children` は最上位の子、`grandchildren` は子の子（親の違う孫を
+/// まとめたもの。`parentIssueId` で親ごとに分ける）。どれも API の順のままでよい。`opened` は開いている課題のキー。
+pub fn family_tree(
+    top: &RelationRow,
+    children: &[IssueRow],
+    grandchildren: &[IssueRow],
+    opened: &str,
+) -> Family {
+    let mut rows = vec![RelationRow {
+        depth: 0,
+        opened: top.key == opened,
+        ..top.clone()
+    }];
+    let mut row = |issue: &IssueRow, depth: usize| {
+        rows.push(RelationRow {
+            opened: issue.key == opened,
+            ..RelationRow::from_issue(issue, depth)
+        });
+    };
+    for child in family_order(children.iter()) {
+        row(child, 1);
+        let below = grandchildren
+            .iter()
+            .filter(|g| g.parent_issue_id == Some(child.id));
+        for grandchild in family_order(below) {
+            row(grandchild, 2);
+        }
+    }
+    let below = &rows[1..];
+    Family {
+        closed: below
+            .iter()
+            .filter(|r| r.status_id == Some(DONE_STATUS_ID))
+            .count(),
+        total: below.len(),
+        rows,
+    }
+}
+
+/// 家系の 1 階層の並び: 期限日の昇順、同じ期限日は課題の番号（キーの最後の `-` の後の数）の数値の昇順、期限日なしは末尾。
+fn family_order<'a>(issues: impl Iterator<Item = &'a IssueRow>) -> Vec<&'a IssueRow> {
+    let mut issues: Vec<&IssueRow> = issues.collect();
+    let number = |key: &str| {
+        key.rsplit_once('-')
+            .and_then(|(_, n)| n.parse::<u64>().ok())
+            .unwrap_or(u64::MAX)
+    };
+    issues.sort_by(|a, b| {
+        (a.due_date.is_empty(), &a.due_date, number(&a.key)).cmp(&(
+            b.due_date.is_empty(),
+            &b.due_date,
+            number(&b.key),
+        ))
+    });
+    issues
+}
+
 /// 課題一覧の右端の2列の組。`]` で次、`[` で前の組へ巡回する。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ListColumns {
@@ -1033,7 +1101,7 @@ pub enum LinkTab {
     /// フォーカスのある側の本文のリンクと画像。
     #[default]
     Links,
-    /// 開いている課題の親と直下の子。
+    /// 開いている課題の家系（最上位、子、孫）。
     Family,
     /// 開いている課題の関連課題。
     Related,
@@ -1085,6 +1153,20 @@ pub struct RelationRow {
     pub depth: usize,
     /// 開いている課題自身の行か（`Enter` で何もしない）。
     pub opened: bool,
+}
+
+/// 開いている課題の詳細から作る、家系の最上位の行（最上位を開いているとき）。
+fn opened_row(detail: &IssueDetail) -> RelationRow {
+    RelationRow {
+        key: detail.key.clone(),
+        status: detail.status.clone(),
+        status_id: detail.status_id,
+        assignee: detail.assignee.clone(),
+        due_date: detail.due_date.clone(),
+        summary: detail.summary.clone(),
+        depth: 0,
+        opened: true,
+    }
 }
 
 impl RelationRow {
@@ -1347,6 +1429,10 @@ pub struct DetailPanel {
     pub relations: IssueRelations,
     /// 送信中の親課題・子課題・関連課題の要求。
     relations_pending: Option<DetailTarget>,
+    /// 親子のタブの家系。親子のタブを初めて出したときに取得し、詳細の応答が届くたびに捨てる（`None` は未要求）。
+    pub family: Option<Fetched<Family>>,
+    /// 送信中の家系の残りの要求。
+    family_pending: Option<DetailTarget>,
 }
 
 /// 詳細とは別に取得する値の状態。属性の表は取得中と失敗を空欄にする（失敗してもエラーを出さない）。
@@ -1364,6 +1450,36 @@ pub struct IssueRelations {
     pub parent: Fetched<Option<IssueRow>>,
     pub children: Fetched<Vec<IssueRow>>,
     pub related: Fetched<Vec<IssueRow>>,
+}
+
+/// 家系の残り（詳細を開いたときの取得にないもの）の要求。孫を開いているときは最上位と兄弟の階層、子を開いているときは
+/// 兄弟、最上位を開いているときは孫だけ。兄弟の階層を取るときは、その中で子を持つものの孫も取る。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FamilyFetch {
+    /// 最上位の ID（`GET /issues/:id`）。孫を開いているときだけ。
+    pub top_id: Option<u64>,
+    /// 子の階層（最上位の子）を取る最上位の ID。子か孫を開いているときだけ。
+    pub children_of: Option<u64>,
+    /// 孫を取る子の ID（`children_of` がないとき。あれば取った子の階層から決める）。
+    pub grandchildren_of: Vec<u64>,
+}
+
+/// 家系の残りの応答。要求しなかったものは `None`（孫は空）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FamilyIssues {
+    pub top: Option<IssueRow>,
+    pub children: Option<Vec<IssueRow>>,
+    /// 子の階層の課題の子をまとめたもの（`parentIssueId` で親ごとに分ける）。
+    pub grandchildren: Vec<IssueRow>,
+}
+
+/// `children` のうち子を持つもの（`childIssueSummary.total` が 1 以上）の ID。家系の孫の要求に使う。
+pub fn parents_of_grandchildren(children: &[IssueRow]) -> Vec<u64> {
+    children
+        .iter()
+        .filter(|c| c.child_issue_summary.is_some_and(|s| s.total > 0))
+        .map(|c| c.id)
+        .collect()
 }
 
 /// コメントの要求の対象。`generation` は要求のたびに新しくなる。
@@ -1588,6 +1704,11 @@ pub enum Msg {
         target: DetailTarget,
         relations: IssueRelations,
     },
+    /// 家系の残り。失敗は親子のタブの「取得できませんでした」（エラーは出さない）。
+    IssueFamilyLoaded {
+        target: DetailTarget,
+        result: Result<FamilyIssues, String>,
+    },
     /// コメントの1ページと件数。コメントは API の順（要求の `order`）のまま。
     CommentsLoaded {
         target: CommentsTarget,
@@ -1710,6 +1831,11 @@ pub enum Effect {
         target: DetailTarget,
         issue_id: u64,
         parent_issue_id: Option<u64>,
+    },
+    /// 課題 `target.key` の家系の残り。結果は `Msg::IssueFamilyLoaded`。
+    FetchIssueFamily {
+        target: DetailTarget,
+        fetch: FamilyFetch,
     },
     /// 課題のコメントの1ページ（`COMMENTS_PAGE_SIZE` 件）。`with_count` なら件数も取得する。
     FetchComments {
@@ -2164,7 +2290,22 @@ impl State {
                 if self.detail.relations_pending.as_ref() == Some(&target) {
                     self.detail.relations_pending = None;
                     self.detail.relations = relations;
+                    // 親子のタブが先に出ていれば、ここで家系の残りを取る。
+                    return self.fetch_family();
                 }
+                Vec::new()
+            }
+            Msg::IssueFamilyLoaded { target, result } => {
+                // 要求の対象が送信中のものと違えば（取り直した、別の課題を開いた）、古い応答として捨てる。
+                if self.detail.family_pending.as_ref() != Some(&target) {
+                    return Vec::new();
+                }
+                self.detail.family_pending = None;
+                let family = match result {
+                    Ok(issues) => self.assemble_family(issues),
+                    Err(_) => None,
+                };
+                self.set_family(family.map_or(Fetched::Failed, Fetched::Loaded));
                 Vec::new()
             }
             Msg::CommentsLoaded { target, result } => {
@@ -3242,6 +3383,8 @@ impl State {
             ..IssueRelations::default()
         };
         self.detail.relations_pending = Some(target.clone());
+        self.detail.family = None;
+        self.detail.family_pending = None;
         Effect::FetchIssueRelations {
             target,
             issue_id: detail.id,
@@ -3314,12 +3457,111 @@ impl State {
             links,
             cursor: 0,
         });
-        Vec::new()
+        self.on_link_tab_shown()
+    }
+
+    /// ポップアップの今のタブを出したとき。親子のタブなら、家系が届いていればカーソルを開いている課題の行へ置き、
+    /// 未要求なら家系の残りを要求する。
+    fn on_link_tab_shown(&mut self) -> Vec<Effect> {
+        if self.links.as_ref().map(|p| p.tab) != Some(LinkTab::Family) {
+            return Vec::new();
+        }
+        if let Some(Fetched::Loaded(family)) = &self.detail.family {
+            let opened = family.rows.iter().position(|r| r.opened).unwrap_or(0);
+            if let Some(popup) = self.links.as_mut() {
+                popup.cursor = opened;
+            }
+            return Vec::new();
+        }
+        self.fetch_family()
+    }
+
+    /// 親子のタブが出ていて家系が未要求なら、家系の残りを要求する。詳細の親と子が届くまでは待ち（`IssueRelationsLoaded`
+    /// でまた呼ぶ）、どちらかの取得に失敗していれば家系も失敗にする。残りが要らない（子を持つ子のない最上位）なら
+    /// 要求せずに組み立てる。
+    fn fetch_family(&mut self) -> Vec<Effect> {
+        if self.links.as_ref().map(|p| p.tab) != Some(LinkTab::Family)
+            || self.detail.family.is_some()
+        {
+            return Vec::new();
+        }
+        let relations = &self.detail.relations;
+        let (parent, children) = match (&relations.parent, &relations.children) {
+            (Fetched::Failed, _) | (_, Fetched::Failed) => {
+                self.set_family(Fetched::Failed);
+                return Vec::new();
+            }
+            (Fetched::Loaded(parent), Fetched::Loaded(children)) => (parent, children),
+            _ => return Vec::new(),
+        };
+        let fetch = match parent {
+            None => FamilyFetch {
+                top_id: None,
+                children_of: None,
+                grandchildren_of: parents_of_grandchildren(children),
+            },
+            Some(parent) => FamilyFetch {
+                top_id: parent.parent_issue_id,
+                children_of: Some(parent.parent_issue_id.unwrap_or(parent.id)),
+                grandchildren_of: Vec::new(),
+            },
+        };
+        if fetch.children_of.is_none() && fetch.grandchildren_of.is_empty() {
+            let family = self.assemble_family(FamilyIssues {
+                top: None,
+                children: None,
+                grandchildren: Vec::new(),
+            });
+            self.set_family(family.map_or(Fetched::Failed, Fetched::Loaded));
+            return Vec::new();
+        }
+        let Some(key) = self.opened.clone() else {
+            return Vec::new();
+        };
+        let target = DetailTarget {
+            generation: self.generation(),
+            key,
+        };
+        self.detail.family = Some(Fetched::Loading);
+        self.detail.family_pending = Some(target.clone());
+        vec![Effect::FetchIssueFamily { target, fetch }]
+    }
+
+    /// 詳細を開いたときの取得（親、直下の子）と家系の残りから家系を組み立てる。要る値がなければ `None`。
+    fn assemble_family(&self, issues: FamilyIssues) -> Option<Family> {
+        let opened = self.opened.as_deref()?;
+        let detail = self.detail.shown.as_ref().filter(|d| d.key == opened)?;
+        let Fetched::Loaded(parent) = &self.detail.relations.parent else {
+            return None;
+        };
+        let Fetched::Loaded(own_children) = &self.detail.relations.children else {
+            return None;
+        };
+        let (top, children) = match parent {
+            None => (opened_row(detail), own_children.clone()),
+            Some(parent) => {
+                let top = match parent.parent_issue_id {
+                    None => parent.clone(),
+                    Some(_) => issues.top?,
+                };
+                (RelationRow::from_issue(&top, 0), issues.children?)
+            }
+        };
+        Some(family_tree(&top, &children, &issues.grandchildren, opened))
+    }
+
+    /// 家系を持つ。親子のタブが出ていて家系が届いたなら、カーソルを開いている課題の行へ置く。
+    fn set_family(&mut self, family: Fetched<Family>) {
+        if let (Fetched::Loaded(family), Some(popup)) = (&family, self.links.as_mut())
+            && popup.tab == LinkTab::Family
+        {
+            popup.cursor = family.rows.iter().position(|r| r.opened).unwrap_or(0);
+        }
+        self.detail.family = Some(family);
     }
 
     /// 親子か関連のタブの行（開いている課題のもの。フォーカスによらない）。届く前は `Loading`、どれかの取得に
-    /// 失敗したら `Failed`。関連は API が返した順。親子は、親（あれば）、開いている課題、直下の子を字下げして並べる
-    /// （家系の全体はまだ出さない）。リンクのタブは空。
+    /// 失敗したら `Failed`。関連は API が返した順。親子は家系の全体（`family_tree`）。リンクのタブは空。
     pub fn relation_rows(&self, tab: LinkTab) -> Fetched<Vec<RelationRow>> {
         let relations = &self.detail.relations;
         match tab {
@@ -3334,46 +3576,17 @@ impl State {
                         .collect(),
                 ),
             },
-            LinkTab::Family => {
-                let opened = self.opened.as_deref();
-                let detail = self
-                    .detail
-                    .shown
-                    .as_ref()
-                    .filter(|d| Some(d.key.as_str()) == opened);
-                let (Some(detail), Fetched::Loaded(parent), Fetched::Loaded(children)) =
-                    (detail, &relations.parent, &relations.children)
-                else {
-                    let failed = matches!(relations.parent, Fetched::Failed)
-                        || matches!(relations.children, Fetched::Failed);
-                    return if failed {
-                        Fetched::Failed
-                    } else {
-                        Fetched::Loading
-                    };
-                };
-                let mut rows = Vec::new();
-                if let Some(parent) = parent {
-                    rows.push(RelationRow::from_issue(parent, 0));
+            LinkTab::Family => match &self.detail.family {
+                Some(Fetched::Loaded(family)) => Fetched::Loaded(family.rows.clone()),
+                Some(Fetched::Failed) => Fetched::Failed,
+                Some(Fetched::Loading) => Fetched::Loading,
+                None if matches!(relations.parent, Fetched::Failed)
+                    || matches!(relations.children, Fetched::Failed) =>
+                {
+                    Fetched::Failed
                 }
-                let depth = rows.len();
-                rows.push(RelationRow {
-                    key: detail.key.clone(),
-                    status: detail.status.clone(),
-                    status_id: detail.status_id,
-                    assignee: detail.assignee.clone(),
-                    due_date: detail.due_date.clone(),
-                    summary: detail.summary.clone(),
-                    depth,
-                    opened: true,
-                });
-                rows.extend(
-                    children
-                        .iter()
-                        .map(|c| RelationRow::from_issue(c, depth + 1)),
-                );
-                Fetched::Loaded(rows)
-            }
+                None => Fetched::Loading,
+            },
         }
     }
 
@@ -3408,6 +3621,7 @@ impl State {
                 popup.tab = popup.tab.shifted(if c == ']' { 1 } else { -1 });
                 popup.cursor = 0;
                 self.link_tab = popup.tab;
+                return self.on_link_tab_shown();
             }
             KeyCode::Enter if popup.tab != LinkTab::Links => {
                 let tab = popup.tab;
@@ -7074,69 +7288,332 @@ mod tests {
         assert!(state.links.is_some());
     }
 
-    #[test]
-    fn family_tab_lists_the_parent_the_opened_issue_and_its_children_with_indents() {
-        let mut state = with_linked_issue("本文", "");
-        let mut parent = rows("PPP", 1).remove(0);
-        parent.status_id = Some(DONE_STATUS_ID);
-        relations_loaded(
-            &mut state,
-            IssueRelations {
-                parent: Fetched::Loaded(Some(parent)),
-                children: Fetched::Loaded(rows("CCC", 2)),
-                related: Fetched::Loaded(Vec::new()),
-            },
-        );
-        let Fetched::Loaded(family) = state.relation_rows(LinkTab::Family) else {
-            panic!("{:?}", state.relation_rows(LinkTab::Family));
+    /// 要求の一覧から、家系の残りの要求を得る。
+    fn family_request_of(effects: &[Effect]) -> (DetailTarget, FamilyFetch) {
+        let mut found = effects.iter().filter_map(|e| match e {
+            Effect::FetchIssueFamily { target, fetch } => Some((target.clone(), fetch.clone())),
+            _ => None,
+        });
+        let (Some(request), None) = (found.next(), found.next()) else {
+            panic!("{effects:?}");
         };
-        let shape: Vec<(&str, usize, bool, Option<u64>)> = family
-            .iter()
-            .map(|r| (r.key.as_str(), r.depth, r.opened, r.status_id))
-            .collect();
-        assert_eq!(
-            shape,
-            [
-                ("PPP-0", 0, false, Some(DONE_STATUS_ID)),
-                ("AAA-1", 1, true, Some(1)),
-                ("CCC-0", 2, false, Some(1)),
-                ("CCC-1", 2, false, Some(1)),
-            ]
-        );
-        // 親がなければ開いている課題が字下げなし、子が 1 段。
-        relations_loaded_again(&mut state);
-        let Fetched::Loaded(family) = state.relation_rows(LinkTab::Family) else {
-            panic!();
-        };
-        let depths: Vec<usize> = family.iter().map(|r| r.depth).collect();
-        assert_eq!(depths, [0, 1, 1]);
-
-        // 開いている課題自身の行の Enter は何もしない。子の行はたどる。
-        state.update(char_key('l'));
-        state.update(char_key(']'));
-        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
-        assert!(state.links.is_some());
-        state.update(char_key('j'));
-        let target = detail_target_of(&state.update(key(KeyCode::Enter)));
-        assert_eq!(target.key, "CCC-0");
-        assert!(state.links.is_none());
+        request
     }
 
-    /// 詳細を取り直し、親なし・子 2 件の取得の結果を届ける。
-    fn relations_loaded_again(state: &mut State) {
-        let effects = state.update(char_key('r'));
-        state.update(Msg::IssueDetailLoaded {
-            target: detail_target_of(&effects),
-            result: Ok(detail("AAA-1")),
-        });
+    fn has_family_request(effects: &[Effect]) -> bool {
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::FetchIssueFamily { .. }))
+    }
+
+    /// 親子のタブの行の（キー、字下げの段、開いている課題か）。
+    fn family_rows(state: &State) -> Vec<(String, usize, bool)> {
+        let Fetched::Loaded(rows) = state.relation_rows(LinkTab::Family) else {
+            panic!("{:?}", state.relation_rows(LinkTab::Family));
+        };
+        rows.into_iter()
+            .map(|r| (r.key, r.depth, r.opened))
+            .collect()
+    }
+
+    fn row_shape(rows: &[(&str, usize, bool)]) -> Vec<(String, usize, bool)> {
+        rows.iter()
+            .map(|&(key, depth, opened)| (key.to_string(), depth, opened))
+            .collect()
+    }
+
+    /// 子を持つ（`childIssueSummary.total` が `total`）家系の行。
+    fn with_children(mut row: IssueRow, total: u64) -> IssueRow {
+        row.child_issue_summary = Some(ChildIssueSummary { closed: 0, total });
+        row
+    }
+
+    /// 開いている AAA-1（ID 1）が子のとき: 親 PPP-0（ID 100、最上位）、直下の子 CCC-0（ID 10）。
+    fn opened_as_a_child(state: &mut State) {
         relations_loaded(
             state,
             IssueRelations {
-                parent: Fetched::Loaded(None),
-                children: Fetched::Loaded(rows("CCC", 2)),
+                parent: Fetched::Loaded(Some(family_row(100, "PPP-0", "", None))),
+                children: Fetched::Loaded(vec![family_row(10, "CCC-0", "", Some(1))]),
                 related: Fetched::Loaded(Vec::new()),
             },
         );
+    }
+
+    /// 子として開いた AAA-1 の家系の残り: 兄弟（自分 AAA-1 と AAA-9、期限日なしの AAA-1 が API では先頭）、孫 CCC-0。
+    fn siblings_of_a_child() -> FamilyIssues {
+        FamilyIssues {
+            top: None,
+            children: Some(vec![
+                with_children(family_row(1, "AAA-1", "", Some(100)), 1),
+                family_row(9, "AAA-9", "2026-12-01T00:00:00Z", Some(100)),
+            ]),
+            grandchildren: vec![family_row(10, "CCC-0", "", Some(1))],
+        }
+    }
+
+    #[test]
+    fn family_is_fetched_when_the_family_tab_is_first_shown_and_kept_while_the_issue_is_open() {
+        let mut state = with_linked_issue("本文", "");
+        opened_as_a_child(&mut state);
+        // リンクのタブで開いても家系は取らない。
+        assert!(!has_family_request(&state.update(char_key('l'))));
+        // ] で親子のタブを初めて出したときに、最上位の子（兄弟の階層）を取る。孫は兄弟から決める。
+        let effects = state.update(char_key(']'));
+        let (target, fetch) = family_request_of(&effects);
+        assert_eq!(target.key, "AAA-1");
+        assert_eq!(
+            fetch,
+            FamilyFetch {
+                top_id: None,
+                children_of: Some(100),
+                grandchildren_of: Vec::new(),
+            }
+        );
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Loading);
+        state.update(Msg::IssueFamilyLoaded {
+            target,
+            result: Ok(siblings_of_a_child()),
+        });
+        assert_eq!(
+            family_rows(&state),
+            row_shape(&[
+                ("PPP-0", 0, false),
+                ("AAA-9", 1, false),
+                ("AAA-1", 1, true),
+                ("CCC-0", 2, false),
+            ])
+        );
+        // 届いたらカーソルは開いている課題の行。
+        assert_eq!(state.links.as_ref().map(|p| p.cursor), Some(2));
+        // 2 回目からは取らない（タブを切り替えても、閉じて開き直しても）。カーソルは開いている課題の行から。
+        state.update(char_key('j'));
+        assert!(!has_family_request(&state.update(char_key(']'))));
+        assert!(!has_family_request(&state.update(char_key('['))));
+        assert_eq!(state.links.as_ref().map(|p| p.cursor), Some(2));
+        state.update(key(KeyCode::Esc));
+        assert!(!has_family_request(&state.update(char_key('l'))));
+        assert_eq!(state.links.as_ref().map(|p| p.cursor), Some(2));
+
+        // 開いている課題自身の行の Enter は何もしない。他の行はたどる。
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert!(state.links.is_some());
+        state.update(char_key('k'));
+        let target = detail_target_of(&state.update(key(KeyCode::Enter)));
+        assert_eq!(target.key, "AAA-9");
+        assert!(state.links.is_none());
+    }
+
+    #[test]
+    fn family_is_discarded_and_fetched_again_when_the_detail_is_fetched_again_or_another_issue_opens()
+     {
+        let mut state = with_linked_issue("本文", "");
+        opened_as_a_child(&mut state);
+        state.update(char_key('l'));
+        let (first, _) = family_request_of(&state.update(char_key(']')));
+        // r で取り直すと家系を捨てる。親子が届く前に親子のタブを出すと取得中で、親子が届いた時点で取り直す。
+        state.update(key(KeyCode::Esc));
+        let effects = state.update(char_key('r'));
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("AAA-1")),
+        });
+        assert!(!has_family_request(&effects));
+        assert_eq!(state.detail.family, None);
+        assert!(!has_family_request(&state.update(char_key('l'))));
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Loading);
+        let target = state.detail.relations_pending.clone().unwrap();
+        let effects = state.update(Msg::IssueRelationsLoaded {
+            target,
+            relations: IssueRelations {
+                parent: Fetched::Loaded(Some(family_row(100, "PPP-0", "", None))),
+                children: Fetched::Loaded(vec![family_row(10, "CCC-0", "", Some(1))]),
+                related: Fetched::Loaded(Vec::new()),
+            },
+        });
+        let (second, _) = family_request_of(&effects);
+        assert_ne!(first, second);
+        // 前の要求の応答は捨てる。
+        state.update(Msg::IssueFamilyLoaded {
+            target: first,
+            result: Ok(siblings_of_a_child()),
+        });
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Loading);
+        state.update(Msg::IssueFamilyLoaded {
+            target: second.clone(),
+            result: Ok(siblings_of_a_child()),
+        });
+        assert_eq!(family_rows(&state).len(), 4);
+        // ユーザーが動かしたカーソルは、後から届いた古い応答では戻らない。
+        state.update(char_key('k'));
+        state.update(Msg::IssueFamilyLoaded {
+            target: second.clone(),
+            result: Ok(siblings_of_a_child()),
+        });
+        assert_eq!(state.links.as_ref().map(|p| p.cursor), Some(1));
+
+        // 別の課題へたどると家系を捨て、親子のタブを出したときにその課題の家系を取る。
+        state.update(key(KeyCode::Enter));
+        let target = state.follow.as_ref().unwrap().target.clone();
+        followed(&mut state, target);
+        assert_eq!(state.opened.as_deref(), Some("AAA-9"));
+        assert_eq!(state.detail.family, None);
+        // 前の課題の家系の応答は捨てる。
+        state.update(Msg::IssueFamilyLoaded {
+            target: second,
+            result: Ok(siblings_of_a_child()),
+        });
+        assert_eq!(state.detail.family, None);
+        // 親子が届く前にタブを出すと取得中で、届いた時点で取る。
+        assert!(!has_family_request(&state.update(char_key('l'))));
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Loading);
+        let target = state.detail.relations_pending.clone().unwrap();
+        let effects = state.update(Msg::IssueRelationsLoaded {
+            target,
+            relations: IssueRelations {
+                parent: Fetched::Loaded(Some(family_row(100, "PPP-0", "", None))),
+                children: Fetched::Loaded(Vec::new()),
+                related: Fetched::Loaded(Vec::new()),
+            },
+        });
+        assert_eq!(family_request_of(&effects).0.key, "AAA-9");
+    }
+
+    #[test]
+    fn family_requests_differ_for_the_top_a_child_and_a_grandchild() {
+        // 最上位: 子を持つ子の ID をまとめて孫だけを取る。
+        let mut state = with_linked_issue("本文", "");
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                parent: Fetched::Loaded(None),
+                children: Fetched::Loaded(vec![
+                    with_children(family_row(10, "AAA-10", "", Some(1)), 2),
+                    family_row(11, "AAA-11", "", Some(1)),
+                    with_children(family_row(12, "AAA-12", "", Some(1)), 1),
+                ]),
+                related: Fetched::Loaded(Vec::new()),
+            },
+        );
+        state.update(char_key('l'));
+        let (target, fetch) = family_request_of(&state.update(char_key(']')));
+        assert_eq!(
+            fetch,
+            FamilyFetch {
+                top_id: None,
+                children_of: None,
+                grandchildren_of: vec![10, 12],
+            }
+        );
+        state.update(Msg::IssueFamilyLoaded {
+            target,
+            result: Ok(FamilyIssues {
+                top: None,
+                children: None,
+                grandchildren: vec![
+                    family_row(20, "AAA-20", "", Some(12)),
+                    family_row(21, "AAA-21", "", Some(10)),
+                ],
+            }),
+        });
+        assert_eq!(
+            family_rows(&state),
+            row_shape(&[
+                ("AAA-1", 0, true),
+                ("AAA-10", 1, false),
+                ("AAA-21", 2, false),
+                ("AAA-11", 1, false),
+                ("AAA-12", 1, false),
+                ("AAA-20", 2, false),
+            ])
+        );
+        assert_eq!(state.links.as_ref().map(|p| p.cursor), Some(0));
+
+        // 最上位で子を持つ子がなければ要求せず、詳細を開いたときの取得から組み立てる。
+        let mut state = with_linked_issue("本文", "");
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                parent: Fetched::Loaded(None),
+                children: Fetched::Loaded(vec![family_row(10, "AAA-10", "", Some(1))]),
+                related: Fetched::Loaded(Vec::new()),
+            },
+        );
+        state.update(char_key('l'));
+        assert!(!has_family_request(&state.update(char_key(']'))));
+        assert_eq!(
+            family_rows(&state),
+            row_shape(&[("AAA-1", 0, true), ("AAA-10", 1, false)])
+        );
+
+        // 孫: 最上位（親の親）と、その子の階層を取る。孫は取った子の階層から決める。
+        let mut state = with_linked_issue("本文", "");
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                parent: Fetched::Loaded(Some(family_row(100, "PPP-5", "", Some(50)))),
+                children: Fetched::Loaded(Vec::new()),
+                related: Fetched::Loaded(Vec::new()),
+            },
+        );
+        state.update(char_key('l'));
+        let (target, fetch) = family_request_of(&state.update(char_key(']')));
+        assert_eq!(
+            fetch,
+            FamilyFetch {
+                top_id: Some(50),
+                children_of: Some(50),
+                grandchildren_of: Vec::new(),
+            }
+        );
+        state.update(Msg::IssueFamilyLoaded {
+            target,
+            result: Ok(FamilyIssues {
+                top: Some(family_row(50, "PPP-1", "", None)),
+                children: Some(vec![with_children(
+                    family_row(100, "PPP-5", "", Some(50)),
+                    1,
+                )]),
+                grandchildren: vec![family_row(1, "AAA-1", "", Some(100))],
+            }),
+        });
+        assert_eq!(
+            family_rows(&state),
+            row_shape(&[("PPP-1", 0, false), ("PPP-5", 1, false), ("AAA-1", 2, true)])
+        );
+        assert_eq!(state.links.as_ref().map(|p| p.cursor), Some(2));
+    }
+
+    #[test]
+    fn family_tab_is_failed_when_the_relations_or_the_family_fail_without_an_error() {
+        // 詳細を開いたときの子の取得に失敗していれば、家系は取らずに失敗。
+        let mut state = with_linked_issue("本文", "");
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                children: Fetched::Failed,
+                ..loaded_relations()
+            },
+        );
+        state.update(char_key('l'));
+        assert!(!has_family_request(&state.update(char_key(']'))));
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Failed);
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+
+        // 家系の残りの取得に失敗したら失敗。エラーは出さない。
+        let mut state = with_linked_issue("本文", "");
+        opened_as_a_child(&mut state);
+        state.update(char_key('l'));
+        let (target, _) = family_request_of(&state.update(char_key(']')));
+        state.update(Msg::IssueFamilyLoaded {
+            target,
+            result: Err("通信エラー".to_string()),
+        });
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Failed);
+        assert_eq!(state.error, None);
+        // 失敗は課題を開いている間は持ち、取り直さない。
+        state.update(char_key(']'));
+        assert!(!has_family_request(&state.update(char_key('['))));
     }
 
     #[test]
@@ -9034,6 +9511,108 @@ mod tests {
         ];
         assert_eq!(child_issue_progress(&children), (2, 8));
         assert_eq!(child_issue_progress(&[]), (0, 0));
+    }
+
+    /// 家系の組み立ての入力の行（ID、キー、期限日、親の ID）。
+    fn family_row(id: u64, key: &str, due_date: &str, parent: Option<u64>) -> IssueRow {
+        IssueRow {
+            id,
+            key: key.to_string(),
+            due_date: due_date.to_string(),
+            parent_issue_id: parent,
+            ..rows("AAA", 1).remove(0)
+        }
+    }
+
+    /// 家系の行の（キー、字下げの段）。
+    fn family_shape(family: &Family) -> Vec<(&str, usize)> {
+        family
+            .rows
+            .iter()
+            .map(|r| (r.key.as_str(), r.depth))
+            .collect()
+    }
+
+    #[test]
+    fn family_tree_orders_each_level_by_due_date_then_key_number_with_no_due_date_last() {
+        let top = RelationRow::from_issue(&family_row(1, "P0-1", "", None), 0);
+        // API の順（期限日なしが先頭）のまま渡す。
+        let children = [
+            family_row(10, "P0-10", "", Some(1)),
+            family_row(2, "P0-2", "2026-12-20T00:00:00Z", Some(1)),
+            family_row(11, "P0-11", "2026-12-10T00:00:00Z", Some(1)),
+            family_row(3, "P0-3", "2026-12-20T00:00:00Z", Some(1)),
+        ];
+        let grandchildren = [
+            family_row(21, "P0-21", "", Some(2)),
+            family_row(20, "P0-20", "2026-12-31T00:00:00Z", Some(2)),
+            family_row(30, "P0-30", "2026-12-01T00:00:00Z", Some(10)),
+            family_row(5, "P0-5", "2026-12-31T00:00:00Z", Some(2)),
+        ];
+        let family = family_tree(&top, &children, &grandchildren, "P0-1");
+        assert_eq!(
+            family_shape(&family),
+            [
+                ("P0-1", 0),
+                ("P0-11", 1),
+                ("P0-2", 1),
+                ("P0-5", 2),
+                ("P0-20", 2),
+                ("P0-21", 2),
+                ("P0-3", 1),
+                ("P0-10", 1),
+                ("P0-30", 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn family_tree_is_the_same_from_the_top_a_child_or_a_grandchild_and_marks_the_opened_issue() {
+        let top = RelationRow::from_issue(&family_row(1, "P0-1", "", None), 0);
+        let children = [
+            family_row(2, "P0-2", "", Some(1)),
+            family_row(3, "P0-3", "", Some(1)),
+        ];
+        let grandchildren = [family_row(4, "P0-4", "", Some(3))];
+        let keys = ["P0-1", "P0-2", "P0-3", "P0-4"];
+        for opened in keys {
+            let family = family_tree(&top, &children, &grandchildren, opened);
+            assert_eq!(
+                family_shape(&family),
+                [("P0-1", 0), ("P0-2", 1), ("P0-3", 1), ("P0-4", 2)]
+            );
+            let marked: Vec<&str> = family
+                .rows
+                .iter()
+                .filter(|r| r.opened)
+                .map(|r| r.key.as_str())
+                .collect();
+            assert_eq!(marked, [opened]);
+        }
+    }
+
+    #[test]
+    fn family_tree_counts_done_and_all_children_and_grandchildren_without_the_top() {
+        let done = |mut row: IssueRow| {
+            row.status_id = Some(DONE_STATUS_ID);
+            row
+        };
+        // 完了の最上位は数えない。子 3 件（完了 1）、孫 2 件（完了 1）。
+        let top = RelationRow::from_issue(&done(family_row(1, "P0-1", "", None)), 0);
+        let children = [
+            done(family_row(2, "P0-2", "", Some(1))),
+            family_row(3, "P0-3", "", Some(1)),
+            family_row(4, "P0-4", "", Some(1)),
+        ];
+        let grandchildren = [
+            done(family_row(5, "P0-5", "", Some(3))),
+            family_row(6, "P0-6", "", Some(3)),
+        ];
+        let family = family_tree(&top, &children, &grandchildren, "P0-1");
+        assert_eq!((family.closed, family.total), (2, 5));
+        // 子のない最上位は 0/0。
+        let family = family_tree(&top, &[], &[], "P0-1");
+        assert_eq!((family.closed, family.total, family.rows.len()), (0, 0, 1));
     }
 
     #[test]
