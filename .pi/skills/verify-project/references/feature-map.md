@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 - 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84 以降）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
@@ -2948,3 +2948,73 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 作る課題は C1 と G1 の 2 件だけ。失敗したケースを直して再実行するときは新しい run にする（課題が増えるのは受け入れる）。
 - (1) の文は表示幅 105 列で、100 列の端末の最下行では末尾が切れる（既知の制限。ユーザー判断で文は変えない）。実動作は切れる手前までの先頭部分で照合し、全文は自動テストが保証する。
 - 親子課題が無効のプロジェクトはスペースにないので、自動テストだけ。結果不明・実施済み（取り直して `a` を押した行のまま）、未実施（フォームへ戻り取り直さない）、取り直し中にカーソルが 0 に抑えられても戻ること、別の課題を開いたら選ぶ行を捨てること、`c` の作成は親を送らないことも、実物で起こせないので自動テストが保証する: 判定は `tui::state::tests::add_child_refusal_refuses_a_row_of_another_project_first`、`add_child_refusal_refuses_any_row_when_subtasking_is_disabled`、`add_child_refusal_refuses_a_grandchild_row`、`add_child_refusal_refuses_a_child_row_when_grandchildren_are_disabled`、`add_child_refusal_allows_the_top_row_and_a_child_row_with_grandchildren_enabled`。状態の遷移は `add_child_opens_the_create_form_over_the_family_tab_with_the_row_as_the_parent`、`add_child_success_refreshes_the_detail_and_selects_the_created_row_when_the_family_arrives`、`add_child_result_unknown_or_performed_refreshes_and_keeps_the_row_where_a_was_pressed`、`add_child_not_performed_returns_to_the_form_without_refreshing`、`add_child_cancel_keeps_the_row_where_a_was_pressed`、`add_child_is_refused_on_rows_that_cannot_have_a_child_without_a_request`、`add_child_does_nothing_without_family_rows_or_on_other_tabs`、`add_child_row_key_to_select_is_discarded_when_another_issue_opens`、`create_with_c_has_no_parent`。描画（枠のタイトル、案内）は `tui::view::tests::family_tab_guides_a_and_the_add_child_form_shows_the_parent_key_in_the_title`。`POST /issues` の `parentIssueId` は `src/bin/bl.rs` の `create_issue`（form のテストの形がないので、コードと A1・A2 の `parentIssueId` で確かめる）。
+
+## Work Item #89: 関連のタブの `a` で関連課題を追加し、`d` で解除する
+
+- 担当: K、W、S、Z は Agent（Worker が実行し、Root が自分で再実行して照合する）。U（truecolor の端末での追加と解除の流れ、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。検証データの探索と期待値は `bl-cli`（プロジェクト、課題の一覧と全プロジェクトの検索）と `scripts/api-relations.sh related`（関連課題の一覧。GET だけ）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: 親子課題と関連課題が使える有料プランのスペース。なければ BLOCKED。Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。次の検証データがスペースにある（なければ BLOCKED。この節では作らない。プロジェクトの作成と設定の変更はしない）: `subtaskingEnabled` が真のプロジェクト `$P` に、関連課題のない完了でない課題 O。別のプロジェクト `$Q` に完了でない課題 KT。`$P` に、件名をそのままキーワードにした全プロジェクトの検索に当たる完了でない課題 W（O と KT 以外）。
+- 書込み: 関連の追加 2 回（O と KT、O と W）と、その解除 2 回。関連は残さない（run の前後で O・KT・W の `related` の結果が同じ）。S（自分自身）では送らない。課題、コメント、プロジェクトの設定は変更しない。途中で止まって関連が残ったら、`bl` の関連のタブの `d` で解除して前後の比較を record に書く。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは `stty rows 25 cols 100` で固定する。
+- 動作（設計書「TUI」>「親子課題と関連課題」の関連課題の追加と解除、#89 で決めた細部）: 関連のタブの案内は ` ↑↓選択 []タブ Enter開く a関連追加 d関連解除 Esc閉じる Ctrl+C終了`。`a` で枠 ` 関連課題の追加 <開いている課題のキー> ` のポップアップが関連のタブの上に開き、1 行目が `課題キーかキーワード: `。`Enter` で探す: 前後の空白を除いた全体が課題キーの形なら `GET /issues/:key` の 1 件、それ以外は全プロジェクトのキーワード検索の 20 件まで（更新日時の降順。`bl-cli issue list -p all <語>` の先頭 20 件と同じ順）。結果の一覧で `Enter` を押すと確認（「次の課題を関連課題に追加します:」と相手の行、` y 送信  n/Esc 一覧へ戻る  Ctrl+C 終了`）、`y` で 1 回だけ送り、成功するとポップアップが閉じて関連のタブと属性の表を取り直す。開いている課題自身を選ぶと送らずに最下行に「開いている課題自身は関連課題にできません」。関連のタブの行で `d` を押すと枠 ` 関連課題の解除 <キー> ` の確認（「次の課題の関連を解除します:」と相手の行、` y 送信  n/Esc 取消  Ctrl+C 終了`）、`y` で 1 回だけ送る。行のない状態（取得中・失敗・ありません）の `d` は何もしない。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、pane、FIFO）を行う。ただし `$P` と作業ディレクトリの設定は次で決める:
+
+```sh
+A=$PWD/.pi/skills/verify-project/scripts/api-relations.sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.subtaskingEnabled)][0].projectKey // empty' "$EV/project-list.stdout")                       # 空なら BLOCKED
+Q=$(jq -r --arg p "$P" '[.items[] | select(.projectKey != $p)][0].projectKey // empty' "$EV/project-list.stdout")          # 空なら BLOCKED
+$R "$EV" issue-list-p "$BL" issue list -p "$P" --status all --limit 100 --json
+$R "$EV" issue-list-q "$BL" issue list -p "$Q" --status all --limit 100 --json
+# O: P の完了でない課題で関連課題のないもの
+O_KEY=$(for k in $(jq -r '.items[] | select(.status.id != 4) | .issueKey' "$EV/issue-list-p.stdout"); do
+  [ "$("$A" related "$k" | jq length)" = 0 ] && { echo "$k"; break; }; done)                                             # 空なら BLOCKED
+KT_KEY=$(jq -r '[.items[] | select(.status.id != 4)][0].issueKey // empty' "$EV/issue-list-q.stdout")                   # 空なら BLOCKED
+# W と WORD: P の完了でない課題を番号の昇順に見て、件名をそのまま語にした全プロジェクトの検索に自分が当たる最初の課題
+# （作成の直後の課題と 1 文字の語は当たらないことがある。設計書の既知の制限）
+jq -r --arg o "$O_KEY" '[.items[] | select(.status.id != 4 and .issueKey != $o)] | sort_by(.keyId) | .[] | "\(.issueKey)\t\(.summary)"' "$EV/issue-list-p.stdout" > "$T/cands.tsv"
+while IFS="$(printf '\t')" read -r k s; do
+  "$BL" issue list -p all "$s" --limit 20 --json | jq -e --arg k "$k" 'any(.items[]; .issueKey==$k)' >/dev/null && { W_KEY=$k; WORD=$s; break; }
+done < "$T/cands.tsv"                                                                                                      # W_KEY が空なら BLOCKED
+for k in "$O_KEY" "$KT_KEY" "$W_KEY"; do "$A" related "$k" > "$EV/before-$k.json"; done
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+echo "P=$P Q=$Q O=$O_KEY KT=$KT_KEY W=$W_KEY WORD=$WORD" > "$EV/data.txt"
+```
+
+`rows`、`row`、`open_issue`、`related` は Work Item #85 の節と同じ。結果の一覧の行（`> ` か空白 2 つの後のキー）も `rows` で読める。
+
+### K・W・S. 操作と期待結果
+
+開いた詳細のタイトルが O であることを先に確かめる（違えば行を数え直す）。送った後は 5 秒、探した後は 4 秒待って画面を読む。
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| K0 開く | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、5秒後に `open_issue "$O_KEY"`、`k0a-detail`。`hc keys "$TT" l` に関連のタブまで `[` か `]`（前のタブの記憶による）、`k0c-related`。`hc keys "$TT" d`、1秒後に `k0d-d-empty` | k0a: 「詳細 $O_KEY」、属性の表の `関連課題` が `-`。k0c: 関連のタブに `  ありません`、最下行が ` ↑↓選択 []タブ Enter開く a関連追加 d関連解除 Esc閉じる Ctrl+C終了`。k0d: 解除の枠が出ない（`grep -c 関連課題の解除` が 0）、最下行は k0c と同じ | `grep -o '関連課題 *[^│]*'`、`tail -1`、`grep -c` |
+| K1 課題キーで探す | `hc keys "$TT" a`、1秒後に `hc send "$TT" " $KT_KEY "`（前後に空白）、4秒後に `k1-found` | 枠 ` 関連課題の追加 $O_KEY `、`課題キーかキーワード:  $KT_KEY`。結果は `> $KT_KEY` の 1 行だけ（別のプロジェクトでも、プロジェクトの一覧で絞らない）。最下行 ` ↑↓選択 Enter選ぶ Esc入力へ戻る Ctrl+C終了` | `rows k1-found` が `$KT_KEY` の 1 行、`tail -1` |
+| K2 確認 | `hc keys "$TT" enter`、1秒後に `k2-confirm` | 「次の課題を関連課題に追加します:」と `$KT_KEY` の行、最下行 ` y 送信  n/Esc 一覧へ戻る  Ctrl+C 終了` | 画面のテキスト |
+| K3 追加 | `hc keys "$TT" y`、5秒後に `k3-after`。`related k3o "$O_KEY"`、`related k3kt "$KT_KEY"`。`hc keys "$TT" esc`、1秒後に `k3-attributes` | k3-after: ポップアップが閉じ、関連のタブに `> $KT_KEY`。`k3o.expect` が `$KT_KEY` だけ、`k3kt.expect` が `before-$KT_KEY.json` のキーに `$O_KEY` を足したもの（相手の側にも出る）。k3-attributes: `関連課題` が `1 件` | `rows k3-after`、`.expect`、`grep -o '関連課題 *[^│]*'` |
+| K4・K5 解除 | `hc keys "$TT" l`、1秒後に `hc keys "$TT" d`、1秒後に `k4-remove-confirm`。`hc keys "$TT" y`、5秒後に `k5-removed`。`related k5o "$O_KEY"`、`related k5kt "$KT_KEY"`。`hc keys "$TT" esc`、1秒後に `k5-attributes` | k4: 枠 ` 関連課題の解除 $O_KEY `、「次の課題の関連を解除します:」と `$KT_KEY` の行、最下行 ` y 送信  n/Esc 取消  Ctrl+C 終了`。k5: 関連のタブが `  ありません`。`k5o.expect` が空、`k5kt.expect` が `before-$KT_KEY.json` のキーと同じ（両側から消える）。k5-attributes: `関連課題` が `-` | 同上 |
+| W1 キーワードで探す | `"$BL" issue list -p all "$WORD" --limit 20 --json \| jq -r '.items[].issueKey' > "$EV/w.expect"`。`hc keys "$TT" l`、1秒後に `hc keys "$TT" a`、1秒後に `hc send "$TT" "$WORD"`、4秒後に `w1-found` | 結果の行のキーが `w.expect` と同じ順（全プロジェクト、更新日時の降順、20 件まで）。`$W_KEY` を含む | `diff "$EV/w.expect" <(rows w1-found)` |
+| W3 追加 | `w.expect` の `$W_KEY` の位置まで `down`、`enter`、1秒後に `w2-confirm`、`hc keys "$TT" y`、5秒後に `w3-after`。`related w3o "$O_KEY"`、`related w3w "$W_KEY"`。`esc`、`w3-attributes` | w2: 確認に `$W_KEY` の行。w3-after: 関連のタブに `$W_KEY`。`w3o.expect` が `$W_KEY` だけ、`w3w.expect` が前のキーに `$O_KEY` を足したもの。`関連課題` が `1 件` | K3 と同じ |
+| W5 解除 | K4・K5 と同じ操作で `w4-remove-confirm`、`w5-removed`、`related w5o`、`related w5w`、`w5-attributes` | 確認に `$W_KEY` の行。両側から消え、`関連課題` が `-` | K5 と同じ |
+| S 自分自身 | `hc keys "$TT" l`、1秒後に `a`、`hc send "$TT" "$O_KEY"`、4秒後に `s1-found`。`hc keys "$TT" enter`、1秒後に `s2-refused`。`hc keys "$TT" esc esc`、1秒後に `s3-back`。`"$A" related "$O_KEY"` | s1: 結果に `> $O_KEY` の 1 行。s2: 確認に進まず（`grep -c 次の課題を関連課題に追加します` が 0）、結果の一覧のまま、最下行 ` 開いている課題自身は関連課題にできません`。s3: 関連のタブが `  ありません`。`related` が 0 件（送っていない） | `tail -1`、`grep -c`、`jq length` |
+| Z 終了と前後の状態 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`z-after-q`。`for k in "$O_KEY" "$KT_KEY" "$W_KEY"; do "$A" related "$k" > "$EV/after-$k.json"; cmp "$EV/before-$k.json" "$EV/after-$k.json"; done` | `bl exit=0`。3 つとも差分なし（関連は残っていない） | `cmp` が何も出さない |
+| U 利用者の端末（ユーザー） | ユーザーが truecolor の端末で、有料プランのスペースの課題の関連のタブから、課題キーとキーワードのそれぞれで相手を選んで追加し、`d` で解除する | 入力欄・結果の一覧・確認・結果の流れと案内が読める。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`cands.tsv` は `$T` の下なので一緒に消える）。
+
+### 証拠
+
+`*.screen`、`*.expect`、`*.shown`、`*-related.json`、`before-*.json`、`after-*.json`、`w.expect`、`project-list.*`、`issue-list-*.*`、`data.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー（O、KT、W）と語、前後の関連、各ケースの期待と観測、429 の有無、未確認の範囲を書く。
+
+### 注意
+
+- 実行できるのは親子課題と関連課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
+- 関連は 1 組ずつ追加してすぐ解除し、最後に残さない。同じ相手の再追加は API がエラーにせず 200 を返す（設計書の「確認済みの事実」）ので、`bl` も断らない（新しい拒否条件は作らない）。
+- キーワードの検索は、作成の直後の課題と 1 文字の語では当たらないことがある（設計書の既知の制限）。W は準備の探索で実際に当たった課題と語を使う。
+- 結果不明・実施済み（結果の文を出して `Esc` で閉じるだけ、取り直す、再送しない）、未実施（下の行にエラーを出し、追加は結果の一覧、解除は関連のタブへ戻り、取り直さない）、探している間の `Esc` と古い応答を捨てること、探す要求の失敗、送信中のキーを受けないこと、空の入力は、実物で起こせないので自動テストが保証する: 判定は `tui::state::tests::is_issue_key_accepts_a_key_with_surrounding_spaces`、`is_issue_key_rejects_inputs_that_are_searched_as_keywords`。状態の遷移は `add_related_with_an_issue_key_fetches_that_issue_and_sends_once_after_confirming`、`add_related_with_a_keyword_searches_all_projects_and_lets_the_user_pick_a_row`、`add_related_refuses_the_opened_issue_itself_without_sending`、`add_related_input_steps_back_with_esc_and_ignores_an_empty_input`、`add_related_discards_stale_candidates_and_shows_a_lookup_failure_on_the_bottom_line`、`remove_related_confirms_the_selected_row_and_sends_delete_once`、`remove_related_does_nothing_without_rows`、`related_write_not_performed_shows_the_error_and_returns_to_editing_without_refreshing`、`related_write_unknown_or_performed_shows_the_result_refreshes_and_closes_only_with_esc`、`related_write_response_for_another_request_is_discarded`、`add_related_is_only_on_the_related_tab_and_pasting_goes_to_the_input`、`related_edit_is_refused_while_following_a_related_row`。描画は `tui::view::tests::related_tab_guides_a_and_d_and_the_add_popup_walks_through_input_results_confirm_and_result`、`related_tab_d_confirms_removal_of_the_selected_row`。書込みの結果の判定は `api::tests::post_expecting_200_is_performed_and_201_is_unknown`、`delete_200_returns_body`、`delete_404_is_not_performed_with_backlog_errors`。
