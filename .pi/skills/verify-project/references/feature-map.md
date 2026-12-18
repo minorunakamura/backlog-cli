@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 - 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84 以降）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
@@ -2714,5 +2714,105 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 ### 注意
 
 - 実行できるのは親子課題と関連課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
-- 親子のタブの期待は #85 の時点の形（親、課題、直下の子）。家系の全体を出す Work Item の後は、その節の期待に従う。
-- 色（今のタブの反転、完了の灰色）は `hc read` で見えない。`取得中` は速いと見えず、`取得できませんでした` は実 Backlog で失敗を起こせない。自動テストが保証する: `tui::view::tests::link_popup_tabs_show_nothing_loading_failed_and_relation_rows_with_done_rows_in_gray`、`tui::state::tests::link_popup_switches_tabs_with_brackets_and_reopens_on_the_last_tab`、`relation_rows_are_loading_until_the_relations_arrive_and_failed_after_a_failure`、`family_tab_lists_the_parent_the_opened_issue_and_its_children_with_indents`、`related_tab_rows_follow_like_body_links_and_backspace_goes_back`、`link_popup_opens_without_links_but_not_before_the_body_arrives`、`tui::view::tests::help_describes_l_as_links_family_and_related`。
+- #86 以降、L2 の親子のタブ（l2a）は家系の全体（最上位から、行の頭に `● ` か空白 2 つ）になり、`l2.expect`（親、課題、直下の子）とは一致しない。親子のタブの行は Work Item #86 の節の F1〜F3 で見る。
+- 色（今のタブの反転、完了の灰色）は `hc read` で見えない。`取得中` は速いと見えず、`取得できませんでした` は実 Backlog で失敗を起こせない。自動テストが保証する: `tui::view::tests::link_popup_tabs_show_nothing_loading_failed_and_relation_rows_with_done_rows_in_gray`、`tui::state::tests::link_popup_switches_tabs_with_brackets_and_reopens_on_the_last_tab`、`relation_rows_are_loading_until_the_relations_arrive_and_failed_after_a_failure`、`tui::view::tests::family_tab_shows_the_family_with_indents_the_opened_mark_in_bold_and_the_count_in_the_tab_name`、`family_tab_shows_loading_until_the_family_arrives_and_failed_after_a_failure`、`related_tab_rows_follow_like_body_links_and_backspace_goes_back`、`link_popup_opens_without_links_but_not_before_the_body_arrives`、`tui::view::tests::help_describes_l_as_links_family_and_related`。
+
+## Work Item #86: 親子のタブの家系の全体
+
+- 担当: F1〜F5 は Agent（Worker が実行し、Root が自分で再実行して照合する）。F6（truecolor の端末での `●` の行の太字と完了の灰色、Web 画面との並びの見比べ、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。検証データの探索と期待値は `bl-cli`（プロジェクト、課題の一覧、課題 1 件）と `scripts/api-relations.sh`（子の一覧。複数の親の ID をまとめて渡せる。GET だけ）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: 親子課題と関連課題が使える有料プランのスペース。なければ BLOCKED。Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。次の検証データがスペースにある（Work Item #84 の節の実行で揃う形。なければ BLOCKED。この節では作らない）: `grandchildIssueEnabled` が真のプロジェクト `$P` に、子を持ち親のない最上位の課題 T、T の子で孫を持つ課題 C、C の子の G。T、C、G はどれも完了でない（`bl` の一覧は「完了以外」なので、開けるのはこれだけ）。
+- 書込み: なし（読取りだけ。課題、コメント、関連、プロジェクトの設定を変えない）。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは `stty rows 25 cols 100` で固定する。
+- 動作（設計書「TUI」>「親子課題と関連課題」の親子のタブ、#86 で決めた細部）: 親子のタブに家系の全体（最上位、各子、その下に孫）を字下げ（1 段 2 桁）で出す。各階層は期限日の昇順、同じ期限日は課題の番号（`keyId`）の数値の昇順、期限日なしは末尾。最上位・子・孫のどれを開いても同じ家系。行の頭（選択の記号 `> ` の右の 2 桁）は、開いている課題の行が `● `、他の行は空白 2 つ。親子のタブを出したときのカーソルは開いている課題の行。タブ名は家系が届いたら ` リンク - 親子 <完了数>/<総数> - 関連 `（最上位を除く子と孫。完了は状態の ID 4）。行の `Enter` でその課題をたどり（開いている課題自身の行は何もしない）、`Backspace` で戻る。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、pane、FIFO）を行う。ただし `$P` と作業ディレクトリの設定は次で決める:
+
+```sh
+A=$PWD/.pi/skills/verify-project/scripts/api-relations.sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.subtaskingEnabled and .grandchildIssueEnabled)][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-list "$BL" issue list -p "$P" --status all --limit 100 --json
+# T: 完了でない、親のない課題。C: T の完了でない子で孫を持つもの。G: C の完了でない子
+for id in $(jq -r '.items[] | select(.parentIssueId==null and .status.id != 4) | .id' "$EV/issue-list.stdout"); do
+  "$A" children "$id" > "$T/children-$id.json"
+  for cid in $(jq -r '.[] | select(.statusId != 4 and .childIssueSummary.total > 0) | .id' "$T/children-$id.json"); do
+    g=$("$A" children "$cid" | jq -r '[.[] | select(.statusId != 4)][0].issueKey // empty')
+    [ -n "$g" ] && { TID=$id; C_ID=$cid; G_KEY=$g; break 2; }
+  done
+done   # TID が空なら BLOCKED
+T_KEY=$(jq -r --argjson i "$TID" '.items[] | select(.id==$i) | .issueKey' "$EV/issue-list.stdout")
+C_KEY=$(jq -r --argjson i "$C_ID" '.[] | select(.id==$i) | .issueKey' "$T/children-$TID.json")
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+echo "P=$P T=$T_KEY C=$C_KEY G=$G_KEY" > "$EV/data.txt"
+```
+
+期待値は、課題を開く直前に API から計算する:
+
+```sh
+# family <名前> <開く課題キー>: 家系の期待を $EV/<名前>.expect に書く。1 行が `<字下げの段> <印> <キー>`
+# （印は開く課題の行が `●`、他は `-`）。最後の行は `tab <完了数>/<総数>`（最上位を除く子と孫。完了は statusId 4）。
+# 最上位は、開く課題の親がなければ自分、親に親がなければ親、あれば親の親。各階層は dueDate 昇順・null 末尾・同日は keyId 昇順
+family() {
+  "$BL" issue view "$2" --json > "$EV/$1-issue.json"
+  top=$(jq -r .id "$EV/$1-issue.json"); pid=$(jq -r '.parentIssueId // empty' "$EV/$1-issue.json")
+  if [ -n "$pid" ]; then
+    ppid=$("$BL" issue view "$pid" --json | jq -r '.parentIssueId // empty')
+    top=${ppid:-$pid}
+  fi
+  "$BL" issue view "$top" --json > "$EV/$1-top.json"
+  "$A" children "$top" > "$EV/$1-children.json"
+  # 孫: 子を持つ子の ID をまとめた 1 要求（bl と同じ）。なければ空
+  ids=$(jq -r '.[] | select(.childIssueSummary.total > 0) | .id' "$EV/$1-children.json")
+  if [ -n "$ids" ]; then "$A" children $ids > "$EV/$1-grandchildren.json"; else echo '[]' > "$EV/$1-grandchildren.json"; fi
+  jq -rn --arg k "$2" --slurpfile top "$EV/$1-top.json" --slurpfile c "$EV/$1-children.json" --slurpfile g "$EV/$1-grandchildren.json" '
+    def order: sort_by([(.dueDate == null), (.dueDate // ""), .keyId]);
+    def line($d): "\($d) \(if .issueKey == $k then "●" else "-" end) \(.issueKey)";
+    ($top[0] | {issueKey} | line(0)),
+    ($c[0] | order[] | . as $child | line(1), ($g[0] | map(select(.parentIssueId == $child.id)) | order[] | line(2))),
+    ($c[0] + $g[0] | "tab \(map(select(.statusId == 4)) | length)/\(length)")' | tee "$EV/$1.expect"
+}
+# rows <名前>: 画面 $EV/<名前>.screen のポップアップの行を `<字下げの段> <印> <キー>` で取り出し、最後にタブ名の数を `tab n/m`。
+# 行は 3 桁目が `│`、その後が選択の記号（`> ` か `  `）、印（`● ` か `  `）、字下げ（1 段 2 桁）、キー。
+# 1 桁目と 2 桁目は下のパネルの罫線に重なる。高さ固定で行の下に空の行が続くので、キーに右の罫線 `│` を取らない
+rows() {
+  perl -Mutf8 -CSD -ne '
+    if (/^..│(?:> |  )(● |  )( *)([^\s│]+)/) { printf "%d %s %s\n", length($2) / 2, ($1 eq "● " ? "●" : "-"), $3 }
+    if (/ リンク - 親子 (\d+\/\d+) - 関連 /) { $tab = $1 }
+    END { print "tab ", ($tab // "なし"), "\n" }' "$EV/$1.screen" | tee "$EV/$1.shown"
+}
+# cursor <名前>: 選択の記号 `> ` がある行のキー
+cursor() { perl -Mutf8 -CSD -ne 'print "$1\n" if /^..│> (?:● |  ) *([^\s│]+)/' "$EV/$1.screen"; }
+# row <課題キー>、open_issue <課題キー>: Work Item #85 の節と同じ
+row() { "$BL" issue list -p "$P" --status all --limit 100 --json | jq --arg k "$1" '[.items[] | select(.status.id != 4) | .issueKey] | index($k)'; }
+open_issue() { hc keys "$TT" esc; sleep 1; hc keys "$TT" g $(n=$(row "$1"); i=0; while [ "$i" -lt "$n" ]; do printf 'down '; i=$((i+1)); done) enter; sleep 4; }
+```
+
+### F. 操作と期待結果
+
+開いた詳細のタイトルが目的の課題キーであることを先に確かめる（違えば行を数え直す）。親子のタブを出した後は、家系が届くまで 3 秒待って画面を読む（「取得中」なら 3 秒待って読み直す）。
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| F1 最上位から開く | `family f1 "$T_KEY"`。`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `open_issue "$T_KEY"`、`f1a-detail`。`hc keys "$TT" l ']'`（起動直後はリンクのタブなので `]` で親子へ）、3秒後に `f1b-family` | f1a: 「詳細 $T_KEY」。f1b: 行が `f1.expect` と同じ（キーの順、字下げ、`●` は T の行だけ）で、タブ名が ` リンク - 親子 <f1.expect の tab> - 関連 `。`> ` は T の行。最下行は ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了` | `diff "$EV/f1.expect" <(rows f1b-family)` が差分なし。`[ "$(cursor f1b-family)" = "$T_KEY" ]` |
+| F2 子から開く | `family f2 "$C_KEY"`。`hc keys "$TT" esc`、`open_issue "$C_KEY"`、`f2a-detail`。`hc keys "$TT" l`（親子のタブを覚えている）、3秒後に `f2b-family` | f2a: 「詳細 $C_KEY」。f2b: 行のキーの列と字下げとタブ名の数が f1b と同じで、`●` と `> ` は C の行だけ | `diff "$EV/f2.expect" <(rows f2b-family)`。`diff <(rows f1b-family \| cut -d' ' -f1,3) <(rows f2b-family \| cut -d' ' -f1,3)` が差分なし（印を除いて同じ）。`[ "$(cursor f2b-family)" = "$C_KEY" ]` |
+| F3 孫から開く | `family f3 "$G_KEY"`。`hc keys "$TT" esc`、`open_issue "$G_KEY"`、`f3a-detail`。`hc keys "$TT" l`、3秒後に `f3b-family` | f3a: 「詳細 $G_KEY」。f3b: F2 と同じく、行とタブ名の数が f1b と同じで、`●` と `> ` は G の行（字下げ 2 段）だけ | `diff "$EV/f3.expect" <(rows f3b-family)`。F2 と同じ `cut` の比較を f1b と f3b で。`[ "$(cursor f3b-family)" = "$G_KEY" ]` |
+| F4 行からたどる | f3b のまま `Y=$(grep -v '^tab' "$EV/f3.expect" \| grep -B1 " $G_KEY\$" \| head -1 \| cut -d' ' -f3)`（G の 1 つ上の行）。`hc keys "$TT" up enter`、4秒後に `f4a-followed`。`family f4 "$Y"`。`hc keys "$TT" l`、3秒後に `f4b-family`。`hc keys "$TT" esc backspace`、4秒後に `f4c-back` | f4a: 「詳細 $Y」、最下行に `BS戻る`、ポップアップは閉じている。f4b: 行のキーの列と字下げとタブ名の数が f1b と同じで、`●` と `> ` は Y の行（たどった後に家系を取り直している）。f4c: 「詳細 $G_KEY」、最下行に `BS戻る` がない | 画面のテキスト。`diff "$EV/f4.expect" <(rows f4b-family)`。`[ "$(cursor f4b-family)" = "$Y" ]` |
+| F5 終了 | `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`f5-after-q` | `bl exit=0` | 画面 |
+| F6 利用者の端末（ユーザー） | ユーザーが truecolor の端末で、有料プランのスペースの T、C、G を開いて `l` の親子のタブを出し、Web 画面の親子課題と見比べる | `●` の行が太字。完了の行の文字が灰色。並び（期限日、同日の番号、期限日なしが末尾）とタブ名の `完了数/総数` が Web 画面と合う（Web 画面は孫が畳まれているので開いて比べる）。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`children-*.json` は `$T` の下なので一緒に消える）。
+
+### 証拠
+
+`*.screen`、`*.expect`、`*.shown`、`*-issue.json`、`*-top.json`、`*-children.json`、`*-grandchildren.json`、`project-list.*`、`issue-list.*`、`data.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー（T、C、G、Y）、家系の行数とタブ名の数、各ケースの期待と観測、429 の有無、未確認の範囲（太字と灰色、`取得中` と `取得できませんでした`、古い応答、100 件を超える階層、F6）を書く。
+
+### 注意
+
+- 実行できるのは親子課題と関連課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
+- 期待の並びは、Plan と設計書の規則（期限日の昇順、期限日なしは末尾、同日は `keyId` の数値の昇順）を `jq` で API の応答に当てたもの。同じ期限日の課題がないと同日の並びは実物で確かめられない（record に書く）。
+- 色（`●` の行の太字、完了の灰色）は `hc read` で見えない。`取得中` は速いと見えず、`取得できませんでした` と古い応答は実 Backlog で起こせない。自動テストが保証する: 組み立てと並びと数は `tui::state::tests::family_tree_orders_each_level_by_due_date_then_key_number_with_no_due_date_last`、`family_tree_is_the_same_from_the_top_a_child_or_a_grandchild_and_marks_the_opened_issue`、`family_tree_counts_done_and_all_children_and_grandchildren_without_the_top`。取得の契機と保持、取り直し・別の課題で捨てて取り直すこと、古い応答を捨てること、カーソルは `family_is_fetched_when_the_family_tab_is_first_shown_and_kept_while_the_issue_is_open`、`family_is_discarded_and_fetched_again_when_the_detail_is_fetched_again_or_another_issue_opens`。開き方ごとの要求の形は `family_requests_differ_for_the_top_a_child_and_a_grandchild`。失敗は `family_tab_is_failed_when_the_relations_or_the_family_fail_without_an_error`。描画（字下げ、`● `、太字、`NO_COLOR`、タブ名の数、関連のタブに印の桁がないこと）は `tui::view::tests::family_tab_shows_the_family_with_indents_the_opened_mark_in_bold_and_the_count_in_the_tab_name`、取得中と失敗の表示は `family_tab_shows_loading_until_the_family_arrives_and_failed_after_a_failure`。

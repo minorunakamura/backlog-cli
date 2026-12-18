@@ -1017,7 +1017,7 @@ fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
 
 /// `l` のポップアップ。本文の領域の中央に重ね、枠の上にタブ名を並べて今のタブを反転で示す。
 /// リンクのタブは、課題は課題キー、URL は URL、`[文字](URL)` は `文字 (URL)`、画像は `画像: …`。親子と関連のタブは
-/// `relation_line` の行。他人が書いた文字列なので無害化して 1 行にし、幅に入らなければ末尾を `…` にする。
+/// `relation_line` の行（親子のタブは頭に開いている課題の印 `● ` の 2 桁）。他人が書いた文字列なので無害化して 1 行にし、幅に入らなければ末尾を `…` にする。
 /// 行がなければ「ありません」、届く前は「取得中」、取得に失敗したら「取得できませんでした」。
 /// 高さはタブや状態によらず検索のダイアログと同じ（本文の高さ、最大 20 行）にし、タブを切り替えても動かない。
 /// 行が中に入りきらないときだけ、枠の下に `選択の位置/行数` を出す。
@@ -1047,9 +1047,19 @@ fn draw_links(
                     .map(|r| Span::raw(one_line(&r.key)).width() + 2 * r.depth)
                     .max()
                     .unwrap_or(0);
+                // 親子のタブだけ、選択の記号の右に開いている課題の印の 2 桁を置く。
+                let mark = tab == LinkTab::Family;
+                let width = if mark { width.saturating_sub(2) } else { width };
                 Ok(rows
                     .iter()
-                    .map(|row| ListItem::new(relation_line(row, key_width, width, color)))
+                    .map(|row| {
+                        let line = relation_line(row, key_width, width, color);
+                        ListItem::new(if mark {
+                            opened_mark(row, line, color)
+                        } else {
+                            line
+                        })
+                    })
                     .collect())
             }
         },
@@ -1068,10 +1078,17 @@ fn draw_links(
         if i > 0 {
             title.push(Span::raw(" - "));
         }
+        // 親子のタブは、家系が届いたら最上位を除く `完了数/総数` を名前に付ける。
+        let name = match (tab, &state.detail.family) {
+            (LinkTab::Family, Some(Fetched::Loaded(family))) => {
+                format!("{} {}/{}", tab.name(), family.closed, family.total)
+            }
+            _ => tab.name().to_string(),
+        };
         if tab == popup.tab {
-            title.push(Span::styled(tab.name(), style.selected));
+            title.push(Span::styled(name, style.selected));
         } else {
-            title.push(Span::raw(tab.name()));
+            title.push(Span::raw(name));
         }
     }
     title.push(Span::raw(" "));
@@ -1247,6 +1264,18 @@ fn relation_line(row: &RelationRow, key_width: usize, width: u16, color: bool) -
         Line::styled(text, Style::new().fg(DONE_TEXT))
     } else {
         Line::raw(text)
+    }
+}
+
+/// 親子のタブの行の頭に、開いている課題の印 `● `（他の行は空白 2 つ）を付ける。色ありでは開いている課題の行を太字にする。
+fn opened_mark(row: &RelationRow, line: Line<'static>, color: bool) -> Line<'static> {
+    let mut spans = vec![Span::raw(if row.opened { "● " } else { "  " })];
+    spans.extend(line.spans);
+    let line = Line::from(spans).style(line.style);
+    if row.opened && color {
+        line.patch_style(Modifier::BOLD)
+    } else {
+        line
     }
 }
 
@@ -4197,6 +4226,96 @@ mod tests {
         let plain = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, false);
         let y = row_of(&plain, "BBB-1 ");
         assert!((0..MIN_WIDTH).all(|x| plain[(x, y)].fg == Color::Reset));
+    }
+
+    #[test]
+    fn family_tab_shows_the_family_with_indents_the_opened_mark_in_bold_and_the_count_in_the_tab_name()
+     {
+        let mut state = state_with_detail(true, "リンクなし");
+        let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
+        let child = |id: u64, key: &str, due_date: &str, status_id: u64| IssueRow {
+            id,
+            key: key.to_string(),
+            due_date: due_date.to_string(),
+            status_id: Some(status_id),
+            status: if status_id == DONE_STATUS_ID {
+                "完了"
+            } else {
+                "未対応"
+            }
+            .to_string(),
+            parent_issue_id: Some(1),
+            summary: format!("{key} の件名"),
+            ..row.clone()
+        };
+        // 開いている AAA-1 が最上位。子を持つ子がないので、家系の残りは要求せずに出す。
+        state.detail.relations = IssueRelations {
+            parent: Fetched::Loaded(None),
+            children: Fetched::Loaded(vec![
+                child(12, "AAA-12", "", 1),
+                child(2, "AAA-2", "2026-12-01T15:00:00Z", DONE_STATUS_ID),
+                child(10, "AAA-10", "2026-12-01T15:00:00Z", 1),
+            ]),
+            related: Fetched::Loaded(Vec::new()),
+        };
+        press(&mut state, KeyCode::Char('l'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        // 家系が出るまではタブ名は「親子」だけ。
+        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
+        press(&mut state, KeyCode::Char(']'));
+        let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
+        let screen = buffer_text(&buffer);
+        // タブ名に最上位を除く完了数/総数。
+        assert!(screen.contains(" リンク - 親子 1/3 - 関連 ─"), "{screen}");
+        // 選択の記号の右の 2 桁に、開いている課題の印（他の行は空白 2 つ）。字下げは 1 段 2 桁。
+        // カーソルは開いている課題の行。並びは期限日の昇順、同日は番号の数値順、期限日なしは末尾。
+        // ポップアップの中の行（本文の枠の内側の、ポップアップの左の枠から）。
+        let rows: Vec<&str> = screen
+            .lines()
+            .filter_map(|l| l.strip_prefix("│ "))
+            .filter(|l| l.starts_with('│') && l.contains(" AAA-"))
+            .collect();
+        assert!(rows[0].starts_with("│> ● AAA-1  "), "{screen}");
+        assert!(rows[1].starts_with("│      AAA-2  完了 "), "{screen}");
+        assert!(rows[2].starts_with("│      AAA-10 未対応 "), "{screen}");
+        assert!(rows[3].starts_with("│      AAA-12 未対応 "), "{screen}");
+        assert_eq!(rows.len(), 4, "{screen}");
+        // 色ありでは開いている課題の行を太字にする。他の行は太字にしない。完了の行は灰色のまま。
+        let at = |buffer: &ratatui::buffer::Buffer, text: &str| {
+            let screen = buffer_text(buffer);
+            let y = row_of(buffer, text);
+            let line = screen.lines().nth(usize::from(y)).unwrap();
+            let x = Span::raw(&line[..line.find(text).unwrap()]).width();
+            buffer[(u16::try_from(x).unwrap(), y)].clone()
+        };
+        assert!(at(&buffer, "AAA-1    ").modifier.contains(Modifier::BOLD));
+        assert!(!at(&buffer, "AAA-10 ").modifier.contains(Modifier::BOLD));
+        assert_eq!(at(&buffer, "AAA-2 ").fg, DONE_TEXT);
+        // NO_COLOR では印だけ（太字にしない）。
+        let plain = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, false);
+        assert!(buffer_text(&plain).contains("│> ● AAA-1 "));
+        assert!(!at(&plain, "AAA-1    ").modifier.contains(Modifier::BOLD));
+        // 関連のタブの行には印の 2 桁を置かない。
+        state.detail.relations.related = Fetched::Loaded(vec![child(30, "BBB-1", "", 1)]);
+        press(&mut state, KeyCode::Char(']'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│> BBB-1 "), "{screen}");
+        // 家系はタブを変えても持ち、タブ名の数も出したまま。
+        assert!(screen.contains(" リンク - 親子 1/3 - 関連 ─"), "{screen}");
+    }
+
+    #[test]
+    fn family_tab_shows_loading_until_the_family_arrives_and_failed_after_a_failure() {
+        let mut state = state_with_detail(true, "リンクなし");
+        press(&mut state, KeyCode::Char('l'));
+        press(&mut state, KeyCode::Char(']'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│  取得中 "), "{screen}");
+        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
+        state.detail.relations.children = Fetched::Failed;
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│  取得できませんでした "), "{screen}");
+        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
     }
 
     /// リンクのポップアップの枠の上と下の行（画面の行の位置）。
