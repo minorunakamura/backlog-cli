@@ -154,6 +154,30 @@ pub fn family_tree(
     }
 }
 
+/// 親子のタブの行で `a`（子課題の追加）を断る文。`depth` は行の字下げの段（0 最上位、1 子、2 孫）、
+/// `row_project_key` は行の課題のプロジェクトのキー、`list_project` は課題一覧のプロジェクト。追加できれば `None`。
+pub fn add_child_refusal(
+    depth: usize,
+    row_project_key: &str,
+    list_project: &Project,
+) -> Option<&'static str> {
+    if row_project_key != list_project.key {
+        return Some(
+            "プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してください",
+        );
+    }
+    if !list_project.subtasking_enabled {
+        return Some("このプロジェクトは親子課題が無効なので、子課題を追加できません");
+    }
+    if depth >= 2 {
+        return Some("孫課題には子課題を追加できません");
+    }
+    if depth == 1 && !list_project.grandchild_issue_enabled {
+        return Some("このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません");
+    }
+    None
+}
+
 /// 家系の 1 階層の並び: 期限日の昇順、同じ期限日は課題の番号（キーの最後の `-` の後の数）の数値の昇順、期限日なしは末尾。
 fn family_order<'a>(issues: impl Iterator<Item = &'a IssueRow>) -> Vec<&'a IssueRow> {
     let mut issues: Vec<&IssueRow> = issues.collect();
@@ -511,6 +535,8 @@ pub struct NewIssue {
     pub start_date: String,
     pub due_date: String,
     pub milestone_ids: Vec<u64>,
+    /// 子課題として作るときの親課題の ID（作成でだけ使う。`parentIssueId`）。
+    pub parent_issue_id: Option<u64>,
 }
 
 /// 更新の `PATCH /issues/:key` の form。初期値 `before` と違う項目だけを入れる（`bl-cli issue update` と同じ送り方）。
@@ -636,8 +662,11 @@ const EDIT_COMMENT_FIELDS: [CreateField; 1] = [CreateField::Description];
 /// フォームの対象。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormTarget {
-    /// 課題を作るプロジェクト。
-    Create(Project),
+    /// 課題を作るプロジェクト。`parent` は親子のタブの `a` で開いたときの親課題のキー（`c` では `None`）。
+    Create {
+        project: Project,
+        parent: Option<String>,
+    },
     /// 更新する課題のキー。
     Update(String),
     /// コメントを追加する課題のキー。
@@ -736,6 +765,7 @@ impl CreateForm {
             start_date: self.start_date.value().to_string(),
             due_date: self.due_date.value().to_string(),
             milestone_ids,
+            parent_issue_id: self.initial.parent_issue_id,
         }
     }
 
@@ -745,13 +775,13 @@ impl CreateForm {
             FormTarget::Update(key)
             | FormTarget::AddComment(key)
             | FormTarget::EditComment { key, .. } => Some(key),
-            FormTarget::Create(_) => None,
+            FormTarget::Create { .. } => None,
         }
     }
 
     pub fn fields(&self) -> &'static [CreateField] {
         match self.target {
-            FormTarget::Create(_) => &CREATE_FIELDS,
+            FormTarget::Create { .. } => &CREATE_FIELDS,
             FormTarget::Update(_) => &UPDATE_FIELDS,
             FormTarget::AddComment(_) => &ADD_COMMENT_FIELDS,
             FormTarget::EditComment { .. } => &EDIT_COMMENT_FIELDS,
@@ -779,7 +809,7 @@ impl CreateForm {
     fn write_effect(&self, generation: u64) -> Effect {
         let body = self.description.clone();
         match &self.target {
-            FormTarget::Create(_) => Effect::CreateIssue {
+            FormTarget::Create { .. } => Effect::CreateIssue {
                 generation,
                 issue: self.draft(),
             },
@@ -1141,6 +1171,8 @@ pub struct LinkPopup {
 /// 親子と関連のタブの1行。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelationRow {
+    /// 課題の ID（子課題の追加で親に指定する）。
+    pub id: u64,
     pub key: String,
     pub status: String,
     /// 状態の ID。完了（`DONE_STATUS_ID`）の行を灰色にする。
@@ -1158,6 +1190,7 @@ pub struct RelationRow {
 /// 開いている課題の詳細から作る、家系の最上位の行（最上位を開いているとき）。
 fn opened_row(detail: &IssueDetail) -> RelationRow {
     RelationRow {
+        id: detail.id,
         key: detail.key.clone(),
         status: detail.status.clone(),
         status_id: detail.status_id,
@@ -1172,6 +1205,7 @@ fn opened_row(detail: &IssueDetail) -> RelationRow {
 impl RelationRow {
     fn from_issue(issue: &IssueRow, depth: usize) -> RelationRow {
         RelationRow {
+            id: issue.id,
             key: issue.key.clone(),
             status: issue.status.clone(),
             status_id: issue.status_id,
@@ -2056,6 +2090,8 @@ pub struct State {
     pub links: Option<LinkPopup>,
     /// `l` のポップアップで最後に見ていたタブ。次に開くときこのタブから出す（起動中だけ覚える）。
     pub link_tab: LinkTab,
+    /// 子課題の追加の後、次に家系が届いたときに親子のタブのカーソルを置く行のキー。家系が届いたら捨てる。
+    family_cursor_key: Option<String>,
     /// 開いているチェックリストのポップアップ。
     pub checklist: Option<ChecklistPopup>,
     /// 開いているキーのヘルプのポップアップ。
@@ -2109,6 +2145,7 @@ impl State {
             follow: None,
             links: None,
             link_tab: LinkTab::default(),
+            family_cursor_key: None,
             checklist: None,
             help: None,
             images: BodyImages::default(),
@@ -2887,13 +2924,52 @@ impl State {
             );
             return Vec::new();
         }
+        self.open_create_form(project, None)
+    }
+
+    /// 親子のタブの `cursor` の行の課題を親にした作成のフォームを、ポップアップの上に開く。家系が届いていない、
+    /// 行がない、課題一覧のプロジェクトが未解決なら何もしない。追加できない行（`add_child_refusal`）では開かず、
+    /// 下の行に理由を出す（ポップアップは開いたまま）。
+    fn open_add_child(&mut self, cursor: usize) -> Vec<Effect> {
+        let Fetched::Loaded(rows) = self.relation_rows(LinkTab::Family) else {
+            return Vec::new();
+        };
+        let Some(row) = rows.into_iter().nth(cursor) else {
+            return Vec::new();
+        };
+        let Some(project) = self
+            .issue_list
+            .as_ref()
+            .and_then(|l| l.resolved.as_ref())
+            .map(|r| r.project.clone())
+        else {
+            return Vec::new();
+        };
+        let row_project_key = row
+            .key
+            .rsplit_once('-')
+            .map_or(row.key.as_str(), |(k, _)| k);
+        if let Some(reason) = add_child_refusal(row.depth, row_project_key, &project) {
+            self.notice = Some(reason.to_string());
+            return Vec::new();
+        }
+        self.open_create_form(project, Some((row.key, row.id)))
+    }
+
+    /// プロジェクト `project` に課題を作るフォームを開き、候補を取得する。`parent` は親課題の（キー、ID）。
+    fn open_create_form(&mut self, project: Project, parent: Option<(String, u64)>) -> Vec<Effect> {
         let generation = self.generation();
         let project_id = project.id;
+        let (parent_key, parent_issue_id) = parent.unzip();
         self.create = Some(CreateForm::new(
-            FormTarget::Create(project),
+            FormTarget::Create {
+                project,
+                parent: parent_key,
+            },
             generation,
             NewIssue {
                 project_id,
+                parent_issue_id,
                 ..NewIssue::default()
             },
         ));
@@ -2994,6 +3070,12 @@ impl State {
         else {
             return Vec::new();
         };
+        // 子課題の追加なら、家系が届いたときに選ぶ行: 作った課題、キーが分からなければ `a` を押した行（親）。
+        let parent = match &form.target {
+            FormTarget::Create { parent, .. } => parent.clone(),
+            _ => None,
+        };
+        let created = result.as_ref().ok().cloned();
         match result {
             Ok(key) => form.stage = CreateStage::Done(CreateResult::Created(key)),
             // 未実施なら入力を保ってフォームへ戻る。直して、確認画面から送り直せる。
@@ -3021,6 +3103,11 @@ impl State {
         } else if update {
             self.detail = DetailPanel::default();
             self.comments = CommentsPanel::default();
+        }
+        // 子課題の追加では詳細を取り直す（届くと親・子と、親子のタブが出ていれば家系も取り直す）。
+        if let Some(parent) = parent {
+            self.family_cursor_key = Some(created.unwrap_or(parent));
+            effects.extend(self.refresh_detail());
         }
         effects
     }
@@ -3206,6 +3293,7 @@ impl State {
         };
         let key = issue.key.clone();
         self.opened = Some(issue.key);
+        self.family_cursor_key = None;
         self.focus = Focus::Detail;
         let mut effects = self.sync_detail(&key);
         effects.extend(self.sync_comments(key));
@@ -3550,12 +3638,17 @@ impl State {
         Some(family_tree(&top, &children, &issues.grandchildren, opened))
     }
 
-    /// 家系を持つ。親子のタブが出ていて家系が届いたなら、カーソルを開いている課題の行へ置く。
+    /// 家系を持つ。親子のタブが出ていて家系が届いたなら、カーソルを子課題の追加の後に選ぶ行（`family_cursor_key`）、
+    /// なければ開いている課題の行へ置く。選ぶ行のキーは家系が届いたら（失敗でも）捨てる。
     fn set_family(&mut self, family: Fetched<Family>) {
+        let select = self.family_cursor_key.take();
         if let (Fetched::Loaded(family), Some(popup)) = (&family, self.links.as_mut())
             && popup.tab == LinkTab::Family
         {
-            popup.cursor = family.rows.iter().position(|r| r.opened).unwrap_or(0);
+            let selected = select.and_then(|key| family.rows.iter().position(|r| r.key == key));
+            popup.cursor = selected
+                .or_else(|| family.rows.iter().position(|r| r.opened))
+                .unwrap_or(0);
         }
         self.detail.family = Some(family);
     }
@@ -3634,6 +3727,10 @@ impl State {
                     self.links = None;
                     return self.follow_issue(row.key, false);
                 }
+            }
+            KeyCode::Char('a') if popup.tab == LinkTab::Family => {
+                let cursor = popup.cursor;
+                return self.open_add_child(cursor);
             }
             KeyCode::Char('d') if popup.tab != LinkTab::Links => {}
             // 添付の画像の行だけ保存する。ポップアップは開いたまま。
@@ -3851,6 +3948,7 @@ impl State {
             }
         };
         let previous = self.opened.replace(follow.target.key.clone());
+        self.family_cursor_key = None;
         if follow.back {
             self.history.pop();
         } else {
@@ -4378,6 +4476,7 @@ pub fn parse_issue_values(issue: &Value) -> Option<NewIssue> {
         start_date: date("startDate"),
         due_date: date("dueDate"),
         milestone_ids,
+        parent_issue_id: None,
     })
 }
 
@@ -7616,6 +7715,348 @@ mod tests {
         assert!(!has_family_request(&state.update(char_key('['))));
     }
 
+    /// 最上位 AAA-1（ID 1。開いている）の家系の結果: 子 AAA-10（ID 10）、その子 `grandchildren`。
+    fn top_family(grandchildren: Vec<IssueRow>) -> (IssueRelations, FamilyIssues) {
+        let total = grandchildren.len() as u64;
+        (
+            IssueRelations {
+                parent: Fetched::Loaded(None),
+                children: Fetched::Loaded(vec![with_children(
+                    family_row(10, "AAA-10", "", Some(1)),
+                    total,
+                )]),
+                related: Fetched::Loaded(Vec::new()),
+            },
+            FamilyIssues {
+                top: None,
+                children: None,
+                grandchildren,
+            },
+        )
+    }
+
+    /// 家系の取得（詳細を開いたときの親・子と、親子のタブが出ているので出る家系の残り）を届ける。
+    fn family_loaded(state: &mut State, (relations, issues): (IssueRelations, FamilyIssues)) {
+        let target = state.detail.relations_pending.clone().unwrap();
+        let effects = state.update(Msg::IssueRelationsLoaded { target, relations });
+        let (target, _) = family_request_of(&effects);
+        state.update(Msg::IssueFamilyLoaded {
+            target,
+            result: Ok(issues),
+        });
+    }
+
+    /// 課題一覧 AAA で AAA-1 を開き、親子のタブに家系 AAA-1、AAA-10（子）、AAA-20（孫、ID 20）を出した状態。
+    fn with_family_tab() -> State {
+        let mut state = with_linked_issue("本文", "");
+        state.update(char_key('l'));
+        state.update(char_key(']'));
+        family_loaded(
+            &mut state,
+            top_family(vec![family_row(20, "AAA-20", "", Some(10))]),
+        );
+        assert_eq!(
+            family_rows(&state),
+            row_shape(&[
+                ("AAA-1", 0, true),
+                ("AAA-10", 1, false),
+                ("AAA-20", 2, false)
+            ])
+        );
+        state
+    }
+
+    fn family_cursor(state: &State) -> Option<usize> {
+        state
+            .links
+            .as_ref()
+            .filter(|p| p.tab == LinkTab::Family)
+            .map(|p| p.cursor)
+    }
+
+    /// 作成のフォームの候補を届け、件名を入れて種別と優先度を先頭から選び、確認画面から送る。作成の要求を返す。
+    fn fill_and_send_create(state: &mut State, options: &[Effect]) -> (u64, NewIssue) {
+        let [Effect::FetchCreateOptions { generation, .. }] = options else {
+            panic!("{options:?}");
+        };
+        state.update(Msg::CreateOptionsLoaded {
+            generation: *generation,
+            result: Ok(CreateOptions {
+                candidates: CreateCandidates {
+                    issue_types: vec![candidate(41, "タスク")],
+                    priorities: vec![candidate(51, "高")],
+                    users: vec![candidate(21, "自分の名前")],
+                    milestones: Vec::new(),
+                    myself_id: 21,
+                    statuses: Vec::new(),
+                    resolutions: Vec::new(),
+                },
+                issue_type_id: None,
+                priority_id: None,
+                assignee_id: None,
+                defaults_error: None,
+            }),
+        });
+        type_text(state, "子");
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key(' '));
+        state.update(key(KeyCode::Enter));
+        let effects = state.update(char_key('y'));
+        let [Effect::CreateIssue { generation, issue }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        (*generation, issue.clone())
+    }
+
+    #[test]
+    fn add_child_opens_the_create_form_over_the_family_tab_with_the_row_as_the_parent() {
+        let mut state = with_family_tab();
+        state.update(char_key('j'));
+        let effects = state.update(char_key('a'));
+        assert!(
+            matches!(
+                effects.as_slice(),
+                [Effect::FetchCreateOptions { project_id: 1, .. }]
+            ),
+            "{effects:?}"
+        );
+        let form = state.create.as_ref().unwrap();
+        let FormTarget::Create { project, parent } = &form.target else {
+            panic!("{:?}", form.target);
+        };
+        assert_eq!(
+            (project.key.as_str(), parent.as_deref()),
+            ("AAA", Some("AAA-10"))
+        );
+        // ポップアップは閉じず、キーはフォームが受け取る。
+        assert_eq!(family_cursor(&state), Some(1));
+        // 確認の y で 1 回だけ送り、親の ID を付ける。
+        let (_, issue) = fill_and_send_create(&mut state, &effects);
+        assert_eq!(
+            issue,
+            NewIssue {
+                project_id: 1,
+                summary: "子".to_string(),
+                issue_type_id: Some(41),
+                priority_id: Some(51),
+                parent_issue_id: Some(10),
+                ..NewIssue::default()
+            }
+        );
+    }
+
+    #[test]
+    fn add_child_success_refreshes_the_detail_and_selects_the_created_row_when_the_family_arrives()
+    {
+        let mut state = with_family_tab();
+        let effects = state.update(char_key('a'));
+        let (generation, _) = fill_and_send_create(&mut state, &effects);
+        let effects = state.update(Msg::IssueCreated {
+            generation,
+            result: Ok("AAA-30".to_string()),
+        });
+        // 課題一覧に加えて詳細を取り直す。
+        assert!(fetches_issues(&effects), "{effects:?}");
+        assert_eq!(detail_target_of(&effects).key, "AAA-1");
+        // 結果の画面を Esc で閉じると親子のタブに戻る。
+        state.update(key(KeyCode::Esc));
+        assert!(state.create.is_none());
+        assert_eq!(family_cursor(&state), Some(0));
+        // 詳細が届くと家系を捨て、親・子と家系を取り直して、追加した行を選ぶ。
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("AAA-1")),
+        });
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Loading);
+        family_loaded(
+            &mut state,
+            top_family(vec![
+                family_row(20, "AAA-20", "", Some(10)),
+                family_row(30, "AAA-30", "", Some(10)),
+            ]),
+        );
+        assert_eq!(family_rows(&state).len(), 4);
+        assert_eq!(family_cursor(&state), Some(3));
+        assert_eq!(state.family_cursor_key, None);
+    }
+
+    #[test]
+    fn add_child_result_unknown_or_performed_refreshes_and_keeps_the_row_where_a_was_pressed() {
+        for write in [Write::Unknown, Write::Performed] {
+            let mut state = with_family_tab();
+            state.update(char_key('j'));
+            let effects = state.update(char_key('a'));
+            let (generation, _) = fill_and_send_create(&mut state, &effects);
+            let effects = state.update(Msg::IssueCreated {
+                generation,
+                result: Err(WriteFailure {
+                    message: "通信エラー: 切断".to_string(),
+                    write,
+                }),
+            });
+            assert!(fetches_issues(&effects), "{effects:?}");
+            state.update(key(KeyCode::Esc));
+            state.update(Msg::IssueDetailLoaded {
+                target: detail_target_of(&effects),
+                result: Ok(detail("AAA-1")),
+            });
+            // 取り直し中は行がなく、キーでカーソルが 0 に抑えられても、届いたら元の行へ戻る。
+            state.update(char_key('j'));
+            assert_eq!(family_cursor(&state), Some(0));
+            family_loaded(
+                &mut state,
+                top_family(vec![family_row(20, "AAA-20", "", Some(10))]),
+            );
+            assert_eq!(family_cursor(&state), Some(1), "{write:?}");
+        }
+    }
+
+    #[test]
+    fn add_child_not_performed_returns_to_the_form_without_refreshing() {
+        let mut state = with_family_tab();
+        let effects = state.update(char_key('a'));
+        let (generation, _) = fill_and_send_create(&mut state, &effects);
+        let effects = state.update(Msg::IssueCreated {
+            generation,
+            result: Err(WriteFailure {
+                message: "API エラー".to_string(),
+                write: Write::NotPerformed,
+            }),
+        });
+        assert_eq!(effects, Vec::new());
+        assert_eq!(state.create.as_ref().unwrap().stage, CreateStage::Editing);
+        assert_eq!(state.family_cursor_key, None);
+        assert_eq!(family_rows(&state).len(), 3);
+    }
+
+    #[test]
+    fn add_child_cancel_keeps_the_row_where_a_was_pressed() {
+        let mut state = with_family_tab();
+        state.update(char_key('j'));
+        state.update(char_key('a'));
+        type_text(&mut state, "x");
+        state.update(key(KeyCode::Esc));
+        state.update(char_key('y'));
+        assert!(state.create.is_none());
+        assert_eq!(family_cursor(&state), Some(1));
+        assert_eq!(state.family_cursor_key, None);
+    }
+
+    #[test]
+    fn add_child_is_refused_on_rows_that_cannot_have_a_child_without_a_request() {
+        let refused = |state: &mut State, cursor: usize, text: &str| {
+            state.links.as_mut().unwrap().cursor = cursor;
+            assert_eq!(state.update(char_key('a')), Vec::new());
+            assert!(state.create.is_none());
+            assert_eq!(state.notice.as_deref(), Some(text));
+            assert_eq!(family_cursor(state), Some(cursor));
+            // 次のキーで消える。
+            state.update(char_key('k'));
+            assert_eq!(state.notice, None);
+        };
+        let mut state = with_family_tab();
+        refused(&mut state, 2, "孫課題には子課題を追加できません");
+        let set_project = |state: &mut State, subtasking: bool, grandchild: bool| {
+            let project = &mut state
+                .issue_list
+                .as_mut()
+                .unwrap()
+                .resolved
+                .as_mut()
+                .unwrap()
+                .project;
+            project.subtasking_enabled = subtasking;
+            project.grandchild_issue_enabled = grandchild;
+        };
+        set_project(&mut state, true, false);
+        refused(
+            &mut state,
+            1,
+            "このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません",
+        );
+        set_project(&mut state, false, false);
+        refused(
+            &mut state,
+            0,
+            "このプロジェクトは親子課題が無効なので、子課題を追加できません",
+        );
+
+        // 課題一覧のプロジェクトと違うプロジェクトの課題の行（最上位 PPP-0）。
+        let mut state = with_linked_issue("本文", "");
+        opened_as_a_child(&mut state);
+        state.update(char_key('l'));
+        let (target, _) = family_request_of(&state.update(char_key(']')));
+        state.update(Msg::IssueFamilyLoaded {
+            target,
+            result: Ok(siblings_of_a_child()),
+        });
+        refused(
+            &mut state,
+            0,
+            "プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してください",
+        );
+    }
+
+    #[test]
+    fn add_child_does_nothing_without_family_rows_or_on_other_tabs() {
+        // 家系が取得中。
+        let mut state = with_linked_issue("AAA-2", "");
+        state.update(char_key('l'));
+        state.update(char_key(']'));
+        assert_eq!(state.relation_rows(LinkTab::Family), Fetched::Loading);
+        assert_eq!(state.update(char_key('a')), Vec::new());
+        assert!(state.create.is_none());
+        assert_eq!(state.notice, None);
+        // リンクと関連のタブ（子を持つ子がないので、家系は親・子から組み立てる）。
+        relations_loaded(&mut state, top_family(Vec::new()).0);
+        for tab in [']', ']'] {
+            state.update(char_key(tab));
+            assert_eq!(state.update(char_key('a')), Vec::new());
+            assert!(state.create.is_none());
+            assert!(state.links.is_some());
+        }
+        // 課題一覧のプロジェクトが未解決。
+        state.update(char_key(']'));
+        assert_eq!(family_rows(&state).len(), 2);
+        state.issue_list.as_mut().unwrap().resolved = None;
+        assert_eq!(state.update(char_key('a')), Vec::new());
+        assert!(state.create.is_none());
+        assert_eq!(state.notice, None);
+    }
+
+    #[test]
+    fn add_child_row_key_to_select_is_discarded_when_another_issue_opens() {
+        let mut state = with_family_tab();
+        let effects = state.update(char_key('a'));
+        let (generation, _) = fill_and_send_create(&mut state, &effects);
+        state.update(Msg::IssueCreated {
+            generation,
+            result: Ok("AAA-30".to_string()),
+        });
+        assert_eq!(state.family_cursor_key.as_deref(), Some("AAA-30"));
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Esc));
+        state.update(key(KeyCode::Up));
+        state.update(key(KeyCode::Enter));
+        assert_eq!(state.opened.as_deref(), Some("AAA-0"));
+        assert_eq!(state.family_cursor_key, None);
+    }
+
+    #[test]
+    fn create_with_c_has_no_parent() {
+        let mut state = with_issue_list();
+        open_create_with(&mut state, [None, None, None]);
+        let form = state.create.as_ref().unwrap();
+        assert!(matches!(
+            &form.target,
+            FormTarget::Create { parent: None, .. }
+        ));
+        assert_eq!(form.draft().parent_issue_id, None);
+    }
+
     #[test]
     fn related_tab_rows_follow_like_body_links_and_backspace_goes_back() {
         let mut state = with_linked_issue("![image][a.png]", "");
@@ -9046,6 +9487,7 @@ mod tests {
                     start_date: "2026-12-10".to_string(),
                     due_date: "2026-12-20".to_string(),
                     milestone_ids: vec![32, 31],
+                    parent_issue_id: None,
                 },
             }),
         });
@@ -9531,6 +9973,68 @@ mod tests {
             .iter()
             .map(|r| (r.key.as_str(), r.depth))
             .collect()
+    }
+
+    /// 課題一覧のプロジェクト AAA（親子課題と孫課題の有効・無効を指定）。
+    fn list_project(subtasking: bool, grandchild: bool) -> Project {
+        Project {
+            subtasking_enabled: subtasking,
+            grandchild_issue_enabled: grandchild,
+            ..project(1, "AAA")
+        }
+    }
+
+    #[test]
+    fn add_child_refusal_refuses_a_row_of_another_project_first() {
+        // 別のプロジェクトの孫の行でも、プロジェクトの違いの文。
+        for depth in [0, 1, 2] {
+            assert_eq!(
+                add_child_refusal(depth, "BBB", &list_project(true, true)),
+                Some(
+                    "プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してください"
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn add_child_refusal_refuses_any_row_when_subtasking_is_disabled() {
+        // 親子無効かつ孫の行でも、親子無効の文。
+        for depth in [0, 1, 2] {
+            assert_eq!(
+                add_child_refusal(depth, "AAA", &list_project(false, false)),
+                Some("このプロジェクトは親子課題が無効なので、子課題を追加できません")
+            );
+        }
+    }
+
+    #[test]
+    fn add_child_refusal_refuses_a_grandchild_row() {
+        // 孫が無効のプロジェクトでも、孫の行は孫の文。
+        for grandchild in [true, false] {
+            assert_eq!(
+                add_child_refusal(2, "AAA", &list_project(true, grandchild)),
+                Some("孫課題には子課題を追加できません")
+            );
+        }
+    }
+
+    #[test]
+    fn add_child_refusal_refuses_a_child_row_when_grandchildren_are_disabled() {
+        assert_eq!(
+            add_child_refusal(1, "AAA", &list_project(true, false)),
+            Some("このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません")
+        );
+    }
+
+    #[test]
+    fn add_child_refusal_allows_the_top_row_and_a_child_row_with_grandchildren_enabled() {
+        assert_eq!(add_child_refusal(0, "AAA", &list_project(true, true)), None);
+        assert_eq!(
+            add_child_refusal(0, "AAA", &list_project(true, false)),
+            None
+        );
+        assert_eq!(add_child_refusal(1, "AAA", &list_project(true, true)), None);
     }
 
     #[test]
