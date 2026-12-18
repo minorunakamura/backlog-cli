@@ -2,9 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84 以降）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -2511,3 +2512,118 @@ SKILL.md 手順 4、手順 5（偽の `op` と `op-xdg` は `$T` の下なので
 - 偽の `op` の成功版は `$T/op-key` の key を標準出力に出す。偽 `op` の出力は `bl-cli` が捕捉するので証拠には残らない。`$T/op-key` は手順 5 で `$T` と一緒に消える。`set -x` で実行しない。key の環境変数がなければ `$T/op-key` は空になり、O1 は実行せず「未確認（key 未設定）」と record に書く。
 - `bl` の成功の起動（偽 `op` で pane の中）は Agent では行わない。key の取得は `bl-cli` と同じ `load_profile` を通り、`bl` 固有の部分（画面との順序）は U2 で確かめる。
 - 自動テストが担う保証: `op://` の判定（`config::tests::is_op_reference_takes_only_lowercase_op_scheme_prefix`）、`op` に渡す 3 つの引数と標準出力をそのまま返すこと（`read_op_passes_three_arguments_and_returns_stdout_as_is`）、0 以外の終了・出力が空・起動できないときの設定エラーと文（`read_op_nonzero_exit_is_config_error_with_stderr_and_without_stdout`、`read_op_empty_stdout_is_config_error`、`read_op_missing_program_is_config_error`）。
+
+## Work Item #84: 詳細の属性の表の親課題・子課題・関連課題
+
+- 担当: R1〜R7 は Agent（Worker が実行し、Root が自分で再実行して照合する）。R8（truecolor の端末での見た目、Web 画面との見比べ、最終受入）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。検証データの探索と期待値は `bl-cli`（`target/debug/bl-cli`。プロジェクト、課題の一覧、課題 1 件）と、`bl-cli` にない子の一覧と関連課題の一覧を読む `scripts/api-relations.sh`（GET だけ）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: 親子課題と関連課題が使える有料プランのスペース。なければ BLOCKED。Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。`grandchildIssueEnabled` が真のプロジェクトに、子を持ち親のない課題 T と、T の子で孫を 2 件以上持つ課題 C（関連を持つものを優先）がある（孫の 1 件を完了にし、完了でない孫 G を R4 で開く。なければ BLOCKED。`bl-cli` は親を指定して作れないので作らない）。
+- 書込み（どれも残る。課題は消せない）:
+  - 完了の行のため、C の子（孫）のうち 1 件と、T の子のうち孫を持たない 1 件が、状態 ID 4 でなければ `bl-cli issue update --status <ID 4 の状態名>` で完了にする（戻さない）。
+  - どれもない課題（親・子・関連がない、`grandchildIssueEnabled` が真のプロジェクトの課題）が 3 件（N、X1、X2）に足りなければ、足りない数だけ `bl-cli issue create` で作る（件名の先頭 `[bl-verify] wi84 <日時>`）。X1 と X2 は R5、R6 で C の関連になるので、次の run では使えない。
+  - R5 で `bl-cli issue comment add` で C にコメントを 1 件（本文に X1 のキー）、R6 で `bl` の `a` で C にコメントを 1 件（本文に X2 のキー）。他の課題とプロジェクトの設定は変更しない。
+- 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは `stty rows 25 cols 100` で固定する（Work Item #54 の節と同じ）。R6 の editor は nvim の代わりに、決めた本文をファイルに書くだけの script を隔離設定の `editor` に置く（コメントの本文の入力は Work Item #12 の節で確かめ済み。ここは書込みの後の取り直しだけを見る）。
+- 動作（設計書「TUI」>「親子課題と関連課題」）: 詳細のパネルの属性の表の 4 行目が `完了理由 …  親課題 <キー> <件名>`（親がなければ `-`。欄に入らなければ末尾が `…`）、5 行目が `子課題 <完了数>/<総数>  関連課題 <N> 件`（ないときは `-`）。子課題の数は、直下の子のうち状態 ID 4 の数 + 各子の `childIssueSummary.closed` / 子の数 + 各子の `childIssueSummary.total`。詳細の表示は待たず、届くまでは空欄。`r` と書込みの後に取り直す。
+
+### 準備
+
+Work Item #6 の節の準備（`$BL`、`$BLT`、pane、FIFO）を行う。ただし `$P` は次で決め、隔離設定に editor を足すのは pane を作る前に行う:
+
+```sh
+A=$PWD/.pi/skills/verify-project/scripts/api-relations.sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.subtaskingEnabled and .grandchildIssueEnabled)][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-list "$BL" issue list -p "$P" --status all --limit 100 --json
+# T: 子を持ち親のない課題のうち、孫を 2 件以上持つ子があるもの。C: その子で孫を 2 件以上持つもの
+for id in $(jq -r '.items[] | select(.parentIssueId==null) | .id' "$EV/issue-list.stdout"); do
+  "$A" children "$id" > "$T/children-$id.json"
+  jq -e 'any(.[]; .childIssueSummary.total >= 2)' "$T/children-$id.json" >/dev/null && { TID=$id; break; }
+done   # TID が空なら BLOCKED
+T_KEY=$(jq -r --argjson i "$TID" '.items[] | select(.id==$i) | .issueKey' "$EV/issue-list.stdout")
+# C は孫を 2 件以上持つ子のうち、関連を持つものを優先する（なければ先頭。R2 の関連課題は `-` になる）
+C_KEY=$(jq -r '[.[] | select(.childIssueSummary.total >= 2) | .issueKey] | .[]' "$T/children-$TID.json" |
+  while read -r k; do [ "$("$A" related "$k" | jq length)" -gt 0 ] && { echo "$k"; break; }; done)
+[ -n "$C_KEY" ] || C_KEY=$(jq -r '[.[] | select(.childIssueSummary.total >= 2)][0].issueKey' "$T/children-$TID.json")
+C_ID=$(jq -r --arg k "$C_KEY" '.[] | select(.issueKey==$k) | .id' "$T/children-$TID.json")
+$R "$EV" children-c "$A" children "$C_ID"
+DONE=$("$BL" status list -p "$P" --json | jq -r '.items[] | select(.id==4) | .name')
+# 完了の行: 孫 1 件と、孫を持たない子 1 件（どちらも完了がなければ完了にする。戻さない）
+jq -e 'any(.[]; .statusId==4)' "$EV/children-c.stdout" >/dev/null || $R "$EV" done-grandchild "$BL" issue update "$(jq -r '.[0].issueKey' "$EV/children-c.stdout")" --status "$DONE" --json
+jq -e 'any(.[]; .statusId==4 and .childIssueSummary.total==0)' "$T/children-$TID.json" >/dev/null ||
+  $R "$EV" done-child "$BL" issue update "$(jq -r '[.[] | select(.childIssueSummary.total==0)][0].issueKey' "$T/children-$TID.json")" --status "$DONE" --json
+# G: 完了でない孫（R4 で開く。bl の一覧は「完了以外」なので完了の課題は開けない。なければ BLOCKED）
+G_KEY=$("$A" children "$C_ID" | jq -r '[.[] | select(.statusId != 4)][0].issueKey // empty')
+# どれもない課題を 3 件（N、X1、X2）。足りなければ作る。3 件見つかったら探すのを止める（要求を減らす）
+none() { "$BL" issue list -p "$P" --status all --limit 100 --json > "$T/issues.json"; n=0
+  for k in $(jq -r '.items[] | select(.parentIssueId==null) | "\(.id) \(.issueKey)"' "$T/issues.json" | tr ' ' :); do
+    id=${k%%:*} key=${k#*:}
+    [ "$("$A" children "$id" | jq length)" = 0 ] && [ "$("$A" related "$key" | jq length)" = 0 ] && { echo "$key"; n=$((n+1)); }
+    [ "$n" -ge 3 ] && break
+  done; }
+none > "$T/none.txt"
+TAG="[bl-verify] wi84 $(date +%Y%m%d-%H%M%S)"
+TYPE=$("$BL" issue-type list -p "$P" --json | jq -r '.items[0].name'); PRIO=$("$BL" priority list --json | jq -r '.items[0].name')
+i=$(wc -l < "$T/none.txt"); while [ "$i" -lt 3 ]; do i=$((i+1))
+  $R "$EV" create-none-$i "$BL" issue create -p "$P" --title "$TAG なし $i" --issue-type "$TYPE" --priority "$PRIO" --json
+  jq -r .issueKey "$EV/create-none-$i.stdout" >> "$T/none.txt"; done
+N=$(sed -n 1p "$T/none.txt"); X1=$(sed -n 2p "$T/none.txt"); X2=$(sed -n 3p "$T/none.txt")
+# R6 の editor: X2 を書いた本文をファイルに書くだけ
+printf '#!/bin/sh\nprintf "wi84 関連 %s\\n" > "$1"\n' "$X2" > "$T/editor.sh"; chmod 755 "$T/editor.sh"
+jq --arg e "$T/editor.sh" '. + {editor: [$e]}' "$T/xdg/backlog/config.json" > "$T/c.json" && mv "$T/c.json" "$T/xdg/backlog/config.json"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+echo "P=$P T=$T_KEY C=$C_KEY G=$G_KEY N=$N X1=$X1 X2=$X2" > "$EV/data.txt"
+```
+
+期待値は、課題を開く直前に API から計算する（完了にした後、コメントの後の値）:
+
+```sh
+# expect <名前> <課題キー>: 親課題・子課題・関連課題の期待の文を $EV/<名前>.expect に書く
+expect() {
+  "$BL" issue view "$2" --json > "$EV/$1-issue.json"
+  "$A" children "$(jq -r .id "$EV/$1-issue.json")" > "$EV/$1-children.json"
+  "$A" related "$2" > "$EV/$1-related.json"
+  parent=-; pid=$(jq -r '.parentIssueId // empty' "$EV/$1-issue.json")
+  [ -n "$pid" ] && parent=$("$BL" issue view "$pid" --json | jq -r '"\(.issueKey) \(.summary)"')
+  children=$(jq -r 'if length==0 then "-" else "\(([.[] | select(.statusId==4)] | length) + ([.[].childIssueSummary.closed // 0] | add))/\(length + ([.[].childIssueSummary.total // 0] | add))" end' "$EV/$1-children.json")
+  related=$(jq -r 'if length==0 then "-" else "\(length) 件" end' "$EV/$1-related.json")
+  printf '親課題 %s\n子課題 %s\n関連課題 %s\n' "$parent" "$children" "$related" | tee "$EV/$1.expect"
+}
+# shown <名前>: 画面 $EV/<名前>.screen の属性の表から同じ形の 3 行を取り出す（罫線と列の空白を除く）
+shown() {
+  perl -Mutf8 -CSD -ne 's/│/ /g; s/ {2,}(?=親課題|子課題|関連課題)/\n/g; print' "$EV/$1.screen" |
+    perl -Mutf8 -CSD -ne 'print "$1 $2\n" if /^\s*(親課題|子課題|関連課題) +(.*?) *$/' | tee "$EV/$1.shown"
+}
+# row <課題キー>: bl の課題一覧（作業ディレクトリの設定は project だけなので「完了以外」、更新日時の降順）での行の位置（0 から）。
+# 完了の課題は一覧にないので null（完了の課題は開かない）
+row() { "$BL" issue list -p "$P" --status all --limit 100 --json | jq --arg k "$1" '[.items[] | select(.status.id != 4) | .issueKey] | index($k)'; }
+```
+
+親課題の件名が欄に入らないときは画面が `…` で終わる。そのときは `.shown` の親課題の行の `…` の前までが `.expect` の行の先頭と一致することを見る（`…` のない行は完全一致）。
+
+### R. 操作と期待結果
+
+開くときは `hc keys "$TT" esc`（一覧へ。起動直後は不要）、`hc keys "$TT" g`、`row` の数だけ `down`、`enter` の後、詳細と属性の表が届くまで 4 秒待って画面を読む。開いた詳細のタイトルが目的の課題キーであることを先に確かめる（違えば行を数え直す）。
+
+| ケース | 操作 | 期待結果 | 観測方法 |
+| --- | --- | --- | --- |
+| R1 最上位（子と孫の完了を含む） | `expect r1 "$T_KEY"`。`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に T を開き、`r1` | 「詳細 $T_KEY」。`親課題 -`、`子課題 <完了数>/<総数>`（完了数が 2 以上: 完了にした孫と子）、`関連課題` が API の件数 | `diff "$EV/r1.expect" <(shown r1)` が差分なし |
+| R2 親・子・関連のある課題 | `expect r2 "$C_KEY"`。C を開き、`r2` | `親課題 $T_KEY <T の件名>`（入らなければ `…`）、`子課題` の完了数が 1 以上、`関連課題` が API の件数 | R1 と同じ（親課題は上の `…` の規則） |
+| R3 どれもない課題 | `expect r3 "$N"`。N を開き、`r3` | `親課題 -`、`子課題 -`、`関連課題 -` | R1 と同じ |
+| R4 孫 | `expect r4 "$G_KEY"`。G を開き、`r4` | `親課題 $C_KEY <C の件名>`、`子課題 -`、`関連課題` が API の件数（ないときは `-`） | R1 と同じ |
+| R5 コメントの後の `r` | C を開き（R2 の後の一覧の位置は `row` で数え直す）、`r5a`。Pi 側で `$R "$EV" comment-x1 "$BL" issue comment add "$C_KEY" --body "wi84 関連 $X1" --json`。5秒後に `expect r5 "$C_KEY"`（関連課題が r2 より 1 多いこと。多くなければ 5 秒待って取り直し、3 回で増えなければ失敗と record に書く）。`hc keys "$TT" r`、4秒後に `r5b` | r5a: 関連課題が r2 と同じ。r5b: `.expect` と同じ（関連課題が 1 増える。親課題と子課題は変わらない） | `diff "$EV/r5.expect" <(shown r5b)` |
+| R6 書込みの後の取り直し | 詳細のまま `hc keys "$TT" a`、3秒後に `e`、2秒後に `r6a-form`（`本文: 1行 wi84 関連 $X2`）。`enter`、`r6b-confirm`、`y`、4秒後に `r6c-result`（`コメントを追加しました: $C_KEY`）。`esc`、4秒後に `r6d`。`expect r6 "$C_KEY"` | r6d: `.expect` と同じで、関連課題が r5 より 1 多い（`r` を押さずに取り直されている） | `diff "$EV/r6.expect" <(shown r6d)`。関連課題の数が `r5.expect` + 1 |
+| R7 終了 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`r7-after-q` | `bl exit=0` | 画面 |
+| R8 利用者の端末（ユーザー） | ユーザーが truecolor の端末で、有料プランのスペースの T、C、孫、どれもない課題を開き、Web 画面と見比べる | 属性の表の 3 項目が読め、値が Web 画面の親課題・子課題（開いている課題より下の数）・関連課題と合う。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`editor.sh` と `children-*.json` は `$T` の下なので一緒に消える）。
+
+### 証拠
+
+`*.screen`、`*.expect`、`*.shown`、`*-issue.json`、`*-children.json`、`*-related.json`、`project-list.*`、`issue-list.*`、`children-c.*`、`done-*.*`、`create-none-*.*`、`comment-x1.*`、`data.txt`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題キー（T、C、G、N、X1、X2）、完了にした課題と作った課題、各ケースの期待と観測、429 の有無、未確認の範囲（取得中と失敗の空欄、古い応答を捨てること、色、R8）を書く。
+
+### 注意
+
+- 実行できるのは親子課題と関連課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
+- 取得中の空欄は速いと画面で見えない。取得中と失敗の空欄、エラーを出さないこと、古い応答（取り直し・別の課題）を捨てること、たどったときの取得は自動テストが保証する: `tui::view::tests::detail_attributes_show_parent_children_and_related_or_dash_and_blank_while_loading_or_failed`、`tui::state::tests::relations_are_fetched_when_the_detail_arrives_and_stale_responses_are_discarded`、`following_an_issue_fetches_its_relations_with_the_parent`、`write_success_on_detail_screen_refreshes_list_detail_and_comments_of_opened_issue`、子課題の数（`child_issue_progress_counts_done_children_and_their_grandchildren`）、応答の読み取り（`parse_takes_ids_parent_status_child_summary_and_project_subtasking_settings`）。

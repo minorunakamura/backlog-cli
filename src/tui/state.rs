@@ -34,10 +34,16 @@ pub struct Project {
     pub name: String,
     /// `textFormattingRule` が `markdown` か。偽なら本文を原文のまま出す。
     pub markdown: bool,
+    /// 親子課題が有効か（`subtaskingEnabled`）。
+    pub subtasking_enabled: bool,
+    /// 3 階層目（孫課題）が有効か（`grandchildIssueEnabled`）。
+    pub grandchild_issue_enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueRow {
+    /// 課題の ID。
+    pub id: u64,
     pub key: String,
     /// 課題のプロジェクトの ID。全プロジェクトの検索では課題ごとに違いうる。
     pub project_id: u64,
@@ -65,6 +71,37 @@ pub struct IssueRow {
     pub created_user: String,
     /// 登録日時。API の値のまま。
     pub created: String,
+    /// 親課題の ID（`parentIssueId`）。親がなければ `None`。
+    pub parent_issue_id: Option<u64>,
+    /// 状態の ID。完了（`DONE_STATUS_ID`）の判定に使う。
+    pub status_id: Option<u64>,
+    /// 直下の子の完了数と総数（`expand[]=childIssueSummary` を付けた検索の応答だけにある）。
+    pub child_issue_summary: Option<ChildIssueSummary>,
+}
+
+/// 標準の状態「完了」の ID。削除できず、状態を追加しても変わらない固定値。
+pub const DONE_STATUS_ID: u64 = 4;
+
+/// 課題の直下の子の完了数と総数（`childIssueSummary`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChildIssueSummary {
+    pub closed: u64,
+    pub total: u64,
+}
+
+/// 属性の表の子課題の `完了数/総数`。`children` は開いている課題の直下の子（`expand[]=childIssueSummary` 付き）。
+pub fn child_issue_progress(children: &[IssueRow]) -> (u64, u64) {
+    children.iter().fold((0, 0), |(closed, total), child| {
+        let done = u64::from(child.status_id == Some(DONE_STATUS_ID));
+        let grandchildren = child.child_issue_summary.unwrap_or(ChildIssueSummary {
+            closed: 0,
+            total: 0,
+        });
+        (
+            closed + done + grandchildren.closed,
+            total + 1 + grandchildren.total,
+        )
+    })
 }
 
 /// 課題一覧の右端の2列の組。`]` で次、`[` で前の組へ巡回する。
@@ -871,6 +908,8 @@ impl CreateForm {
 /// `GET /issues/:key` から得た、課題の詳細。日時と色は API の値のまま。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueDetail {
+    /// 課題の ID。子課題の検索（`parentIssueId[]`）に使う。
+    pub id: u64,
     pub key: String,
     pub summary: String,
     pub issue_type: String,
@@ -897,6 +936,8 @@ pub struct IssueDetail {
     pub description: String,
     /// 課題の添付（`attachments[]`）。本文の画像の名前から引く。
     pub attachments: Vec<Attachment>,
+    /// 親課題の ID（`parentIssueId`）。親がなければ `None`。
+    pub parent_issue_id: Option<u64>,
 }
 
 /// 課題の添付ファイル。
@@ -1233,6 +1274,27 @@ pub struct DetailPanel {
     pub scroll: u16,
     /// 描画で分かった、スクロールの上限。
     max_scroll: u16,
+    /// 表示中の課題の親課題・子課題・関連課題。詳細の応答が届くたびに取り直す。
+    pub relations: IssueRelations,
+    /// 送信中の親課題・子課題・関連課題の要求。
+    relations_pending: Option<DetailTarget>,
+}
+
+/// 詳細とは別に取得する値の状態。属性の表は取得中と失敗を空欄にする（失敗してもエラーを出さない）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Fetched<T> {
+    #[default]
+    Loading,
+    Failed,
+    Loaded(T),
+}
+
+/// 開いている課題の親課題（親がなければ `None`）、直下の子（`expand[]=childIssueSummary` 付き）、関連課題。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IssueRelations {
+    pub parent: Fetched<Option<IssueRow>>,
+    pub children: Fetched<Vec<IssueRow>>,
+    pub related: Fetched<Vec<IssueRow>>,
 }
 
 /// コメントの要求の対象。`generation` は要求のたびに新しくなる。
@@ -1452,6 +1514,11 @@ pub enum Msg {
         target: DetailTarget,
         result: Result<IssueDetail, String>,
     },
+    /// 親課題・子課題・関連課題。項目ごとに成功か失敗。
+    IssueRelationsLoaded {
+        target: DetailTarget,
+        relations: IssueRelations,
+    },
     /// コメントの1ページと件数。コメントは API の順（要求の `order`）のまま。
     CommentsLoaded {
         target: CommentsTarget,
@@ -1568,6 +1635,13 @@ pub enum Effect {
     FetchSearchCandidates { generation: u64, project_id: u64 },
     /// 課題の詳細。
     FetchIssueDetail { target: DetailTarget },
+    /// 課題 `target.key`（ID `issue_id`）の直下の子と関連課題、`parent_issue_id` があれば親課題。結果は
+    /// `Msg::IssueRelationsLoaded`。
+    FetchIssueRelations {
+        target: DetailTarget,
+        issue_id: u64,
+        parent_issue_id: Option<u64>,
+    },
     /// 課題のコメントの1ページ（`COMMENTS_PAGE_SIZE` 件）。`with_count` なら件数も取得する。
     FetchComments {
         target: CommentsTarget,
@@ -2003,11 +2077,21 @@ impl State {
                 self.detail.pending = None;
                 match result {
                     Ok(detail) => {
+                        let mut effects = vec![self.fetch_relations(&detail)];
                         self.detail.shown = Some(detail);
-                        return self.load_body_images(true);
+                        effects.extend(self.load_body_images(true));
+                        return effects;
                     }
                     // 失敗なら元の表示を保つ。
                     Err(message) => self.error = Some(message),
+                }
+                Vec::new()
+            }
+            Msg::IssueRelationsLoaded { target, relations } => {
+                // 要求の対象が送信中のものと違えば（取り直した、別の課題を開いた）、古い応答として捨てる。
+                if self.detail.relations_pending.as_ref() == Some(&target) {
+                    self.detail.relations_pending = None;
+                    self.detail.relations = relations;
                 }
                 Vec::new()
             }
@@ -3072,6 +3156,27 @@ impl State {
         Effect::FetchIssueDetail { target }
     }
 
+    /// 届いた詳細の課題の親課題・子課題・関連課題を、取得中にして要求する（親がなければ親は「ない」）。
+    fn fetch_relations(&mut self, detail: &IssueDetail) -> Effect {
+        let target = DetailTarget {
+            generation: self.generation(),
+            key: detail.key.clone(),
+        };
+        self.detail.relations = IssueRelations {
+            parent: match detail.parent_issue_id {
+                Some(_) => Fetched::Loading,
+                None => Fetched::Loaded(None),
+            },
+            ..IssueRelations::default()
+        };
+        self.detail.relations_pending = Some(target.clone());
+        Effect::FetchIssueRelations {
+            target,
+            issue_id: detail.id,
+            parent_issue_id: detail.parent_issue_id,
+        }
+    }
+
     /// たどった履歴と、送信中のたどる要求を捨てる。
     fn forget_history(&mut self) {
         self.history.clear();
@@ -3377,12 +3482,14 @@ impl State {
             self.focus = Focus::Detail;
         }
         self.links = None;
-        self.detail = DetailPanel {
-            shown: Some(detail),
-            ..DetailPanel::default()
-        };
+        self.detail = DetailPanel::default();
+        let relations = self.fetch_relations(&detail);
+        self.detail.shown = Some(detail);
         self.comments = CommentsPanel::default();
-        let mut effects = vec![self.fetch_comments(follow.target.key, CommentFetch::Newest, true)];
+        let mut effects = vec![
+            relations,
+            self.fetch_comments(follow.target.key, CommentFetch::Newest, true),
+        ];
         effects.extend(self.load_body_images(true));
         effects
     }
@@ -3729,6 +3836,9 @@ pub fn parse_project(value: &Value) -> Option<Project> {
         key: value.get("projectKey")?.as_str()?.to_string(),
         name: value.get("name")?.as_str()?.to_string(),
         markdown: value.get("textFormattingRule").and_then(Value::as_str) == Some("markdown"),
+        subtasking_enabled: value.get("subtaskingEnabled").and_then(Value::as_bool) == Some(true),
+        grandchild_issue_enabled: value.get("grandchildIssueEnabled").and_then(Value::as_bool)
+            == Some(true),
     })
 }
 
@@ -3819,6 +3929,7 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
         _ => String::new(),
     };
     Some(IssueDetail {
+        id: issue.get("id").and_then(Value::as_u64).unwrap_or(0),
         key: text(issue, "issueKey"),
         summary: text(issue, "summary"),
         issue_type: name(issue, "issueType"),
@@ -3839,6 +3950,7 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
         created: text(issue, "created"),
         description: text(issue, "description"),
         attachments: attachments(issue),
+        parent_issue_id: issue.get("parentIssueId").and_then(Value::as_u64),
     })
 }
 
@@ -3896,6 +4008,7 @@ pub fn parse_issues(value: &Value) -> Option<Vec<IssueRow>> {
             issue.as_object()?;
             let color = |key: &str| issue.get(key).map(|v| text(v, "color")).unwrap_or_default();
             Some(IssueRow {
+                id: issue.get("id").and_then(Value::as_u64).unwrap_or(0),
                 key: text(issue, "issueKey"),
                 project_id: issue.get("projectId")?.as_u64()?,
                 issue_type: name(issue, "issueType"),
@@ -3916,6 +4029,17 @@ pub fn parse_issues(value: &Value) -> Option<Vec<IssueRow>> {
                 due_date: text(issue, "dueDate"),
                 created_user: name(issue, "createdUser"),
                 created: text(issue, "created"),
+                parent_issue_id: issue.get("parentIssueId").and_then(Value::as_u64),
+                status_id: issue
+                    .get("status")
+                    .and_then(|v| v.get("id"))
+                    .and_then(Value::as_u64),
+                child_issue_summary: issue.get("childIssueSummary").and_then(|v| {
+                    Some(ChildIssueSummary {
+                        closed: v.get("closed")?.as_u64()?,
+                        total: v.get("total")?.as_u64()?,
+                    })
+                }),
             })
         })
         .collect()
@@ -3968,12 +4092,15 @@ mod tests {
             key: key.to_string(),
             name: format!("{key} の名前"),
             markdown: true,
+            subtasking_enabled: true,
+            grandchild_issue_enabled: true,
         }
     }
 
     fn rows(prefix: &str, n: usize) -> Vec<IssueRow> {
         (0..n)
             .map(|i| IssueRow {
+                id: 1,
                 key: format!("{prefix}-{i}"),
                 project_id: 1,
                 issue_type: "タスク".to_string(),
@@ -3991,6 +4118,9 @@ mod tests {
                 due_date: String::new(),
                 created_user: String::new(),
                 created: String::new(),
+                parent_issue_id: None,
+                status_id: Some(1),
+                child_issue_summary: None,
             })
             .collect()
     }
@@ -4361,6 +4491,8 @@ mod tests {
             key: key.to_string(),
             name: name.to_string(),
             markdown: true,
+            subtasking_enabled: true,
+            grandchild_issue_enabled: true,
         };
         state.update(Msg::ProjectsLoaded {
             generation,
@@ -4974,6 +5106,7 @@ mod tests {
 
     fn detail(key: &str) -> IssueDetail {
         IssueDetail {
+            id: 1,
             key: key.to_string(),
             summary: format!("{key} の件名"),
             issue_type: "タスク".to_string(),
@@ -4994,6 +5127,7 @@ mod tests {
             created: "2026-12-01T00:00:00Z".to_string(),
             description: format!("{key} の本文"),
             attachments: Vec::new(),
+            parent_issue_id: None,
         }
     }
 
@@ -5060,6 +5194,119 @@ mod tests {
             result: Ok(detail("AAA-1")),
         });
         assert_eq!(shown_detail_key(&state), Some("AAA-1".to_string()));
+    }
+
+    /// 要求の一覧から、親課題・子課題・関連課題の要求（対象、課題の ID、親の ID）を得る。
+    fn relations_request_of(effects: &[Effect]) -> (DetailTarget, u64, Option<u64>) {
+        let mut found = effects.iter().filter_map(|e| match e {
+            Effect::FetchIssueRelations {
+                target,
+                issue_id,
+                parent_issue_id,
+            } => Some((target.clone(), *issue_id, *parent_issue_id)),
+            _ => None,
+        });
+        let (Some(request), None) = (found.next(), found.next()) else {
+            panic!("{effects:?}");
+        };
+        request
+    }
+
+    /// 子 2 件と関連 1 件、親なしの取得の結果。
+    fn loaded_relations() -> IssueRelations {
+        IssueRelations {
+            parent: Fetched::Loaded(None),
+            children: Fetched::Loaded(rows("AAA", 2)),
+            related: Fetched::Loaded(rows("BBB", 1)),
+        }
+    }
+
+    #[test]
+    fn relations_are_fetched_when_the_detail_arrives_and_stale_responses_are_discarded() {
+        let mut state = with_three_issues();
+        let effects = state.update(key(KeyCode::Enter));
+        // 詳細の要求と一緒には出さない（詳細の ID と親の ID が要る）。
+        assert!(
+            !effects
+                .iter()
+                .any(|e| matches!(e, Effect::FetchIssueRelations { .. })),
+            "{effects:?}"
+        );
+        let mut opened = detail("AAA-0");
+        opened.id = 100;
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(opened.clone()),
+        });
+        let (first, issue_id, parent) = relations_request_of(&effects);
+        assert_eq!((first.key.as_str(), issue_id, parent), ("AAA-0", 100, None));
+        // 届くまでは子と関連が取得中、親がないので親は「ない」。
+        assert_eq!(
+            state.detail.relations,
+            IssueRelations {
+                parent: Fetched::Loaded(None),
+                children: Fetched::Loading,
+                related: Fetched::Loading,
+            }
+        );
+
+        // r で取り直すと、詳細が届いたときに改めて要求する。前の要求の応答は捨てる。
+        let effects = state.update(char_key('r'));
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(opened),
+        });
+        let (second, _, _) = relations_request_of(&effects);
+        assert_ne!(first, second);
+        state.update(Msg::IssueRelationsLoaded {
+            target: first,
+            relations: loaded_relations(),
+        });
+        assert_eq!(state.detail.relations.children, Fetched::Loading);
+        // 失敗した項目は失敗のまま持ち、エラーは出さない。
+        let relations = IssueRelations {
+            related: Fetched::Failed,
+            ..loaded_relations()
+        };
+        state.update(Msg::IssueRelationsLoaded {
+            target: second.clone(),
+            relations: relations.clone(),
+        });
+        assert_eq!(state.detail.relations, relations);
+        assert_eq!(state.error, None);
+
+        // 別の課題を開いた後に前の課題の応答が届いても、表示に反映しない。
+        let effects = open_next_issue(&mut state);
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("AAA-1")),
+        });
+        let (third, _, _) = relations_request_of(&effects);
+        assert_eq!(third.key, "AAA-1");
+        state.update(Msg::IssueRelationsLoaded {
+            target: second,
+            relations: loaded_relations(),
+        });
+        assert_eq!(state.detail.relations.children, Fetched::Loading);
+    }
+
+    #[test]
+    fn following_an_issue_fetches_its_relations_with_the_parent() {
+        let mut state = with_linked_issue("AAA-2", "");
+        let target = follow_link(&mut state, 0);
+        let mut child = detail("AAA-2");
+        child.id = 200;
+        child.parent_issue_id = Some(100);
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target,
+            result: Ok(child),
+        });
+        let (relations, issue_id, parent) = relations_request_of(&effects);
+        assert_eq!(
+            (relations.key.as_str(), issue_id, parent),
+            ("AAA-2", 200, Some(100))
+        );
+        assert_eq!(state.detail.relations, IssueRelations::default());
     }
 
     #[test]
@@ -6026,6 +6273,12 @@ mod tests {
         assert_eq!(detail_target_of(&effects).key, "P0-1");
         assert_eq!(comments_request_of(&effects).0.key, "P0-1");
         assert_eq!(effects.len(), 3, "{effects:?}");
+        // 取り直した詳細が届くと、親課題・子課題・関連課題も取り直す（コメントに書いた課題キーの関連を拾う）。
+        let detail_effects = state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(detail("P0-1")),
+        });
+        assert_eq!(relations_request_of(&detail_effects).0.key, "P0-1");
 
         // 取り直した一覧で開いた課題が末尾に移っても、その行を選択したまま。
         let mut issues = rows("P0", 100);
@@ -8304,6 +8557,68 @@ mod tests {
     }
 
     #[test]
+    fn parse_takes_ids_parent_status_child_summary_and_project_subtasking_settings() {
+        let issue = serde_json::json!({
+            "id": 200, "issueKey": "AAA-2", "projectId": 1, "parentIssueId": 100,
+            "status": {"id": 4, "name": "完了"},
+            "childIssueSummary": {"closed": 1, "total": 3}
+        });
+        let detail = parse_issue_detail(&issue).unwrap();
+        assert_eq!((detail.id, detail.parent_issue_id), (200, Some(100)));
+        let rows = parse_issues(&serde_json::json!([
+            issue,
+            {"id": 100, "issueKey": "AAA-1", "projectId": 1, "parentIssueId": null,
+             "childIssueSummary": null}
+        ]))
+        .unwrap();
+        assert_eq!(
+            (
+                rows[0].id,
+                rows[0].parent_issue_id,
+                rows[0].status_id,
+                rows[0].child_issue_summary
+            ),
+            (
+                200,
+                Some(100),
+                Some(4),
+                Some(ChildIssueSummary {
+                    closed: 1,
+                    total: 3
+                })
+            )
+        );
+        assert_eq!(
+            (
+                rows[1].parent_issue_id,
+                rows[1].status_id,
+                rows[1].child_issue_summary
+            ),
+            (None, None, None)
+        );
+        let project = |extra: serde_json::Value| {
+            let mut value = serde_json::json!({"id": 1, "projectKey": "AAA", "name": "名前"});
+            value
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let p = parse_project(&value).unwrap();
+            (p.subtasking_enabled, p.grandchild_issue_enabled)
+        };
+        assert_eq!(
+            project(serde_json::json!({"subtaskingEnabled": true, "grandchildIssueEnabled": true})),
+            (true, true)
+        );
+        assert_eq!(
+            project(
+                serde_json::json!({"subtaskingEnabled": true, "grandchildIssueEnabled": false})
+            ),
+            (true, false)
+        );
+        assert_eq!(project(serde_json::json!({})), (false, false));
+    }
+
+    #[test]
     fn parse_issue_detail_takes_attachments() {
         let issue = serde_json::json!({
             "issueKey": "AAA-1",
@@ -8328,6 +8643,28 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// 子課題の数の計算の入力の行。状態の ID と、孫の完了数と総数だけを変える。
+    fn child_row(status_id: u64, grandchildren: Option<(u64, u64)>) -> IssueRow {
+        IssueRow {
+            status_id: Some(status_id),
+            child_issue_summary: grandchildren
+                .map(|(closed, total)| ChildIssueSummary { closed, total }),
+            ..rows("AAA", 1).remove(0)
+        }
+    }
+
+    #[test]
+    fn child_issue_progress_counts_done_children_and_their_grandchildren() {
+        // 完了（状態 ID 4）の子 1 件と未完了の子 2 件。孫は 1/2 と 0/3、孫の件数なし（null）。
+        let children = [
+            child_row(4, Some((1, 2))),
+            child_row(2, Some((0, 3))),
+            child_row(1, None),
+        ];
+        assert_eq!(child_issue_progress(&children), (2, 8));
+        assert_eq!(child_issue_progress(&[]), (0, 0));
     }
 
     #[test]

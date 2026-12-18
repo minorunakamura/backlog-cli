@@ -21,11 +21,11 @@ description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の�
 - 検証は `apiKeyEnv` が環境変数の名前である profile で行う。利用者の `default` が `op://` のときは、環境変数の profile の名前を選ぶ（以下 `PROF`。手順 2 の `make-env.sh` にも同じ名前を渡す）。
 - その profile の `apiKeyEnv` が指す環境変数が、Pi を起動したシェルにある。名前は決め打ちせず設定から読み、値は出さずに確かめる（隔離設定を作る前なので利用者設定を読む）: `PROF=default; K=$(jq -r --arg p "$PROF" '.profiles[$p].apiKeyEnv' "${XDG_CONFIG_HOME:-$HOME/.config}/backlog/config.json") && [ -n "$(printenv "$K")" ] && echo set`。なければ BLOCKED で止まる（代わりの key を探さない）。
 - TUI `bl` の節は、Pi が Herdr の desktop app の pane の中で動いている（`HC_TERMINAL_ID` が空でない）ことを前提とする。なければ BLOCKED で止まる（tmux で代用しない）。手順は Map の節に書く。
-- 実 Backlog は開発用スペースだけを使う。読取り以外の操作は、その節に明記がある場合だけ行う。大量の要求や意図的な障害を起こさない。
+- 実 Backlog は開発用スペース、または節が「有料プランのスペース」と明記したときはその profile のスペースを使う（profile の名前は書かず、実行時に `PROF` で渡す。手順 2 の `make-env.sh "$PROF"`）。読取り以外の操作は、その節に明記がある場合だけ行う。大量の要求や意図的な障害を起こさない。
 
 ## 機密と公開
 
-この repository は public。次を Skill・Map・証拠・報告に書かない: API key、スペース URL、課題へのリンク。接続先は profile 名で指す。プロジェクトキーなどの識別子は証拠（git 管理外）には残してよいが、この Skill と Map には書かない（実行時に取得した値を変数で使う）。
+この repository は public。次を Skill・Map・証拠・報告に書かない: API key、スペース URL、課題へのリンク。接続先は profile 名で指す。プロジェクトキーや検証用の課題のキーなどの識別子は証拠（git 管理外）には残してよいが、この Skill と Map には書かない（実行時に取得した値を変数で使う）。
 
 ## 手順
 
@@ -45,7 +45,7 @@ BL=$PWD/target/debug/bl-cli
 ### 2. 隔離した設定を作る
 
 ```sh
-T=$(.pi/skills/verify-project/scripts/make-env.sh)   # 引数で profile 名を変えられる（既定 default）
+T=$(.pi/skills/verify-project/scripts/make-env.sh "$PROF")   # PROF は前提の profile 名（省略すると default）
 export XDG_CONFIG_HOME=$T/xdg
 export XDG_STATE_HOME=$T/state   # bl の状態ファイル（最後のプロジェクト）を利用者の ~/.local/state/backlog/ に書かない
 hc() { env -u XDG_STATE_HOME hc "$@"; }   # hc は XDG_STATE_HOME の下に socket を探すので、外して呼ぶ

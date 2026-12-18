@@ -15,9 +15,10 @@ use time::format_description::well_known::Rfc3339;
 use super::markdown::{DONE_TEXT, check_span, markdown_text};
 use super::state::{
     BodyLink, Candidate, ChangeTag, ChecklistPopup, ChecklistStage, Comment, CommentChange,
-    CreateCandidates, CreateField, CreateForm, CreateResult, CreateStage, Focus, FormTarget,
-    HelpPopup, IssueDetail, IssueRow, LinkPopup, LinkTarget, ListColumns, NewIssue, Project,
-    ReadyImage, SearchDialog, SearchField, State, help_keys,
+    CreateCandidates, CreateField, CreateForm, CreateResult, CreateStage, Fetched, Focus,
+    FormTarget, HelpPopup, IssueDetail, IssueRelations, IssueRow, LinkPopup, LinkTarget,
+    ListColumns, NewIssue, Project, ReadyImage, SearchDialog, SearchField, State,
+    child_issue_progress, help_keys,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -1380,7 +1381,13 @@ fn draw_detail(
     );
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let meta = Paragraph::new(detail_meta(detail, inner.width, color)).wrap(Wrap { trim: false });
+    let meta = Paragraph::new(detail_meta(
+        detail,
+        &panel_state.relations,
+        inner.width,
+        color,
+    ))
+    .wrap(Wrap { trim: false });
     let meta_height = u16::try_from(meta.line_count(inner.width)).unwrap_or(u16::MAX);
     let [meta_area, body_block_area] =
         Layout::vertical([Constraint::Length(meta_height), Constraint::Min(0)]).areas(inner);
@@ -1589,8 +1596,14 @@ fn change_field_name(field: &str) -> String {
 }
 
 /// 詳細の見出しの行: 種別と状態のバッジ・課題キー・開始日と期限日、件名、作成者と登録日、属性の表。
-/// 1行目が `width` に収まらなければ、日付を次の行へ回す。
-fn detail_meta(detail: &IssueDetail, width: u16, color: bool) -> Vec<Line<'static>> {
+/// 1行目が `width` に収まらなければ、日付を次の行へ回す。属性の表の親課題・子課題・関連課題は `relations` から出し、
+/// 取得中と失敗は空欄、ないときは `-`。
+fn detail_meta(
+    detail: &IssueDetail,
+    relations: &IssueRelations,
+    width: u16,
+    color: bool,
+) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let dates = Line::raw(format!(
         "開始日 {}  期限日 {}",
@@ -1626,36 +1639,76 @@ fn detail_meta(detail: &IssueDetail, width: u16, color: bool) -> Vec<Line<'stati
         ],
         None => text(&detail.priority),
     };
+    let parent = relation_text(&relations.parent, |parent| match parent {
+        Some(p) => format!("{} {}", one_line(&p.key), one_line(&p.summary)),
+        None => String::new(),
+    });
+    let children = relation_text(&relations.children, |children| {
+        if children.is_empty() {
+            return String::new();
+        }
+        let (closed, total) = child_issue_progress(children);
+        format!("{closed}/{total}")
+    });
+    let related = relation_text(&relations.related, |related| {
+        if related.is_empty() {
+            return String::new();
+        }
+        format!("{} 件", related.len())
+    });
+    // 3 つ目は、欄に入らなければ末尾を `…` にする値か。
     let attributes = [
-        ("優先度", priority),
-        ("担当者", text(&detail.assignee)),
-        ("カテゴリー", text(&detail.categories.join(", "))),
-        ("マイルストーン", text(&detail.milestones.join(", "))),
-        ("予定時間", text(&detail.estimated_hours)),
-        ("実績時間", text(&detail.actual_hours)),
-        ("完了理由", text(&detail.resolution)),
+        ("優先度", priority, false),
+        ("担当者", text(&detail.assignee), false),
+        ("カテゴリー", text(&detail.categories.join(", ")), false),
+        ("マイルストーン", text(&detail.milestones.join(", ")), false),
+        ("予定時間", text(&detail.estimated_hours), false),
+        ("実績時間", text(&detail.actual_hours), false),
+        ("完了理由", text(&detail.resolution), false),
+        ("親課題", vec![Span::raw(parent)], true),
+        ("子課題", vec![Span::raw(children)], false),
+        ("関連課題", vec![Span::raw(related)], false),
     ];
     // 2列の表。左の列は幅の半分まで空白で埋める。
     let half = usize::from(width / 2);
     for pair in attributes.chunks(2) {
-        let cell = |(label, value): &(&str, Vec<Span<'static>>)| {
+        // `start` は欄の左端の桁。
+        let cell = |(label, value, fit): &(&str, Vec<Span<'static>>, bool), start: usize| {
             let label_width = Line::raw(*label).width();
             let mut spans = vec![Span::raw(format!(
                 "{label}{}",
                 " ".repeat(16usize.saturating_sub(label_width))
             ))];
-            spans.extend(value.iter().cloned());
+            if *fit {
+                let room = usize::from(width).saturating_sub(start + label_width.max(16));
+                let text: String = value.iter().map(|s| s.content.as_ref()).collect();
+                spans.push(Span::raw(ellipsis(
+                    &text,
+                    u16::try_from(room).unwrap_or(u16::MAX),
+                )));
+            } else {
+                spans.extend(value.iter().cloned());
+            }
             Line::from(spans)
         };
-        let mut line = cell(&pair[0]);
+        let mut line = cell(&pair[0], 0);
         if let Some(right) = pair.get(1) {
             let pad = half.saturating_sub(line.width()).max(2);
             line.spans.push(Span::raw(" ".repeat(pad)));
-            line.spans.extend(cell(right).spans);
+            let start = line.width();
+            line.spans.extend(cell(right, start).spans);
         }
         lines.push(line);
     }
     lines
+}
+
+/// 属性の表の親課題・子課題・関連課題の値。取得中と失敗は空欄、取得できたら `shown` の文（空ならないので `-`）。
+fn relation_text<T>(value: &Fetched<T>, shown: impl Fn(&T) -> String) -> String {
+    match value {
+        Fetched::Loading | Fetched::Failed => String::new(),
+        Fetched::Loaded(value) => or_dash(shown(value)),
+    }
 }
 
 /// 優先度の矢印。ID は Backlog の公式の固定値（2 高、3 中、4 低）で、名前では判定しない。
@@ -1965,9 +2018,9 @@ mod tests {
     const SPACE_URL: &str = "https://space.example.com";
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
-        Attachment, Candidate, CommentPage, CreateCandidates, CreateOptions, DetailTarget, Effect,
-        HelpKey, IssuePage, IssueRow, Msg, NewIssue, Project, Resolved, Startup, UpdateOptions,
-        description_diff,
+        Attachment, Candidate, ChildIssueSummary, CommentPage, CreateCandidates, CreateOptions,
+        DetailTarget, Effect, HelpKey, IssuePage, IssueRow, Msg, NewIssue, Project, Resolved,
+        Startup, UpdateOptions, description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -2067,6 +2120,8 @@ mod tests {
             key: "AAA".to_string(),
             name: "名前".to_string(),
             markdown,
+            subtasking_enabled: true,
+            grandchild_issue_enabled: true,
         };
         state.update(Msg::ProjectsLoaded {
             generation: *generation,
@@ -2095,6 +2150,7 @@ mod tests {
             target: *target,
             result: Ok(IssuePage {
                 issues: vec![IssueRow {
+                    id: 1,
                     key: "AAA-1".to_string(),
                     project_id: 1,
                     issue_type: "タスク".to_string(),
@@ -2112,6 +2168,9 @@ mod tests {
                     due_date: String::new(),
                     created_user: String::new(),
                     created: String::new(),
+                    parent_issue_id: None,
+                    status_id: Some(1),
+                    child_issue_summary: None,
                 }],
                 total: Some(1),
             }),
@@ -2127,6 +2186,7 @@ mod tests {
         state.update(Msg::IssueDetailLoaded {
             target,
             result: Ok(IssueDetail {
+                id: 1,
                 key: "AAA-1".to_string(),
                 summary: "件名\u{1b}[31m".to_string(),
                 issue_type: "タスク".to_string(),
@@ -2147,6 +2207,7 @@ mod tests {
                 created: "2026-12-01T15:30:00Z".to_string(),
                 description: description.to_string(),
                 attachments: Vec::new(),
+                parent_issue_id: None,
             }),
         });
         state
@@ -3429,6 +3490,87 @@ mod tests {
     }
 
     #[test]
+    fn detail_attributes_show_parent_children_and_related_or_dash_and_blank_while_loading_or_failed()
+     {
+        let mut state = state_with_detail(true, "本文の行");
+        let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
+        let issue =
+            |key: &str, summary: &str, status_id: u64, grandchildren: Option<(u64, u64)>| {
+                IssueRow {
+                    key: key.to_string(),
+                    summary: summary.to_string(),
+                    status_id: Some(status_id),
+                    child_issue_summary: grandchildren
+                        .map(|(closed, total)| ChildIssueSummary { closed, total }),
+                    ..row.clone()
+                }
+            };
+        // 親の件名は欄（100 列の端末で右の列の値は 33 桁）に入らないので末尾を `…` にする。
+        // 子は完了 1 件・孫 1/2、未完了 1 件・孫なしで、完了数 2、総数 4。
+        state.detail.relations = IssueRelations {
+            parent: Fetched::Loaded(Some(issue(
+                "AAA-9",
+                "親の件名がとても長くて欄に入りきらない\u{1b}",
+                1,
+                None,
+            ))),
+            children: Fetched::Loaded(vec![
+                issue("AAA-2", "子", 4, Some((1, 2))),
+                issue("AAA-3", "子", 1, None),
+            ]),
+            related: Fetched::Loaded(vec![issue("BBB-1", "関連", 1, None); 3]),
+        };
+        let screen = sized_screen(&state, 100, 40);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert!(lines[8].starts_with("│完了理由        -"), "{screen}");
+        assert!(
+            lines[8].ends_with("親課題          AAA-9 親の件名がとても長くて欄に…│"),
+            "{screen}"
+        );
+        assert!(lines[9].starts_with("│子課題          2/4 "), "{screen}");
+        assert!(lines[9].contains("関連課題        3 件 "), "{screen}");
+
+        // ないときは `-`。
+        state.detail.relations = IssueRelations {
+            parent: Fetched::Loaded(None),
+            children: Fetched::Loaded(Vec::new()),
+            related: Fetched::Loaded(Vec::new()),
+        };
+        let screen = sized_screen(&state, 100, 40);
+        let lines: Vec<&str> = screen.lines().collect();
+        assert!(lines[8].contains("親課題          -  "), "{screen}");
+        assert!(lines[9].starts_with("│子課題          -  "), "{screen}");
+        assert!(lines[9].contains("関連課題        -  "), "{screen}");
+
+        // 取得中と失敗は空欄（エラーも出さない）。
+        for relations in [
+            IssueRelations::default(),
+            IssueRelations {
+                parent: Fetched::Failed,
+                children: Fetched::Failed,
+                related: Fetched::Failed,
+            },
+        ] {
+            state.detail.relations = relations;
+            let screen = sized_screen(&state, 100, 40);
+            let lines: Vec<&str> = screen.lines().collect();
+            assert!(
+                lines[8].ends_with("親課題                                           │"),
+                "{screen}"
+            );
+            assert!(
+                lines[9].starts_with("│子課題                    "),
+                "{screen}"
+            );
+            assert!(
+                lines[9].ends_with("関連課題                                         │"),
+                "{screen}"
+            );
+            assert_eq!(state.error, None);
+        }
+    }
+
+    #[test]
     fn detail_panel_shows_badges_dates_attributes_then_body() {
         let state = state_with_detail(true, "本文の行");
         let screen = sized_screen(&state, 100, 40);
@@ -3454,9 +3596,13 @@ mod tests {
         assert!(lines[7].contains("予定時間        1.5"), "{screen}");
         assert!(lines[7].contains("実績時間        -"), "{screen}");
         assert!(lines[8].contains("完了理由        -"), "{screen}");
+        // 親課題・子課題・関連課題（親のない課題で、子と関連は取得中なので空欄）。
+        assert!(lines[8].contains("親課題          -"), "{screen}");
+        assert!(lines[9].starts_with("│子課題     "), "{screen}");
+        assert!(lines[9].contains("関連課題        "), "{screen}");
         // 区切り線の下に本文。見出しは付けない。
-        assert!(lines[9].starts_with("│────"), "{screen}");
-        assert!(lines[10].starts_with("│本文の行 "), "{screen}");
+        assert!(lines[10].starts_with("│────"), "{screen}");
+        assert!(lines[11].starts_with("│本文の行 "), "{screen}");
         // 更新日時は出さない（フッターの `u更新` を除いた詳細のパネルで見る）。
         let panel = lines[1..lines.len() - 1].join("\n");
         assert!(!panel.contains("更新"), "{screen}");
@@ -3725,6 +3871,8 @@ mod tests {
             key: "BBB".to_string(),
             name: "別".to_string(),
             markdown: true,
+            subtasking_enabled: true,
+            grandchild_issue_enabled: true,
         });
         state.opened = Some("BBB-1".to_string());
         let screen = screen(&state);
@@ -3738,6 +3886,8 @@ mod tests {
             key: "BBB".to_string(),
             name: "別".to_string(),
             markdown: false,
+            subtasking_enabled: true,
+            grandchild_issue_enabled: true,
         });
         state.opened = Some("BBB-1".to_string());
         let screen = super::tests::screen(&state);
@@ -3761,6 +3911,8 @@ mod tests {
             key: "BBB".to_string(),
             name: "別".to_string(),
             markdown: true,
+            subtasking_enabled: true,
+            grandchild_issue_enabled: true,
         });
         press(&mut state, KeyCode::Char('l'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
@@ -4744,6 +4896,8 @@ mod tests {
             key: key.to_string(),
             name: format!("{key} の名前\u{1b}"),
             markdown: true,
+            subtasking_enabled: true,
+            grandchild_issue_enabled: true,
         };
         state.update(Msg::ProjectsLoaded {
             generation: *generation,
