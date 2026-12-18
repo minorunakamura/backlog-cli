@@ -17,8 +17,8 @@ use super::state::{
     BodyLink, Candidate, ChangeTag, ChecklistPopup, ChecklistStage, Comment, CommentChange,
     CreateCandidates, CreateField, CreateForm, CreateResult, CreateStage, DONE_STATUS_ID, Fetched,
     Focus, FormTarget, HelpPopup, IssueDetail, IssueRelations, IssueRow, LinkPopup, LinkTab,
-    LinkTarget, ListColumns, NewIssue, Project, ReadyImage, RelationRow, SearchDialog, SearchField,
-    State, child_issue_progress, help_keys,
+    LinkTarget, ListColumns, NewIssue, Project, ReadyImage, RelatedChange, RelatedEdit,
+    RelatedStage, RelationRow, SearchDialog, SearchField, State, child_issue_progress, help_keys,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -103,6 +103,9 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     }
     if let Some(popup) = &state.links {
         draw_links(frame, state, popup, body, &style, color);
+    }
+    if let Some(edit) = &state.related_edit {
+        draw_related_edit(frame, edit, body, &style, color);
     }
     if let Some(popup) = &state.checklist {
         draw_checklist(frame, popup, body, &style, color);
@@ -1129,6 +1132,113 @@ fn draw_links(
     frame.render_stateful_widget(list, inner, &mut list_state);
 }
 
+/// 関連課題の追加（`a`）・解除（`d`）のポップアップ。`l` のポップアップと同じ位置と大きさで重ねる。追加は入力欄と、
+/// 探した結果の一覧（関連のタブと同じ行の形）。確認と送信中は相手の行と案内の文、結果不明・実施済みは結果の文。
+fn draw_related_edit(
+    frame: &mut Frame,
+    edit: &RelatedEdit,
+    body: Rect,
+    style: &Styles,
+    color: bool,
+) {
+    let area = body.centered(
+        Constraint::Length(dialog_width(body)),
+        Constraint::Length(body.height.min(20)),
+    );
+    clear_popup(frame, area);
+    let what = match edit.change {
+        RelatedChange::Add => "関連課題の追加",
+        RelatedChange::Remove => "関連課題の解除",
+    };
+    let block = panel(format!(" {what} {} ", one_line(&edit.key)), true, style);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    // 選択の記号（`> `）の幅を除いた行の幅。
+    let width = inner.width.saturating_sub(2);
+    let [head, rest, message] = Layout::vertical([
+        Constraint::Length(2),
+        Constraint::Min(1),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    let target_line = |row: &RelationRow| {
+        let key_width = Span::raw(one_line(&row.key)).width();
+        relation_line(row, key_width, width, color)
+    };
+    match (&edit.stage, edit.change) {
+        (RelatedStage::Done(text), _) => {
+            frame.render_widget(
+                Paragraph::new(Text::styled(sanitize(text), style.error))
+                    .wrap(Wrap { trim: false }),
+                head.union(rest),
+            );
+            frame.render_widget(
+                Line::styled("再送せず、Backlog で確認してください", style.error),
+                message,
+            );
+        }
+        (RelatedStage::Confirming | RelatedStage::Sending(_), change) => {
+            let lead = match change {
+                RelatedChange::Add => "次の課題を関連課題に追加します:",
+                RelatedChange::Remove => "次の課題の関連を解除します:",
+            };
+            let mut lines = vec![Line::styled(
+                lead,
+                Style::new().add_modifier(Modifier::BOLD),
+            )];
+            if let Some(row) = &edit.target {
+                let mut line = target_line(row);
+                line.spans.insert(0, Span::raw("  "));
+                lines.push(line);
+            }
+            frame.render_widget(Paragraph::new(lines), head.union(rest));
+            let line = if matches!(edit.stage, RelatedStage::Sending(_)) {
+                Line::raw("送信中…")
+            } else {
+                Line::raw("y で送信、n で戻る")
+            };
+            frame.render_widget(line, message);
+        }
+        (stage, _) => {
+            draw_input(
+                frame,
+                Span::raw("課題キーかキーワード: "),
+                &edit.input,
+                *stage == RelatedStage::Input,
+                head,
+            );
+            let found = match stage {
+                RelatedStage::Searching(_) => Err("探しています…"),
+                RelatedStage::Choosing => match edit.found.as_deref() {
+                    Some([]) | None => Err("見つかりません"),
+                    Some(rows) => Ok(rows),
+                },
+                _ => Err(""),
+            };
+            match found {
+                Err(text) => frame.render_widget(Line::raw(format!("  {text}")), rest),
+                Ok(rows) => {
+                    let key_width = rows
+                        .iter()
+                        .map(|r| Span::raw(one_line(&r.key)).width())
+                        .max()
+                        .unwrap_or(0);
+                    let items: Vec<ListItem> = rows
+                        .iter()
+                        .map(|row| ListItem::new(relation_line(row, key_width, width, color)))
+                        .collect();
+                    let cursor = edit.cursor.min(rows.len() - 1);
+                    let mut list_state = ListState::default().with_selected(Some(cursor));
+                    let list = List::new(items)
+                        .highlight_symbol("> ")
+                        .highlight_style(style.selected);
+                    frame.render_stateful_widget(list, rest, &mut list_state);
+                }
+            }
+        }
+    }
+}
+
 /// チェックリストのポップアップ（`t`）。リンクの一覧と同じ幅と位置で、高さは行数に合わせる。行は、切り替えた行の `* `（でなければ空白 2 つ）、
 /// 入れ子の字下げ（1 段 2 桁）、切替後の `☐ ` / `☑ `、項目の文字（原文を無害化して 1 行にし、入らなければ末尾を `…`）。
 /// 色ありでは切替後が済みの行の文字を `DONE_TEXT` にする。結果不明・実施済みでは中身を結果の文に替える。
@@ -2040,6 +2150,20 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         frame.render_widget(Line::raw(keys), area);
         return;
     }
+    let related_keys = match state.related_edit.as_ref().map(|e| (&e.stage, e.change)) {
+        Some((RelatedStage::Sending(_), _)) => {
+            Some(" 送信中…  Ctrl+C 終了（結果は分からなくなります）")
+        }
+        Some((RelatedStage::Done(_), _)) => Some(" Esc 閉じる  Ctrl+C 終了"),
+        Some((RelatedStage::Searching(_), _)) => {
+            Some(" 探しています…  Esc 入力へ戻る  Ctrl+C 終了")
+        }
+        _ => None,
+    };
+    if let Some(keys) = related_keys {
+        frame.render_widget(Line::raw(keys), area);
+        return;
+    }
     let line = match (&state.error, state.focus) {
         (Some(message), _) => Line::styled(format!(" {}", one_line(message)), style.error),
         (None, _) if state.search.is_none() && state.notice.is_some() => Line::raw(format!(
@@ -2071,6 +2195,18 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
             Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了")
         }
         (None, Focus::Projects) => Line::raw(" 文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了"),
+        (None, _) if state.related_edit.is_some() => Line::raw(
+            match state.related_edit.as_ref().map(|e| (&e.stage, e.change)) {
+                Some((RelatedStage::Choosing, _)) => " ↑↓選択 Enter選ぶ Esc入力へ戻る Ctrl+C終了",
+                Some((RelatedStage::Confirming, RelatedChange::Add)) => {
+                    " y 送信  n/Esc 一覧へ戻る  Ctrl+C 終了"
+                }
+                Some((RelatedStage::Confirming, RelatedChange::Remove)) => {
+                    " y 送信  n/Esc 取消  Ctrl+C 終了"
+                }
+                _ => " 文字を入力  Enter 探す  Esc 取消  Ctrl+C 終了",
+            },
+        ),
         (None, _) if state.links.is_some() => {
             let attachment = state.links.as_ref().is_some_and(|p| {
                 p.tab == LinkTab::Links
@@ -2079,14 +2215,13 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
                         Some(LinkTarget::Attachment { .. })
                     )
             });
-            let family = state
-                .links
-                .as_ref()
-                .is_some_and(|p| p.tab == LinkTab::Family);
+            let tab = state.links.as_ref().map(|p| p.tab);
             let extra = if attachment {
                 " dダウンロード"
-            } else if family {
+            } else if tab == Some(LinkTab::Family) {
                 " a子課題追加"
+            } else if tab == Some(LinkTab::Related) {
+                " a関連追加 d関連解除"
             } else {
                 ""
             };
@@ -2158,11 +2293,12 @@ mod tests {
 
     /// テストのスペースの URL（架空の host）。
     const SPACE_URL: &str = "https://space.example.com";
+    use crate::Write;
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
         Attachment, Candidate, ChildIssueSummary, CommentPage, CreateCandidates, CreateOptions,
         DetailTarget, Effect, HelpKey, IssuePage, IssueRow, Msg, NewIssue, Project, Resolved,
-        Startup, UpdateOptions, description_diff,
+        Startup, UpdateOptions, WriteFailure, description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -4181,9 +4317,10 @@ mod tests {
         press(&mut state, KeyCode::Char('['));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│  取得中 "), "{screen}");
+        // 関連のタブは行の有無によらず a と d を案内する（行のないときの d は何もしない）。
         assert_eq!(
             footer_line(&screen),
-            " ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了"
+            " ↑↓選択 []タブ Enter開く a関連追加 d関連解除 Esc閉じる Ctrl+C終了"
         );
         state.detail.relations.related = Fetched::Failed;
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
@@ -4357,6 +4494,150 @@ mod tests {
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(!screen.contains(" 課題の作成 "), "{screen}");
         assert!(screen.contains("│>     AAA-12 "), "{screen}");
+    }
+
+    #[test]
+    fn related_tab_guides_a_and_d_and_the_add_popup_walks_through_input_results_confirm_and_result()
+    {
+        let mut state = state_with_detail(true, "リンクなし");
+        let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
+        state.detail.relations = IssueRelations {
+            parent: Fetched::Loaded(None),
+            children: Fetched::Loaded(Vec::new()),
+            related: Fetched::Loaded(vec![IssueRow {
+                id: 55,
+                key: "BBB-5".to_string(),
+                ..row.clone()
+            }]),
+        };
+        press(&mut state, KeyCode::Char('l'));
+        press(&mut state, KeyCode::Char('['));
+        // 関連のタブだけ a と d を案内する（100 列に収まる）。
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        let footer = footer_line(&screen);
+        assert_eq!(
+            footer, " ↑↓選択 []タブ Enter開く a関連追加 d関連解除 Esc閉じる Ctrl+C終了",
+            "{screen}"
+        );
+        assert!(Span::raw(footer).width() <= usize::from(MIN_WIDTH));
+
+        // a: 入力欄。
+        press(&mut state, KeyCode::Char('a'));
+        for c in "語".chars() {
+            press(&mut state, KeyCode::Char(c));
+        }
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" 関連課題の追加 AAA-1 "), "{screen}");
+        assert!(screen.contains("課題キーかキーワード: 語"), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " 文字を入力  Enter 探す  Esc 取消  Ctrl+C 終了",
+            "{screen}"
+        );
+        // 探している間。
+        press(&mut state, KeyCode::Enter);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("探しています…"), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " 探しています…  Esc 入力へ戻る  Ctrl+C 終了",
+            "{screen}"
+        );
+        // 結果の一覧。
+        let Some(RelatedStage::Searching(generation)) =
+            state.related_edit.as_ref().map(|e| e.stage.clone())
+        else {
+            panic!();
+        };
+        state.update(Msg::RelatedCandidatesLoaded {
+            generation,
+            result: Ok(vec![IssueRow {
+                id: 70,
+                key: "DDD-7".to_string(),
+                summary: "相手の件名".to_string(),
+                ..row.clone()
+            }]),
+        });
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("> DDD-7 "), "{screen}");
+        assert!(screen.contains("相手の件名"), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " ↑↓選択 Enter選ぶ Esc入力へ戻る Ctrl+C終了",
+            "{screen}"
+        );
+        // 確認。
+        press(&mut state, KeyCode::Enter);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(
+            screen.contains("次の課題を関連課題に追加します:"),
+            "{screen}"
+        );
+        assert!(screen.contains("DDD-7 "), "{screen}");
+        assert!(screen.contains("y で送信、n で戻る"), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " y 送信  n/Esc 一覧へ戻る  Ctrl+C 終了",
+            "{screen}"
+        );
+        // 送信中。
+        press(&mut state, KeyCode::Char('y'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert_eq!(
+            footer_line(&screen),
+            " 送信中…  Ctrl+C 終了（結果は分からなくなります）",
+            "{screen}"
+        );
+        // 結果不明。
+        let Some(RelatedStage::Sending(generation)) =
+            state.related_edit.as_ref().map(|e| e.stage.clone())
+        else {
+            panic!();
+        };
+        state.update(Msg::RelatedIssueWritten {
+            generation,
+            result: Err(WriteFailure {
+                message: "通信エラー: x".to_string(),
+                write: Write::Unknown,
+            }),
+        });
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(
+            screen.contains("通信エラー: x（書込み: 結果不明"),
+            "{screen}"
+        );
+        assert!(
+            screen.contains("再送せず、Backlog で確認してください"),
+            "{screen}"
+        );
+        assert_eq!(footer_line(&screen), " Esc 閉じる  Ctrl+C 終了", "{screen}");
+    }
+
+    #[test]
+    fn related_tab_d_confirms_removal_of_the_selected_row() {
+        let mut state = state_with_detail(true, "リンクなし");
+        let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
+        state.detail.relations = IssueRelations {
+            parent: Fetched::Loaded(None),
+            children: Fetched::Loaded(Vec::new()),
+            related: Fetched::Loaded(vec![IssueRow {
+                id: 55,
+                key: "BBB-5".to_string(),
+                ..row
+            }]),
+        };
+        press(&mut state, KeyCode::Char('l'));
+        press(&mut state, KeyCode::Char('['));
+        press(&mut state, KeyCode::Char('d'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" 関連課題の解除 AAA-1 "), "{screen}");
+        assert!(screen.contains("次の課題の関連を解除します:"), "{screen}");
+        assert!(screen.contains("BBB-5 "), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " y 送信  n/Esc 取消  Ctrl+C 終了",
+            "{screen}"
+        );
     }
 
     #[test]

@@ -178,6 +178,20 @@ pub fn add_child_refusal(
     None
 }
 
+/// 関連課題の追加の入力が課題キーの形か。前後の空白を除いた全体が、英大文字で始まる英大文字・数字・`_` の並び、
+/// `-`、数字の並び。プロジェクトの一覧では絞らない。
+pub fn is_issue_key(input: &str) -> bool {
+    let Some((project, number)) = input.trim().split_once('-') else {
+        return false;
+    };
+    project.starts_with(|c: char| c.is_ascii_uppercase())
+        && project
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && !number.is_empty()
+        && number.chars().all(|c| c.is_ascii_digit())
+}
+
 /// 家系の 1 階層の並び: 期限日の昇順、同じ期限日は課題の番号（キーの最後の `-` の後の数）の数値の昇順、期限日なしは末尾。
 fn family_order<'a>(issues: impl Iterator<Item = &'a IssueRow>) -> Vec<&'a IssueRow> {
     let mut issues: Vec<&IssueRow> = issues.collect();
@@ -1264,6 +1278,60 @@ pub enum ChecklistStage {
     Done(String),
 }
 
+/// 関連課題の追加の検索の件数（1 ページだけ。ページ送りはしない）。
+pub const RELATED_SEARCH_COUNT: u32 = 20;
+
+/// 関連のタブの追加（`a`）か解除（`d`）のポップアップ。関連のタブのポップアップの上に重ね、開いている間はキーを
+/// 受け取る。段階はチェックリストのポップアップと同じ（操作中 → 確認 → 送信中 → 結果）。
+#[derive(Debug, Clone)]
+pub struct RelatedEdit {
+    pub change: RelatedChange,
+    /// 開いている課題（関連の書込みの対象）のキー。
+    pub key: String,
+    /// 追加の入力欄（課題キーかキーワード）。
+    pub input: Input,
+    /// 追加の探した結果（API の順）。探す前は `None`。
+    pub found: Option<Vec<RelationRow>>,
+    /// 結果の一覧の選択位置。
+    pub cursor: usize,
+    /// 確認・送信中・結果の相手の課題。
+    pub target: Option<RelationRow>,
+    pub stage: RelatedStage,
+}
+
+/// 関連課題の追加か解除か。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelatedChange {
+    Add,
+    Remove,
+}
+
+/// 関連課題の追加・解除のポップアップの段階。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RelatedStage {
+    /// 入力欄（追加）。
+    Input,
+    /// 探している要求の世代（追加）。
+    Searching(u64),
+    /// 結果の一覧から選ぶ（追加）。
+    Choosing,
+    /// 確認。
+    Confirming,
+    /// 送信中の要求の世代。
+    Sending(u64),
+    /// 結果不明か実施済みで、書込みの結果の文。`Esc` で閉じるだけ。
+    Done(String),
+}
+
+/// 関連課題の追加の相手の探し方。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RelatedLookup {
+    /// 課題キーの形の入力。`GET /issues/:key` で直接取得する（結果は 1 件）。
+    Key(String),
+    /// それ以外。キーワードで全プロジェクトを検索する（`RELATED_SEARCH_COUNT` 件）。
+    Search(IssueQuery),
+}
+
 /// キーのヘルプのポップアップ（`?`）。開いている間、キーはポップアップが受け取る。
 /// `Enter` でポップアップを閉じ、選んだ行のキーを本体の `on_key` に渡す。
 /// 出す表は今のフォーカスで決まる（開いている間にフォーカスが変わればその表）。
@@ -1824,6 +1892,16 @@ pub enum Msg {
         generation: u64,
         result: Result<String, WriteFailure>,
     },
+    /// 関連課題の追加の相手の候補。
+    RelatedCandidatesLoaded {
+        generation: u64,
+        result: Result<Vec<IssueRow>, String>,
+    },
+    /// 関連課題の追加か解除の結果。
+    RelatedIssueWritten {
+        generation: u64,
+        result: Result<(), WriteFailure>,
+    },
     /// 認証ユーザー（自分）の ID。自分のコメントかの判定に使う。
     MyselfLoaded {
         result: Result<u64, String>,
@@ -1925,6 +2003,23 @@ pub enum Effect {
         key: String,
         comment_id: u64,
         content: String,
+    },
+    /// 関連課題の追加の相手の候補を探す。結果は `Msg::RelatedCandidatesLoaded`。
+    FindRelatedCandidates {
+        generation: u64,
+        lookup: RelatedLookup,
+    },
+    /// 関連課題の追加（`POST /issues/:key/relatedIssues` を1回、`targetIssueId`）。自動で再送しない。
+    AddRelatedIssue {
+        generation: u64,
+        key: String,
+        target_id: u64,
+    },
+    /// 関連課題の解除（`DELETE /issues/:key/relatedIssues/:target_id` を1回）。自動で再送しない。
+    RemoveRelatedIssue {
+        generation: u64,
+        key: String,
+        target_id: u64,
     },
     /// 認証ユーザー（`GET /users/myself`）の ID。
     FetchMyself,
@@ -2092,6 +2187,8 @@ pub struct State {
     pub link_tab: LinkTab,
     /// 子課題の追加の後、次に家系が届いたときに親子のタブのカーソルを置く行のキー。家系が届いたら捨てる。
     family_cursor_key: Option<String>,
+    /// 開いている関連課題の追加・解除のポップアップ（関連のタブの上）。
+    pub related_edit: Option<RelatedEdit>,
     /// 開いているチェックリストのポップアップ。
     pub checklist: Option<ChecklistPopup>,
     /// 開いているキーのヘルプのポップアップ。
@@ -2146,6 +2243,7 @@ impl State {
             links: None,
             link_tab: LinkTab::default(),
             family_cursor_key: None,
+            related_edit: None,
             checklist: None,
             help: None,
             images: BodyImages::default(),
@@ -2528,6 +2626,12 @@ impl State {
             {
                 self.on_checklist_written(result)
             }
+            Msg::RelatedCandidatesLoaded { generation, result } => {
+                self.on_related_candidates(generation, result)
+            }
+            Msg::RelatedIssueWritten { generation, result } => {
+                self.on_related_written(generation, result)
+            }
             Msg::IssueCreated { generation, result }
             | Msg::IssueUpdated { generation, result }
             | Msg::CommentWritten { generation, result } => {
@@ -2572,6 +2676,9 @@ impl State {
         }
         if self.search.is_some() {
             return self.on_search_key(key);
+        }
+        if self.related_edit.is_some() {
+            return self.on_related_edit_key(key);
         }
         if self.links.is_some() {
             return self.on_links_key(key);
@@ -2782,6 +2889,8 @@ impl State {
             form.text_input()
         } else if let Some(dialog) = self.search.as_mut() {
             (dialog.field == SearchField::Keyword).then_some(&mut dialog.keyword)
+        } else if let Some(edit) = self.related_edit.as_mut() {
+            (edit.stage == RelatedStage::Input).then_some(&mut edit.input)
         } else if self.focus == Focus::Projects {
             self.project_cursor = 0;
             Some(&mut self.project_filter)
@@ -3732,6 +3841,11 @@ impl State {
                 let cursor = popup.cursor;
                 return self.open_add_child(cursor);
             }
+            KeyCode::Char('a') if popup.tab == LinkTab::Related => return self.open_add_related(),
+            KeyCode::Char('d') if popup.tab == LinkTab::Related => {
+                let cursor = popup.cursor;
+                return self.open_remove_related(cursor);
+            }
             KeyCode::Char('d') if popup.tab != LinkTab::Links => {}
             // 添付の画像の行だけ保存する。ポップアップは開いたまま。
             KeyCode::Char('d') => {
@@ -3910,6 +4024,228 @@ impl State {
         effects.extend(self.refresh_detail());
         effects.extend(self.refresh_comments());
         effects
+    }
+
+    /// 関連のタブの `a`: 開いている課題に関連課題を追加する入力欄を開く。
+    fn open_add_related(&mut self) -> Vec<Effect> {
+        if self.follow.is_some() {
+            self.notice = Some("取得中です".to_string());
+            return Vec::new();
+        }
+        let Some(key) = self.opened.clone() else {
+            return Vec::new();
+        };
+        self.error = None;
+        self.related_edit = Some(RelatedEdit {
+            change: RelatedChange::Add,
+            key,
+            input: Input::default(),
+            found: None,
+            cursor: 0,
+            target: None,
+            stage: RelatedStage::Input,
+        });
+        Vec::new()
+    }
+
+    /// 関連のタブの `d`: 選んだ行の解除の確認を開く。行のない状態（取得中・失敗・ありません）では何もしない。
+    fn open_remove_related(&mut self, cursor: usize) -> Vec<Effect> {
+        if self.follow.is_some() {
+            self.notice = Some("取得中です".to_string());
+            return Vec::new();
+        }
+        let Fetched::Loaded(rows) = self.relation_rows(LinkTab::Related) else {
+            return Vec::new();
+        };
+        let (Some(row), Some(key)) = (rows.into_iter().nth(cursor), self.opened.clone()) else {
+            return Vec::new();
+        };
+        self.error = None;
+        self.related_edit = Some(RelatedEdit {
+            change: RelatedChange::Remove,
+            key,
+            input: Input::default(),
+            found: None,
+            cursor: 0,
+            target: Some(row),
+            stage: RelatedStage::Confirming,
+        });
+        Vec::new()
+    }
+
+    /// 関連課題の追加・解除のポップアップのキー。入力欄は `Enter` で探し、結果の一覧は `Enter` で選び（開いている
+    /// 課題自身は断る）、確認は `y` で 1 回だけ送る。探している間は `Esc` だけ、送信中は受けない（`Ctrl+C` は
+    /// `on_key` が受ける）。結果の文は `Esc` で閉じる。
+    fn on_related_edit_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(edit) = self.related_edit.as_mut() else {
+            return Vec::new();
+        };
+        match &edit.stage {
+            RelatedStage::Sending(_) => return Vec::new(),
+            RelatedStage::Done(_) => {
+                if key.code == KeyCode::Esc {
+                    self.related_edit = None;
+                }
+                return Vec::new();
+            }
+            // 探している間の Esc は入力欄へ戻る（届いた応答は捨てる）。
+            RelatedStage::Searching(_) => {
+                if key.code == KeyCode::Esc {
+                    edit.stage = RelatedStage::Input;
+                }
+                return Vec::new();
+            }
+            RelatedStage::Input | RelatedStage::Choosing | RelatedStage::Confirming => {}
+        }
+        // 未実施のエラーと断る文は次のキーで消す。
+        self.error = None;
+        self.notice = None;
+        match edit.stage {
+            RelatedStage::Input => match key.code {
+                KeyCode::Esc => self.related_edit = None,
+                KeyCode::Enter => {
+                    let text = edit.input.value().trim().to_string();
+                    if text.is_empty() {
+                        return Vec::new();
+                    }
+                    let lookup = if is_issue_key(&text) {
+                        RelatedLookup::Key(text)
+                    } else {
+                        RelatedLookup::Search(IssueQuery {
+                            keyword: Some(text),
+                            ..IssueQuery::default()
+                        })
+                    };
+                    let generation = self.generation();
+                    if let Some(edit) = self.related_edit.as_mut() {
+                        edit.stage = RelatedStage::Searching(generation);
+                    }
+                    return vec![Effect::FindRelatedCandidates { generation, lookup }];
+                }
+                _ => {
+                    edit.input.handle_event(&Event::Key(key));
+                }
+            },
+            RelatedStage::Choosing => {
+                let found = edit.found.as_deref().unwrap_or_default();
+                let last = found.len().saturating_sub(1);
+                match key.code {
+                    KeyCode::Down | KeyCode::Char('j') => edit.cursor = (edit.cursor + 1).min(last),
+                    KeyCode::Up | KeyCode::Char('k') => edit.cursor = edit.cursor.saturating_sub(1),
+                    // 語を足して絞るため、入力を残して入力欄へ戻る。
+                    KeyCode::Esc => edit.stage = RelatedStage::Input,
+                    KeyCode::Enter => match found.get(edit.cursor).cloned() {
+                        Some(row) if row.key == edit.key => {
+                            self.notice =
+                                Some("開いている課題自身は関連課題にできません".to_string());
+                        }
+                        Some(row) => {
+                            edit.target = Some(row);
+                            edit.stage = RelatedStage::Confirming;
+                        }
+                        None => {}
+                    },
+                    _ => {}
+                }
+            }
+            RelatedStage::Confirming => match key.code {
+                KeyCode::Char('y') => {
+                    let Some(target_id) = edit.target.as_ref().map(|t| t.id) else {
+                        return Vec::new();
+                    };
+                    let key = edit.key.clone();
+                    let change = edit.change;
+                    let generation = self.generation();
+                    if let Some(edit) = self.related_edit.as_mut() {
+                        edit.stage = RelatedStage::Sending(generation);
+                    }
+                    return vec![match change {
+                        RelatedChange::Add => Effect::AddRelatedIssue {
+                            generation,
+                            key,
+                            target_id,
+                        },
+                        RelatedChange::Remove => Effect::RemoveRelatedIssue {
+                            generation,
+                            key,
+                            target_id,
+                        },
+                    }];
+                }
+                KeyCode::Char('n') | KeyCode::Esc => match edit.change {
+                    RelatedChange::Add => edit.stage = RelatedStage::Choosing,
+                    RelatedChange::Remove => self.related_edit = None,
+                },
+                _ => {}
+            },
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// 関連課題の追加の相手の候補。探している要求の応答でなければ捨てる。失敗なら入力欄へ戻して下の行にエラー。
+    fn on_related_candidates(
+        &mut self,
+        generation: u64,
+        result: Result<Vec<IssueRow>, String>,
+    ) -> Vec<Effect> {
+        let Some(edit) = self
+            .related_edit
+            .as_mut()
+            .filter(|e| e.stage == RelatedStage::Searching(generation))
+        else {
+            return Vec::new();
+        };
+        match result {
+            Ok(issues) => {
+                edit.found = Some(
+                    issues
+                        .iter()
+                        .map(|i| RelationRow::from_issue(i, 0))
+                        .collect(),
+                );
+                edit.cursor = 0;
+                edit.stage = RelatedStage::Choosing;
+            }
+            Err(message) => {
+                edit.stage = RelatedStage::Input;
+                self.error = Some(message);
+            }
+        }
+        Vec::new()
+    }
+
+    /// 関連課題の追加・解除の送信の結果。送信中の要求の応答でなければ捨てる。未実施なら下の行にエラーを出して
+    /// 操作中（追加は結果の一覧、解除は関連のタブ）へ戻り、取り直さない。成功なら閉じ、結果不明・実施済みなら結果の文を
+    /// 出して、どちらも詳細を取り直す（詳細が届くと関連も取り直す）。
+    fn on_related_written(
+        &mut self,
+        generation: u64,
+        result: Result<(), WriteFailure>,
+    ) -> Vec<Effect> {
+        let Some(edit) = self
+            .related_edit
+            .as_mut()
+            .filter(|e| e.stage == RelatedStage::Sending(generation))
+        else {
+            return Vec::new();
+        };
+        match result {
+            Ok(()) => self.related_edit = None,
+            Err(failure) if failure.write == Write::NotPerformed => {
+                match edit.change {
+                    RelatedChange::Add => edit.stage = RelatedStage::Choosing,
+                    RelatedChange::Remove => self.related_edit = None,
+                }
+                self.error = Some(format!("{}{}", failure.message, failure.write.sentence()));
+                return Vec::new();
+            }
+            Err(failure) => {
+                edit.stage =
+                    RelatedStage::Done(format!("{}{}", failure.message, failure.write.sentence()))
+            }
+        }
+        self.refresh_detail()
     }
 
     /// 履歴の1つ前の課題へ戻る。履歴が空なら何もしない。
@@ -8081,7 +8417,7 @@ mod tests {
         let keys: Vec<&str> = shown.iter().map(|r| r.key.as_str()).collect();
         assert_eq!(keys, ["BBB-0", "AAA-0"]);
 
-        // リンクのタブの添付の画像の行では d で保存する。他のタブでは何もしない。
+        // リンクのタブの添付の画像の行では d で保存する。親子のタブでは何もしない。関連のタブは解除の確認（要求は出さない）。
         state.update(char_key('l'));
         assert!(matches!(
             state.update(char_key('d')).as_slice(),
@@ -8089,8 +8425,11 @@ mod tests {
         ));
         state.update(char_key(']'));
         assert_eq!(state.update(char_key('d')), Vec::new());
+        assert!(state.related_edit.is_none());
         state.update(char_key(']'));
         assert_eq!(state.update(char_key('d')), Vec::new());
+        state.update(key(KeyCode::Esc));
+        assert!(state.related_edit.is_none());
         assert!(state.links.is_some());
 
         // Enter で本文のリンクと同じ経路でたどり、Backspace で戻る。
@@ -8123,6 +8462,425 @@ mod tests {
         });
         assert_eq!(state.opened.as_deref(), Some("AAA-1"));
         assert_eq!(state.error.as_deref(), Some("課題が見つかりません"));
+    }
+
+    /// 課題一覧 AAA で AAA-1（ID 1）を開き、関連 BBB-5（ID 55）を届けて関連のタブを出した状態。
+    fn with_related_tab() -> State {
+        let mut state = with_linked_issue("本文", "");
+        relations_loaded(
+            &mut state,
+            IssueRelations {
+                related: Fetched::Loaded(vec![family_row(55, "BBB-5", "", None)]),
+                ..loaded_relations()
+            },
+        );
+        state.update(char_key('l'));
+        state.update(char_key('['));
+        assert_eq!(state.links.as_ref().map(|p| p.tab), Some(LinkTab::Related));
+        state
+    }
+
+    #[test]
+    fn related_edit_is_refused_while_following_a_related_row() {
+        let mut state = with_related_tab();
+        let target = detail_target_of(&state.update(key(KeyCode::Enter)));
+        assert_eq!(target.key, "BBB-5");
+        // 詳細が届く前は、追加も解除も開かない（届くと開いている課題が変わるため）。
+        state.update(char_key('l'));
+        assert_eq!(state.links.as_ref().map(|p| p.tab), Some(LinkTab::Related));
+        for c in ['a', 'd'] {
+            state.notice = None;
+            assert_eq!(state.update(char_key(c)), Vec::new());
+            assert!(state.related_edit.is_none());
+            assert_eq!(state.notice.as_deref(), Some("取得中です"));
+        }
+        // 届いた後は開ける。
+        followed(&mut state, target);
+        assert_eq!(state.opened.as_deref(), Some("BBB-5"));
+        state.update(char_key('l'));
+        assert_eq!(state.links.as_ref().map(|p| p.tab), Some(LinkTab::Related));
+        assert_eq!(state.update(char_key('a')), Vec::new());
+        assert_eq!(related_stage(&state), Some(RelatedStage::Input));
+        assert_eq!(state.related_edit.as_ref().unwrap().key, "BBB-5");
+    }
+
+    fn related_stage(state: &State) -> Option<RelatedStage> {
+        state.related_edit.as_ref().map(|e| e.stage.clone())
+    }
+
+    /// `a` で入力欄を開き、`text` を入れて `Enter` で探す。探す要求を返す。
+    fn find_related(state: &mut State, text: &str) -> (u64, RelatedLookup) {
+        assert_eq!(state.update(char_key('a')), Vec::new());
+        assert_eq!(related_stage(state), Some(RelatedStage::Input));
+        type_text(state, text);
+        let effects = state.update(key(KeyCode::Enter));
+        let [Effect::FindRelatedCandidates { generation, lookup }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            related_stage(state),
+            Some(RelatedStage::Searching(*generation))
+        );
+        (*generation, lookup.clone())
+    }
+
+    /// 候補を届け、`down` 行下を選んで確認へ進み、`y` で送る。送る要求を返す。
+    fn choose_and_send(
+        state: &mut State,
+        generation: u64,
+        found: Vec<IssueRow>,
+        down: usize,
+    ) -> Vec<Effect> {
+        state.update(Msg::RelatedCandidatesLoaded {
+            generation,
+            result: Ok(found),
+        });
+        assert_eq!(related_stage(state), Some(RelatedStage::Choosing));
+        for _ in 0..down {
+            state.update(char_key('j'));
+        }
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert_eq!(related_stage(state), Some(RelatedStage::Confirming));
+        state.update(char_key('y'))
+    }
+
+    #[test]
+    fn add_related_with_an_issue_key_fetches_that_issue_and_sends_once_after_confirming() {
+        let mut state = with_related_tab();
+        let (generation, lookup) = find_related(&mut state, " CCC-12 ");
+        // 課題キーの形は直接取得する（プロジェクトの一覧にないキーでも）。
+        assert_eq!(lookup, RelatedLookup::Key("CCC-12".to_string()));
+        let effects = choose_and_send(
+            &mut state,
+            generation,
+            vec![family_row(120, "CCC-12", "", None)],
+            0,
+        );
+        let [
+            Effect::AddRelatedIssue {
+                generation,
+                key: issue_key,
+                target_id,
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!((issue_key.as_str(), *target_id), ("AAA-1", 120));
+        assert_eq!(
+            related_stage(&state),
+            Some(RelatedStage::Sending(*generation))
+        );
+        // 送信中はキーを受けない（再送しない）。
+        for code in [KeyCode::Char('y'), KeyCode::Enter, KeyCode::Esc] {
+            assert_eq!(state.update(key(code)), Vec::new());
+        }
+        assert_eq!(
+            related_stage(&state),
+            Some(RelatedStage::Sending(*generation))
+        );
+        // 成功で閉じて詳細を取り直す（詳細が届くと関連も取り直す）。関連のタブは開いたまま。
+        let effects = state.update(Msg::RelatedIssueWritten {
+            generation: *generation,
+            result: Ok(()),
+        });
+        assert!(state.related_edit.is_none());
+        assert_eq!(state.links.as_ref().map(|p| p.tab), Some(LinkTab::Related));
+        let target = detail_target_of(&effects);
+        assert_eq!(target.key, "AAA-1");
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target,
+            result: Ok(detail("AAA-1")),
+        });
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::FetchIssueRelations { .. })),
+            "{effects:?}"
+        );
+        assert_eq!(state.relation_rows(LinkTab::Related), Fetched::Loading);
+    }
+
+    #[test]
+    fn add_related_with_a_keyword_searches_all_projects_and_lets_the_user_pick_a_row() {
+        let mut state = with_related_tab();
+        let (generation, lookup) = find_related(&mut state, "  検索 語 ");
+        assert_eq!(
+            lookup,
+            RelatedLookup::Search(IssueQuery {
+                keyword: Some("検索 語".to_string()),
+                ..IssueQuery::default()
+            })
+        );
+        let effects = choose_and_send(
+            &mut state,
+            generation,
+            vec![
+                family_row(70, "DDD-7", "", None),
+                family_row(80, "EEE-8", "", None),
+            ],
+            1,
+        );
+        assert!(
+            matches!(
+                effects.as_slice(),
+                [Effect::AddRelatedIssue { target_id: 80, .. }]
+            ),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn add_related_refuses_the_opened_issue_itself_without_sending() {
+        let mut state = with_related_tab();
+        let (generation, _) = find_related(&mut state, "AAA-1");
+        state.update(Msg::RelatedCandidatesLoaded {
+            generation,
+            result: Ok(vec![family_row(1, "AAA-1", "", None)]),
+        });
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert_eq!(
+            state.notice.as_deref(),
+            Some("開いている課題自身は関連課題にできません")
+        );
+        assert_eq!(related_stage(&state), Some(RelatedStage::Choosing));
+        assert_eq!(state.update(char_key('y')), Vec::new());
+    }
+
+    #[test]
+    fn add_related_input_steps_back_with_esc_and_ignores_an_empty_input() {
+        let mut state = with_related_tab();
+        state.update(char_key('a'));
+        // 空の入力では探さない。
+        type_text(&mut state, "  ");
+        assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+        assert_eq!(related_stage(&state), Some(RelatedStage::Input));
+        state.update(key(KeyCode::Esc));
+        assert!(state.related_edit.is_none());
+        assert!(state.links.is_some());
+
+        // 確認の n で一覧へ、一覧の Esc で入力を残して入力欄へ戻る。
+        let (generation, _) = find_related(&mut state, "語");
+        state.update(Msg::RelatedCandidatesLoaded {
+            generation,
+            result: Ok(vec![family_row(70, "DDD-7", "", None)]),
+        });
+        state.update(key(KeyCode::Enter));
+        state.update(char_key('n'));
+        assert_eq!(related_stage(&state), Some(RelatedStage::Choosing));
+        state.update(key(KeyCode::Esc));
+        assert_eq!(related_stage(&state), Some(RelatedStage::Input));
+        assert_eq!(state.related_edit.as_ref().unwrap().input.value(), "語");
+    }
+
+    #[test]
+    fn add_related_discards_stale_candidates_and_shows_a_lookup_failure_on_the_bottom_line() {
+        let mut state = with_related_tab();
+        let (first, _) = find_related(&mut state, "語");
+        // 探している間の Esc で入力欄へ戻り、その後に届いた応答は捨てる。
+        state.update(key(KeyCode::Esc));
+        assert_eq!(related_stage(&state), Some(RelatedStage::Input));
+        state.update(Msg::RelatedCandidatesLoaded {
+            generation: first,
+            result: Ok(vec![family_row(70, "DDD-7", "", None)]),
+        });
+        assert_eq!(related_stage(&state), Some(RelatedStage::Input));
+        assert_eq!(state.related_edit.as_ref().unwrap().found, None);
+        // 取得の失敗は入力欄へ戻して下の行にエラー。
+        let effects = state.update(key(KeyCode::Enter));
+        let [Effect::FindRelatedCandidates { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::RelatedCandidatesLoaded {
+            generation: *generation,
+            result: Err("API エラー: 見つかりません".to_string()),
+        });
+        assert_eq!(related_stage(&state), Some(RelatedStage::Input));
+        assert_eq!(state.error.as_deref(), Some("API エラー: 見つかりません"));
+    }
+
+    #[test]
+    fn remove_related_confirms_the_selected_row_and_sends_delete_once() {
+        let mut state = with_related_tab();
+        assert_eq!(state.update(char_key('d')), Vec::new());
+        assert_eq!(related_stage(&state), Some(RelatedStage::Confirming));
+        assert_eq!(
+            state
+                .related_edit
+                .as_ref()
+                .unwrap()
+                .target
+                .as_ref()
+                .map(|t| t.key.as_str()),
+            Some("BBB-5")
+        );
+        // n で送らずに関連のタブへ戻る。
+        assert_eq!(state.update(char_key('n')), Vec::new());
+        assert!(state.related_edit.is_none());
+        assert!(state.links.is_some());
+        state.update(char_key('d'));
+        let effects = state.update(char_key('y'));
+        let [
+            Effect::RemoveRelatedIssue {
+                generation,
+                key: issue_key,
+                target_id,
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!((issue_key.as_str(), *target_id), ("AAA-1", 55));
+        assert_eq!(state.update(char_key('y')), Vec::new());
+        let effects = state.update(Msg::RelatedIssueWritten {
+            generation: *generation,
+            result: Ok(()),
+        });
+        assert!(state.related_edit.is_none());
+        assert_eq!(detail_target_of(&effects).key, "AAA-1");
+    }
+
+    #[test]
+    fn remove_related_does_nothing_without_rows() {
+        for related in [
+            Fetched::Loading,
+            Fetched::Failed,
+            Fetched::Loaded(Vec::new()),
+        ] {
+            let mut state = with_linked_issue("本文", "");
+            if related != Fetched::Loading {
+                relations_loaded(
+                    &mut state,
+                    IssueRelations {
+                        related,
+                        ..loaded_relations()
+                    },
+                );
+            }
+            state.update(char_key('l'));
+            state.update(char_key('['));
+            assert_eq!(state.update(char_key('d')), Vec::new());
+            assert!(state.related_edit.is_none());
+        }
+    }
+
+    #[test]
+    fn related_write_not_performed_shows_the_error_and_returns_to_editing_without_refreshing() {
+        let not_performed = || {
+            Err(WriteFailure {
+                message: "API エラー: x".to_string(),
+                write: Write::NotPerformed,
+            })
+        };
+        // 追加は結果の一覧へ戻る。
+        let mut state = with_related_tab();
+        let (generation, _) = find_related(&mut state, "語");
+        let effects = choose_and_send(
+            &mut state,
+            generation,
+            vec![family_row(70, "DDD-7", "", None)],
+            0,
+        );
+        let [Effect::AddRelatedIssue { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let effects = state.update(Msg::RelatedIssueWritten {
+            generation: *generation,
+            result: not_performed(),
+        });
+        assert_eq!(effects, Vec::new());
+        assert_eq!(related_stage(&state), Some(RelatedStage::Choosing));
+        assert_eq!(
+            state.error.as_deref(),
+            Some("API エラー: x（書込み: 未実施）")
+        );
+        // 解除は関連のタブへ戻る。
+        let mut state = with_related_tab();
+        state.update(char_key('d'));
+        let effects = state.update(char_key('y'));
+        let [Effect::RemoveRelatedIssue { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let effects = state.update(Msg::RelatedIssueWritten {
+            generation: *generation,
+            result: not_performed(),
+        });
+        assert_eq!(effects, Vec::new());
+        assert!(state.related_edit.is_none());
+        assert!(state.links.is_some());
+        assert_eq!(
+            state.error.as_deref(),
+            Some("API エラー: x（書込み: 未実施）")
+        );
+    }
+
+    #[test]
+    fn related_write_unknown_or_performed_shows_the_result_refreshes_and_closes_only_with_esc() {
+        for write in [Write::Unknown, Write::Performed] {
+            let mut state = with_related_tab();
+            state.update(char_key('d'));
+            let effects = state.update(char_key('y'));
+            let [Effect::RemoveRelatedIssue { generation, .. }] = effects.as_slice() else {
+                panic!("{effects:?}");
+            };
+            let effects = state.update(Msg::RelatedIssueWritten {
+                generation: *generation,
+                result: Err(WriteFailure {
+                    message: "通信エラー: x".to_string(),
+                    write,
+                }),
+            });
+            assert_eq!(
+                related_stage(&state),
+                Some(RelatedStage::Done(format!(
+                    "通信エラー: x{}",
+                    write.sentence()
+                )))
+            );
+            assert_eq!(detail_target_of(&effects).key, "AAA-1");
+            // 再送しない。Esc で閉じるだけ。
+            for c in ['y', 'd', 'a'] {
+                assert_eq!(state.update(char_key(c)), Vec::new());
+            }
+            assert!(state.related_edit.is_some());
+            assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+            assert!(state.related_edit.is_none());
+            assert!(state.links.is_some());
+        }
+    }
+
+    #[test]
+    fn related_write_response_for_another_request_is_discarded() {
+        let mut state = with_related_tab();
+        state.update(char_key('d'));
+        let effects = state.update(char_key('y'));
+        let [Effect::RemoveRelatedIssue { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            state.update(Msg::RelatedIssueWritten {
+                generation: generation + 100,
+                result: Ok(()),
+            }),
+            Vec::new()
+        );
+        assert_eq!(
+            related_stage(&state),
+            Some(RelatedStage::Sending(*generation))
+        );
+    }
+
+    #[test]
+    fn add_related_is_only_on_the_related_tab_and_pasting_goes_to_the_input() {
+        let mut state = with_related_tab();
+        // リンクのタブの a は何もしない。
+        state.update(char_key(']'));
+        assert_eq!(state.update(char_key('a')), Vec::new());
+        assert!(state.related_edit.is_none());
+        state.update(char_key('['));
+        state.update(char_key('a'));
+        state.update(Msg::Paste("CCC-\n3".to_string()));
+        assert_eq!(state.related_edit.as_ref().unwrap().input.value(), "CCC- 3");
     }
 
     #[test]
@@ -10035,6 +10793,37 @@ mod tests {
             None
         );
         assert_eq!(add_child_refusal(1, "AAA", &list_project(true, true)), None);
+    }
+
+    #[test]
+    fn is_issue_key_accepts_a_key_with_surrounding_spaces() {
+        for input in ["AAA-1", "  BLCLI-123 ", "A_1B-20", "\tX9-0\n"] {
+            assert!(is_issue_key(input), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn is_issue_key_rejects_inputs_that_are_searched_as_keywords() {
+        for input in [
+            "",
+            "   ",
+            "aaa-1",
+            "Aaa-1",
+            "1AA-1",
+            "_AA-1",
+            "AAA",
+            "AAA-",
+            "-1",
+            "AAA-1a",
+            "AAA-a1",
+            "AAA-1-2",
+            "AA-B-1",
+            "AAA-1 件名",
+            "関連 AAA-1",
+            "AAA-１",
+        ] {
+            assert!(!is_issue_key(input), "{input:?}");
+        }
     }
 
     #[test]

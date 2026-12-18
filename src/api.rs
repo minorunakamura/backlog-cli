@@ -62,8 +62,28 @@ impl Client {
 
     /// 課題の作成。`POST` で form を送り、成功は 201。失敗には書込みの結果（`write`）が付く。
     pub fn post_form(&self, path: &str, form: &[(&str, String)]) -> Result<Value, Error> {
+        self.post_form_expecting(path, form, 201)
+    }
+
+    /// `POST` で form を送り、成功は `expected` の status（関連課題の追加は 200）。失敗には書込みの結果（`write`）が付く。
+    pub fn post_form_expecting(
+        &self,
+        path: &str,
+        form: &[(&str, String)],
+        expected: u16,
+    ) -> Result<Value, Error> {
         let request = self.agent.post(format!("{}{path}", self.base_url));
-        self.send_form(request, form, 201)
+        self.send_form(request, form, expected)
+    }
+
+    /// `DELETE` を送り、成功は 200。失敗には書込みの結果（`write`）が付く（`send_form` と同じ判定）。
+    pub fn delete(&self, path: &str) -> Result<Value, Error> {
+        let response = self
+            .agent
+            .delete(format!("{}{path}", self.base_url))
+            .header("Backlog-API-Key", &self.api_key)
+            .call();
+        written_json(response, 200)
     }
 
     /// 課題の更新。`PATCH` で form を送り、成功は 200。失敗には書込みの結果（`write`）が付く。
@@ -80,24 +100,33 @@ impl Client {
     ) -> Result<Value, Error> {
         let response = request
             .header("Backlog-API-Key", &self.api_key)
-            .send_form(form.iter().map(|(k, v)| (*k, v.as_str())))
-            .map_err(|e| {
-                let mut err = Error::network(format!("Backlog と通信できませんでした: {e}"));
-                err.write = Some(write_of_send_error(&e));
-                err
-            })?;
-        let status = response.status().as_u16();
-        read_json(response, |s| s == expected).map_err(|mut err| {
-            err.write = Some(if status == expected {
-                Write::Performed
-            } else if (400..500).contains(&status) {
-                Write::NotPerformed
-            } else {
-                Write::Unknown
-            });
-            err
-        })
+            .send_form(form.iter().map(|(k, v)| (*k, v.as_str())));
+        written_json(response, expected)
     }
+}
+
+/// 書込みの応答。`expected` の status なら本文の JSON を返す。失敗には書込みの結果を付ける: `expected` なら実施済み
+/// （本文を読めなかった）、4xx は未実施、それ以外は結果不明。応答が得られなければ `write_of_send_error`。
+fn written_json(
+    response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+    expected: u16,
+) -> Result<Value, Error> {
+    let response = response.map_err(|e| {
+        let mut err = Error::network(format!("Backlog と通信できませんでした: {e}"));
+        err.write = Some(write_of_send_error(&e));
+        err
+    })?;
+    let status = response.status().as_u16();
+    read_json(response, |s| s == expected).map_err(|mut err| {
+        err.write = Some(if status == expected {
+            Write::Performed
+        } else if (400..500).contains(&status) {
+            Write::NotPerformed
+        } else {
+            Write::Unknown
+        });
+        err
+    })
 }
 
 /// 応答が得られなかった送信の失敗の、書込みの結果。送信前と確実に分かるものだけ未実施にする。
@@ -352,6 +381,55 @@ mod tests {
             .patch_form("/issues/1", &form())
             .unwrap();
         assert_eq!(body["id"], 2);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn post_expecting_200_is_performed_and_201_is_unknown() {
+        // 関連課題の追加の成功は 200。
+        let (url, count) = serve(|s| respond(s, "200 OK", r#"{"id":3}"#));
+        let body = Client::new(url, "key", TIMEOUT)
+            .post_form_expecting("/issues/A-1/relatedIssues", &form(), 200)
+            .unwrap();
+        assert_eq!(body["id"], 3);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        let (url, count) = serve(|s| respond(s, "201 Created", r#"{"id":3}"#));
+        let err = Client::new(url, "key", TIMEOUT)
+            .post_form_expecting("/issues/A-1/relatedIssues", &form(), 200)
+            .unwrap_err();
+        assert_eq!(err.write, Some(Write::Unknown));
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn delete_200_returns_body() {
+        let (url, count) = serve(|s| respond(s, "200 OK", r#"{"id":4}"#));
+        let body = Client::new(url, "key", TIMEOUT)
+            .delete("/issues/A-1/relatedIssues/4")
+            .unwrap();
+        assert_eq!(body["id"], 4);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn delete_404_is_not_performed_with_backlog_errors() {
+        let (url, count) = serve(|s| {
+            respond(
+                s,
+                "404 Not Found",
+                r#"{"errors":[{"message":"Issue relation not found","code":6,"moreInfo":""}]}"#,
+            )
+        });
+        let err = Client::new(url, "key", TIMEOUT)
+            .delete("/issues/A-1/relatedIssues/4")
+            .unwrap_err();
+        assert!(matches!(err.kind, ErrorKind::Api));
+        assert_eq!(err.status, Some(404));
+        assert_eq!(
+            err.message,
+            "Backlog がエラーを返しました（HTTP 404）: Issue relation not found"
+        );
+        assert_eq!(err.write, Some(Write::NotPerformed));
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 

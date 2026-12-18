@@ -15,10 +15,10 @@ use backlog_cli::state_file;
 use backlog_cli::tui::state::{
     BODY_IMAGE_CACHE_LIMIT, BodyImage, COMMENTS_PAGE_SIZE, Candidates, CommentFetch, CommentPage,
     CreateCandidates, CreateOptions, Effect, FamilyFetch, FamilyIssues, Fetched, IssueDetail,
-    IssuePage, IssueRelations, IssueRow, Msg, NewIssue, PAGE_SIZE, Resolved, Startup, State,
-    UpdateOptions, WriteFailure, create_options, parents_of_grandchildren, parse_candidates,
-    parse_comments, parse_issue_detail, parse_issue_values, parse_issues, parse_project,
-    parse_projects, startup_project,
+    IssuePage, IssueRelations, IssueRow, Msg, NewIssue, PAGE_SIZE, RELATED_SEARCH_COUNT,
+    RelatedLookup, Resolved, Startup, State, UpdateOptions, WriteFailure, create_options,
+    parents_of_grandchildren, parse_candidates, parse_comments, parse_issue_detail,
+    parse_issue_values, parse_issues, parse_project, parse_projects, startup_project,
 };
 use backlog_cli::tui::view;
 use backlog_cli::{Error, ErrorKind, Write, config};
@@ -536,6 +536,40 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
                 key,
             ),
         },
+        Effect::FindRelatedCandidates { generation, lookup } => Msg::RelatedCandidatesLoaded {
+            generation,
+            result: find_related_candidates(client, &lookup).map_err(|e| describe(&e)),
+        },
+        Effect::AddRelatedIssue {
+            generation,
+            key,
+            target_id,
+        } => Msg::RelatedIssueWritten {
+            generation,
+            // 関連課題の追加の成功は 201 ではなく 200（相手の課題を返す）。
+            result: client
+                .post_form_expecting(
+                    &format!("/issues/{}/relatedIssues", api::path_segment(&key)),
+                    &[("targetIssueId", target_id.to_string())],
+                    200,
+                )
+                .map(|_| ())
+                .map_err(write_failure),
+        },
+        Effect::RemoveRelatedIssue {
+            generation,
+            key,
+            target_id,
+        } => Msg::RelatedIssueWritten {
+            generation,
+            result: client
+                .delete(&format!(
+                    "/issues/{}/relatedIssues/{target_id}",
+                    api::path_segment(&key)
+                ))
+                .map(|_| ())
+                .map_err(write_failure),
+        },
         Effect::FetchMyself => Msg::MyselfLoaded {
             result: myself_id(client).map_err(|e| describe(&e)),
         },
@@ -772,10 +806,30 @@ fn children_of(client: &Client, ids: &[u64]) -> Result<Vec<IssueRow>, Error> {
 
 /// 課題 `id` の 1 行（`GET /issues/:id`）。
 fn issue_row(client: &Client, id: u64) -> Result<IssueRow, Error> {
-    let issue = client.get(&format!("/issues/{id}"))?;
+    issue_row_at(client, &id.to_string())
+}
+
+/// 課題 `id_or_key` の 1 行（`GET /issues/:issueIdOrKey`）。
+fn issue_row_at(client: &Client, id_or_key: &str) -> Result<IssueRow, Error> {
+    let issue = client.get(&format!("/issues/{}", api::path_segment(id_or_key)))?;
     parse_issues(&Value::Array(vec![issue]))
         .and_then(|mut rows| rows.pop())
         .ok_or_else(|| Error::network("Backlog の課題の応答の形が違います"))
+}
+
+/// 関連課題の追加の相手の候補。課題キーならその課題 1 件、キーワードなら全プロジェクトの検索の 1 ページ。
+fn find_related_candidates(
+    client: &Client,
+    lookup: &RelatedLookup,
+) -> Result<Vec<IssueRow>, Error> {
+    match lookup {
+        RelatedLookup::Key(key) => Ok(vec![issue_row_at(client, key)?]),
+        RelatedLookup::Search(query) => parse_issues(&client.get(&format!(
+            "/issues?{}",
+            query.list_query(RELATED_SEARCH_COUNT, 0)
+        ))?)
+        .ok_or_else(|| Error::network("Backlog の課題一覧の応答の形が違います")),
+    }
 }
 
 /// コメントの1ページ。`minId` と `maxId` は境界の ID 自体を含まない。
