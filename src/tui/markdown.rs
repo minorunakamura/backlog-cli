@@ -1545,6 +1545,7 @@ mod tests {
             id,
             name: name.to_string(),
             size: 100,
+            ..Attachment::default()
         }
     }
 

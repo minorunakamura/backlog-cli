@@ -146,9 +146,8 @@ pub fn with_image_references(body: &str, names: &[String]) -> String {
         .filter(|name| is_image(name))
         .flat_map(|name| [name.clone(), collapsed(name)])
         .map(|name| Attachment {
-            id: 0,
             name,
-            size: 0,
+            ..Attachment::default()
         })
         .collect();
     // macOS から貼った名前は分解形のことがある。
