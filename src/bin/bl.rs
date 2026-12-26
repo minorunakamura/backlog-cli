@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use backlog_cli::api::{self, Client};
+use backlog_cli::attachment::numbered_file_name;
 use backlog_cli::config::{ImagesSetting, IssueCreateSettings};
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
@@ -1158,16 +1159,6 @@ fn download_file_name(name: &str) -> Result<&str, String> {
     Ok(last)
 }
 
-/// 同じ名前があるときの `n` 番目の名前（`a.png` → `a (1).png`）。番号は拡張子の前に入れる。
-fn numbered_file_name(name: &str, n: u32) -> String {
-    match name.rsplit_once('.') {
-        _ if n == 0 => name.to_string(),
-        // 先頭のドットだけの名前（`.bashrc`）は拡張子なしとして扱う。
-        Some((stem, extension)) if !stem.is_empty() => format!("{stem} ({n}).{extension}"),
-        _ => format!("{name} ({n})"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1318,14 +1309,5 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(save_new_file(dir.path(), "a/..", |_| Ok(())).is_err());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-    }
-
-    #[test]
-    fn numbered_file_name_puts_the_number_before_the_extension() {
-        assert_eq!(numbered_file_name("c.png", 0), "c.png");
-        assert_eq!(numbered_file_name("c.png", 1), "c (1).png");
-        assert_eq!(numbered_file_name("a.tar.gz", 1), "a.tar (1).gz");
-        assert_eq!(numbered_file_name("README", 2), "README (2)");
-        assert_eq!(numbered_file_name(".bashrc", 1), ".bashrc (1)");
     }
 }

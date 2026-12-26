@@ -17,9 +17,10 @@ description: backlog-cli（Backlog の TUI `bl` と非対話 CLI `bl-cli`）の�
 ## 前提
 
 - `jq` と Rust（`rust-toolchain.toml` の版）がある。
-- 利用者の共通設定（`$XDG_CONFIG_HOME/backlog/config.json`、未設定なら `~/.config/backlog/config.json`）に `default` profile がある。
-- 検証は `apiKeyEnv` が環境変数の名前である profile で行う。利用者の `default` が `op://` のときは、環境変数の profile の名前を選ぶ（以下 `PROF`。手順 2 の `make-env.sh` にも同じ名前を渡す）。
-- その profile の `apiKeyEnv` が指す環境変数が、Pi を起動したシェルにある。名前は決め打ちせず設定から読み、値は出さずに確かめる（隔離設定を作る前なので利用者設定を読む）: `PROF=default; K=$(jq -r --arg p "$PROF" '.profiles[$p].apiKeyEnv' "${XDG_CONFIG_HOME:-$HOME/.config}/backlog/config.json") && [ -n "$(printenv "$K")" ] && echo set`。なければ BLOCKED で止まる（代わりの key を探さない）。
+- 利用者の共通設定（`$XDG_CONFIG_HOME/backlog/config.json`、未設定なら `~/.config/backlog/config.json`）に、検証に使う profile がある。
+- 検証に使う profile の名前を決める（以下 `PROF`。手順 2 の `make-env.sh` にも同じ名前を渡す）。API key の渡し方は、その profile の `apiKeyEnv` で決まる。どちらも、key が得られなければ BLOCKED で止まる（代わりの key を探さない）。
+  - 環境変数の名前: その環境変数が、Pi を起動したシェルにある。
+  - `op://` で始まる 1Password の参照: 1Password CLI（`op`）があり、手順 2 の `op read` をユーザーが承認できる。隔離設定では環境変数の名前 `BL_VERIFY_API_KEY` に置き換わる（コマンドごとに承認を求めず、script からも key を読めるようにするため）。
 - TUI `bl` の節は、Pi が Herdr の desktop app の pane の中で動いている（`HC_TERMINAL_ID` が空でない）ことを前提とする。なければ BLOCKED で止まる（tmux で代用しない）。手順は Map の節に書く。
 - 実 Backlog は開発用スペース、または節が「有料プランのスペース」と明記したときはその profile のスペースを使う（profile の名前は書かず、実行時に `PROF` で渡す。手順 2 の `make-env.sh "$PROF"`）。読取り以外の操作は、その節に明記がある場合だけ行う。大量の要求や意図的な障害を起こさない。
 
@@ -45,14 +46,22 @@ BL=$PWD/target/debug/bl-cli
 ### 2. 隔離した設定を作る
 
 ```sh
-T=$(.pi/skills/verify-project/scripts/make-env.sh "$PROF")   # PROF は前提の profile 名（省略すると default）
+PROF=default   # 前提の profile 名
+REF=$(jq -r --arg p "$PROF" '.profiles[$p].apiKeyEnv // empty' "${XDG_CONFIG_HOME:-$HOME/.config}/backlog/config.json")   # 利用者の設定から読む
+T=$(.pi/skills/verify-project/scripts/make-env.sh "$PROF")
+case $REF in
+  op://*) BL_VERIFY_API_KEY=$(op read --no-newline "$REF") && export BL_VERIFY_API_KEY ;;   # 1Password の承認はユーザー
+esac
 export XDG_CONFIG_HOME=$T/xdg
 export XDG_STATE_HOME=$T/state   # bl の状態ファイル（最後のプロジェクト）を利用者の ~/.local/state/backlog/ に書かない
 hc() { env -u XDG_STATE_HOME hc "$@"; }   # hc は XDG_STATE_HOME の下に socket を探すので、外して呼ぶ
 K=$(jq -r .profiles.default.apiKeyEnv "$XDG_CONFIG_HOME/backlog/config.json")   # API key の環境変数名（値ではない）
+[ -n "$(printenv "$K")" ] && echo set   # set が出なければ BLOCKED
 ```
 
-- `make-env.sh` は一時ディレクトリを作り、利用者の共通設定から指定 profile だけを読み取って `$T/xdg/backlog/config.json` の `default` に写す。利用者の設定は変更しない。`$T/work` は作業ディレクトリの設定を置く場所。
+- API key の値は、表示もコマンド行への埋め込みもしない（`echo`、`set -x` を使わない）。`op read` が承認されない、失敗する、空になるときは BLOCKED で止まる。key はこのシェルとその子だけにあるので、以降の手順は同じシェルで続ける（別のシェルで続けると承認からやり直しになる）。
+
+- `make-env.sh` は一時ディレクトリを作り、利用者の共通設定から指定 profile だけを読み取って `$T/xdg/backlog/config.json` の `default` に写す（`op://` の `apiKeyEnv` は `BL_VERIFY_API_KEY` に置き換える）。利用者の設定は変更しない。`$T/work` は作業ディレクトリの設定を置く場所。
 - 作業ディレクトリの設定が要る操作は `$T/work/.backlog/settings.json` を置き、`cd "$T/work"` してから実行する。repository の root に `.backlog/` を置かない。
 - `hc`（herdr-core）は `XDG_STATE_HOME` の下に自分の socket を探す。`XDG_STATE_HOME` を隔離した後は、上の関数 `hc` で外して呼ぶ（`scripts/screen.sh` も外して呼ぶ）。`herdr-app` は `XDG_CONFIG_HOME` を外す `HA`（Map の Work Item #6 の節）で呼ぶ。
 - 設定エラーを確かめる節では、`$T` の下に別の `XDG_CONFIG_HOME` を作って壊した設定を置く。`$T/xdg` の正しい設定は他の節のために残す。
@@ -79,7 +88,7 @@ API key を子プロセスだけから外すときは `env -u "$K" "$BL" ...`、
 ### 5. 後始末
 
 ```sh
-unset XDG_CONFIG_HOME XDG_STATE_HOME
+unset XDG_CONFIG_HOME XDG_STATE_HOME BL_VERIFY_API_KEY
 rm -rf "$T"
 ```
 
