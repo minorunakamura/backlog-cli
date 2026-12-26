@@ -1173,19 +1173,23 @@ pub struct IssueDetail {
     pub created_user: String,
     pub created: String,
     pub description: String,
-    /// 課題の添付（`attachments[]`）。本文の画像の名前から引く。
+    /// 課題の添付（`attachments[]`）。添付のタブの行と、本文の画像の名前から引くのに使う。
     pub attachments: Vec<Attachment>,
     /// 親課題の ID（`parentIssueId`）。親がなければ `None`。
     pub parent_issue_id: Option<u64>,
 }
 
 /// 課題の添付ファイル。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Attachment {
     pub id: u64,
     pub name: String,
     /// 大きさ（バイト）。
     pub size: u64,
+    /// 登録者の名前。ないときは空文字。
+    pub created_user: String,
+    /// 登録日時。API の値のまま、ないときは空文字。
+    pub created: String,
 }
 
 /// 本文の中に出す画像の添付の大きさの上限。設計書の「10MB」を 10 MiB（10×1024×1024 バイト）と読む
@@ -1269,10 +1273,17 @@ pub enum LinkTab {
     Family,
     /// 開いている課題の関連課題。
     Related,
+    /// 開いている課題の添付ファイル（画像以外も）。
+    Attachments,
 }
 
 impl LinkTab {
-    pub const ORDER: [LinkTab; 3] = [LinkTab::Links, LinkTab::Family, LinkTab::Related];
+    pub const ORDER: [LinkTab; 4] = [
+        LinkTab::Links,
+        LinkTab::Family,
+        LinkTab::Related,
+        LinkTab::Attachments,
+    ];
 
     /// 枠の上に出すタブ名。
     pub fn name(self) -> &'static str {
@@ -1280,6 +1291,7 @@ impl LinkTab {
             LinkTab::Links => "リンク",
             LinkTab::Family => "親子",
             LinkTab::Related => "関連",
+            LinkTab::Attachments => "添付",
         }
     }
 
@@ -1298,7 +1310,7 @@ pub struct LinkPopup {
     pub tab: LinkTab,
     /// リンクのタブの行（開いたときのフォーカスのある側の本文のリンク）。
     pub links: Vec<BodyLink>,
-    /// 今のタブの選択位置。親子と関連のタブは行の数が届いて変わりうるので、使うときに最後の行で抑える。
+    /// 今のタブの選択位置。親子・関連・添付のタブは行の数が届いて変わりうるので、使うときに最後の行で抑える。
     pub cursor: usize,
 }
 
@@ -1443,6 +1455,27 @@ pub enum RelatedStage {
     Done(String),
 }
 
+/// 添付のタブの削除（`x`）のポップアップ。添付のタブのポップアップの上に重ね、開いている間はキーを受け取る。
+#[derive(Debug, Clone)]
+pub struct AttachmentDelete {
+    /// 開いている課題（添付の付いている課題）のキー。
+    pub key: String,
+    /// 消す添付。確認の間に一覧が取り直されても変わらない。
+    pub attachment: Attachment,
+    pub stage: AttachmentDeleteStage,
+}
+
+/// 添付の削除のポップアップの段階。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttachmentDeleteStage {
+    /// 確認。
+    Confirming,
+    /// 送信中の要求の世代。
+    Sending(u64),
+    /// 結果不明か実施済みで、書込みの結果の文。`Esc` で閉じるだけ。
+    Done(String),
+}
+
 /// 関連課題の追加の相手の探し方。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelatedLookup {
@@ -1557,7 +1590,7 @@ pub const DETAIL_COMMON_HELP: &[HelpKey] = &[
     help_key(
         KeyCode::Char('l'),
         "l",
-        "リンク・親子・関連のポップアップを開く",
+        "リンク・親子・関連・添付のポップアップを開く",
     ),
     help_key(
         KeyCode::Char('t'),
@@ -2027,6 +2060,11 @@ pub enum Msg {
         generation: u64,
         result: Result<(), WriteFailure>,
     },
+    /// 添付の削除の結果。
+    AttachmentDeleted {
+        generation: u64,
+        result: Result<(), WriteFailure>,
+    },
     /// 認証ユーザー（自分）の ID。自分のコメントかの判定に使う。
     MyselfLoaded {
         result: Result<u64, String>,
@@ -2155,6 +2193,12 @@ pub enum Effect {
         generation: u64,
         key: String,
         target_id: u64,
+    },
+    /// 添付の削除（`DELETE /issues/:key/attachments/:attachment_id` を1回）。自動で再送しない。
+    DeleteAttachment {
+        generation: u64,
+        key: String,
+        attachment_id: u64,
     },
     /// 認証ユーザー（`GET /users/myself`）の ID。
     FetchMyself,
@@ -2324,6 +2368,8 @@ pub struct State {
     family_cursor_key: Option<String>,
     /// 開いている関連課題の追加・解除のポップアップ（関連のタブの上）。
     pub related_edit: Option<RelatedEdit>,
+    /// 開いている添付の削除のポップアップ（添付のタブの上）。
+    pub attachment_delete: Option<AttachmentDelete>,
     /// 開いているチェックリストのポップアップ。
     pub checklist: Option<ChecklistPopup>,
     /// 開いているキーのヘルプのポップアップ。
@@ -2379,6 +2425,7 @@ impl State {
             link_tab: LinkTab::default(),
             family_cursor_key: None,
             related_edit: None,
+            attachment_delete: None,
             checklist: None,
             help: None,
             images: BodyImages::default(),
@@ -2782,6 +2829,9 @@ impl State {
             Msg::RelatedIssueWritten { generation, result } => {
                 self.on_related_written(generation, result)
             }
+            Msg::AttachmentDeleted { generation, result } => {
+                self.on_attachment_deleted(generation, result)
+            }
             Msg::IssueCreated { generation, result }
             | Msg::IssueUpdated { generation, result }
             | Msg::CommentWritten { generation, result } => {
@@ -2829,6 +2879,9 @@ impl State {
         }
         if self.related_edit.is_some() {
             return self.on_related_edit_key(key);
+        }
+        if self.attachment_delete.is_some() {
+            return self.on_attachment_delete_key(key);
         }
         if self.links.is_some() {
             return self.on_links_key(key);
@@ -3964,11 +4017,11 @@ impl State {
     }
 
     /// 親子か関連のタブの行（開いている課題のもの。フォーカスによらない）。届く前は `Loading`、どれかの取得に
-    /// 失敗したら `Failed`。関連は API が返した順。親子は家系の全体（`family_tree`）。リンクのタブは空。
+    /// 失敗したら `Failed`。関連は API が返した順。親子は家系の全体（`family_tree`）。リンクと添付のタブは空。
     pub fn relation_rows(&self, tab: LinkTab) -> Fetched<Vec<RelationRow>> {
         let relations = &self.detail.relations;
         match tab {
-            LinkTab::Links => Fetched::Loaded(Vec::new()),
+            LinkTab::Links | LinkTab::Attachments => Fetched::Loaded(Vec::new()),
             LinkTab::Related => match &relations.related {
                 Fetched::Loading => Fetched::Loading,
                 Fetched::Failed => Fetched::Failed,
@@ -3993,10 +4046,35 @@ impl State {
         }
     }
 
+    /// 添付のタブの行（開いている課題の添付の全部。フォーカスによらない）。詳細がまだなければ `Loading`、
+    /// 取得に失敗して詳細がなければ `Failed`。
+    pub fn attachment_rows(&self) -> Fetched<&[Attachment]> {
+        let opened = self.opened.as_deref();
+        match &self.detail.shown {
+            Some(detail) if Some(detail.key.as_str()) == opened => {
+                Fetched::Loaded(&detail.attachments)
+            }
+            _ if self.detail.pending.is_some() => Fetched::Loading,
+            _ => Fetched::Failed,
+        }
+    }
+
+    /// 開いている課題のキーと、添付のタブの `cursor` の行の添付。行のない状態（取得中・失敗・ありません）では `None`。
+    fn attachment_at(&self, cursor: usize) -> Option<(String, Attachment)> {
+        let Fetched::Loaded(rows) = self.attachment_rows() else {
+            return None;
+        };
+        Some((self.opened.clone()?, rows.get(cursor)?.clone()))
+    }
+
     /// `l` のポップアップの今のタブの行数（届く前と失敗は 0）。
     fn link_popup_rows(&self, popup: &LinkPopup) -> usize {
         match popup.tab {
             LinkTab::Links => popup.links.len(),
+            LinkTab::Attachments => match self.attachment_rows() {
+                Fetched::Loaded(rows) => rows.len(),
+                Fetched::Loading | Fetched::Failed => 0,
+            },
             tab => match self.relation_rows(tab) {
                 Fetched::Loaded(rows) => rows.len(),
                 Fetched::Loading | Fetched::Failed => 0,
@@ -4005,7 +4083,8 @@ impl State {
     }
 
     /// `l` のポップアップのキー。`[` `]` でタブを巡回し（選択は先頭へ）、親子と関連の行の `Enter` は本文の課題の
-    /// リンクと同じ経路でたどる（開いている課題自身の行は何もしない）。`d` はリンクのタブの添付の画像の行だけ。
+    /// リンクと同じ経路でたどる（開いている課題自身の行は何もしない）。添付のタブの `Enter` は何もしない。
+    /// `d` は、リンクのタブの添付の画像の行と添付のタブでは保存、関連のタブでは解除。
     fn on_links_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(rows) = self.links.as_ref().map(|p| self.link_popup_rows(p)) else {
             return Vec::new();
@@ -4026,6 +4105,7 @@ impl State {
                 self.link_tab = popup.tab;
                 return self.on_link_tab_shown();
             }
+            KeyCode::Enter if popup.tab == LinkTab::Attachments => {}
             KeyCode::Enter if popup.tab != LinkTab::Links => {
                 let tab = popup.tab;
                 let cursor = popup.cursor;
@@ -4046,6 +4126,17 @@ impl State {
             KeyCode::Char('d') if popup.tab == LinkTab::Related => {
                 let cursor = popup.cursor;
                 return self.open_remove_related(cursor);
+            }
+            KeyCode::Char('d') if popup.tab == LinkTab::Attachments => {
+                let cursor = popup.cursor;
+                if let Some((key, Attachment { id, name, .. })) = self.attachment_at(cursor) {
+                    self.error = None;
+                    return vec![Effect::DownloadAttachment { key, id, name }];
+                }
+            }
+            KeyCode::Char('x') if popup.tab == LinkTab::Attachments => {
+                let cursor = popup.cursor;
+                self.open_delete_attachment(cursor);
             }
             KeyCode::Char('d') if popup.tab != LinkTab::Links => {}
             // 添付の画像の行だけ保存する。ポップアップは開いたまま。
@@ -4448,6 +4539,91 @@ impl State {
             }
         }
         self.refresh_detail()
+    }
+
+    /// 添付のタブの `x`: 選んだ添付の削除の確認を開く。行のない状態（取得中・失敗・ありません）では何もしない。
+    fn open_delete_attachment(&mut self, cursor: usize) {
+        if self.follow.is_some() {
+            self.notice = Some("取得中です".to_string());
+            return;
+        }
+        let Some((key, attachment)) = self.attachment_at(cursor) else {
+            return;
+        };
+        self.error = None;
+        self.attachment_delete = Some(AttachmentDelete {
+            key,
+            attachment,
+            stage: AttachmentDeleteStage::Confirming,
+        });
+    }
+
+    /// 添付の削除のポップアップのキー。確認は `y` で 1 回だけ送り、`n` か `Esc` で取り消す。送信中は受けない
+    /// （`Ctrl+C` は `on_key` が受ける）。結果の文は `Esc` で閉じる。
+    fn on_attachment_delete_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let Some(delete) = self.attachment_delete.as_ref() else {
+            return Vec::new();
+        };
+        match (&delete.stage, key.code) {
+            (AttachmentDeleteStage::Confirming, KeyCode::Char('y')) => {
+                let key = delete.key.clone();
+                let attachment_id = delete.attachment.id;
+                let generation = self.generation();
+                if let Some(delete) = self.attachment_delete.as_mut() {
+                    delete.stage = AttachmentDeleteStage::Sending(generation);
+                }
+                return vec![Effect::DeleteAttachment {
+                    generation,
+                    key,
+                    attachment_id,
+                }];
+            }
+            (AttachmentDeleteStage::Confirming, KeyCode::Char('n') | KeyCode::Esc)
+            | (AttachmentDeleteStage::Done(_), KeyCode::Esc) => self.attachment_delete = None,
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// 添付の削除の送信の結果。送信中の要求の応答でなければ捨てる。未実施なら添付のタブに戻って下の行にエラーを出し、
+    /// 取り直さない。成功なら閉じてリンクのタブからもその添付の行を除き、結果不明・実施済みなら結果の文を出して、
+    /// どちらも詳細とコメント（変更履歴が増える）を取り直す。
+    fn on_attachment_deleted(
+        &mut self,
+        generation: u64,
+        result: Result<(), WriteFailure>,
+    ) -> Vec<Effect> {
+        let Some(delete) = self
+            .attachment_delete
+            .as_mut()
+            .filter(|d| d.stage == AttachmentDeleteStage::Sending(generation))
+        else {
+            return Vec::new();
+        };
+        match result {
+            Ok(()) => {
+                let deleted = delete.attachment.id;
+                self.attachment_delete = None;
+                // リンクのタブの行は開いたときに作ったきりなので、消した添付の行をここで除く。
+                if let Some(popup) = self.links.as_mut() {
+                    popup.links.retain(
+                        |l| !matches!(l.target, LinkTarget::Attachment { id, .. } if id == deleted),
+                    );
+                }
+            }
+            Err(failure) => {
+                let text = format!("{}{}", failure.message, failure.write.sentence());
+                if failure.write == Write::NotPerformed {
+                    self.attachment_delete = None;
+                    self.error = Some(text);
+                    return Vec::new();
+                }
+                delete.stage = AttachmentDeleteStage::Done(text);
+            }
+        }
+        let mut effects = self.refresh_detail();
+        effects.extend(self.refresh_comments());
+        effects
     }
 
     /// 履歴の1つ前の課題へ戻る。履歴が空なら何もしない。
@@ -4972,7 +5148,7 @@ pub fn parse_issue_detail(issue: &Value) -> Option<IssueDetail> {
     })
 }
 
-/// 課題の `attachments[]`（id、名前、大きさ）。id か名前がない項目は飛ばす。
+/// 課題の `attachments[]`（id、名前、大きさ、登録者、登録日時）。id か名前がない項目は飛ばす。
 fn attachments(issue: &Value) -> Vec<Attachment> {
     let Some(Value::Array(items)) = issue.get("attachments") else {
         return Vec::new();
@@ -4984,6 +5160,8 @@ fn attachments(issue: &Value) -> Vec<Attachment> {
                 id: a.get("id")?.as_u64()?,
                 name: a.get("name")?.as_str()?.to_string(),
                 size: a.get("size").and_then(Value::as_u64).unwrap_or(0),
+                created_user: name(a, "createdUser"),
+                created: text(a, "created"),
             })
         })
         .collect()
@@ -7885,7 +8063,11 @@ mod tests {
         state.update(char_key(']'));
         assert_eq!(tab(&state), Some((LinkTab::Related, 0)));
         state.update(char_key(']'));
+        assert_eq!(tab(&state), Some((LinkTab::Attachments, 0)));
+        state.update(char_key(']'));
         assert_eq!(tab(&state), Some((LinkTab::Links, 0)));
+        state.update(char_key('['));
+        assert_eq!(tab(&state), Some((LinkTab::Attachments, 0)));
         state.update(char_key('['));
         assert_eq!(tab(&state), Some((LinkTab::Related, 0)));
         // 閉じて開き直すと最後のタブから（選択は先頭）。フォーカスを変えても、別の課題へたどっても同じ。
@@ -7922,6 +8104,7 @@ mod tests {
         );
         // 行がないタブでも Enter は何もしない。
         state.update(char_key('l'));
+        state.update(char_key('['));
         state.update(char_key('['));
         assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
         assert!(state.links.is_some());
@@ -8554,15 +8737,16 @@ mod tests {
         assert_eq!(state.update(char_key('a')), Vec::new());
         assert!(state.create.is_none());
         assert_eq!(state.notice, None);
-        // リンクと関連のタブ（子を持つ子がないので、家系は親・子から組み立てる）。
+        // リンクと添付のタブ（子を持つ子がないので、家系は親・子から組み立てる）。
         relations_loaded(&mut state, top_family(Vec::new()).0);
-        for tab in [']', ']'] {
+        for tab in ['[', '['] {
             state.update(char_key(tab));
             assert_eq!(state.update(char_key('a')), Vec::new());
             assert!(state.create.is_none());
             assert!(state.links.is_some());
         }
         // 課題一覧のプロジェクトが未解決。
+        state.update(char_key(']'));
         state.update(char_key(']'));
         assert_eq!(family_rows(&state).len(), 2);
         state.issue_list.as_mut().unwrap().resolved = None;
@@ -8609,6 +8793,7 @@ mod tests {
             id: 21,
             name: "a.png".to_string(),
             size: 10,
+            ..Attachment::default()
         }];
         let mut related = rows("BBB", 1);
         related.extend(rows("AAA", 1));
@@ -8684,6 +8869,7 @@ mod tests {
             },
         );
         state.update(char_key('l'));
+        state.update(char_key('['));
         state.update(char_key('['));
         assert_eq!(state.links.as_ref().map(|p| p.tab), Some(LinkTab::Related));
         state
@@ -8968,6 +9154,7 @@ mod tests {
             }
             state.update(char_key('l'));
             state.update(char_key('['));
+            state.update(char_key('['));
             assert_eq!(state.update(char_key('d')), Vec::new());
             assert!(state.related_edit.is_none());
         }
@@ -9084,12 +9271,310 @@ mod tests {
         let mut state = with_related_tab();
         // リンクのタブの a は何もしない。
         state.update(char_key(']'));
+        state.update(char_key(']'));
         assert_eq!(state.update(char_key('a')), Vec::new());
         assert!(state.related_edit.is_none());
+        state.update(char_key('['));
         state.update(char_key('['));
         state.update(char_key('a'));
         state.update(Msg::Paste("CCC-\n3".to_string()));
         assert_eq!(state.related_edit.as_ref().unwrap().input.value(), "CCC- 3");
+    }
+
+    /// AAA-1 に画像（ID 21）と画像以外（ID 22）の添付があり、添付のタブを出した状態。
+    fn with_attachments_tab() -> State {
+        let mut state = with_linked_issue("本文", "コメント");
+        state.detail.shown.as_mut().unwrap().attachments = attachments_of(&["a.png", "b.txt"]);
+        state.update(char_key('l'));
+        state.update(char_key('['));
+        assert_eq!(
+            state.links.as_ref().map(|p| p.tab),
+            Some(LinkTab::Attachments)
+        );
+        state
+    }
+
+    fn attachments_of(names: &[&str]) -> Vec<Attachment> {
+        (21..)
+            .zip(names)
+            .map(|(id, name)| Attachment {
+                id,
+                name: name.to_string(),
+                size: 10,
+                ..Attachment::default()
+            })
+            .collect()
+    }
+
+    /// 選んだ添付の削除を `x` と `y` で送り、要求の世代を返す。
+    fn send_attachment_delete(state: &mut State) -> u64 {
+        assert_eq!(state.update(char_key('x')), Vec::new());
+        let effects = state.update(char_key('y'));
+        let [Effect::DeleteAttachment { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        *generation
+    }
+
+    fn attachment_delete_stage(state: &State) -> Option<AttachmentDeleteStage> {
+        state.attachment_delete.as_ref().map(|d| d.stage.clone())
+    }
+
+    /// 詳細とコメントの最新のページの取り直しだけか。
+    fn assert_refreshes_detail_and_comments(effects: &[Effect]) {
+        let [
+            Effect::FetchIssueDetail { target: detail },
+            Effect::FetchComments {
+                target: comments,
+                fetch: CommentFetch::Newest,
+                with_count: true,
+            },
+        ] = effects
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            (detail.key.as_str(), comments.key.as_str()),
+            ("AAA-1", "AAA-1")
+        );
+    }
+
+    #[test]
+    fn attachments_tab_lists_all_files_for_either_focus_and_d_downloads_the_selected_one() {
+        let mut state = with_attachments_tab();
+        for focus in [Focus::Detail, Focus::Comments] {
+            assert_eq!(state.focus, focus);
+            assert_eq!(
+                state.attachment_rows(),
+                Fetched::Loaded(attachments_of(&["a.png", "b.txt"]).as_slice())
+            );
+            // Enter と、このタブにないキーは何もしない。
+            let before = state.links.clone();
+            assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+            assert_eq!(state.update(char_key('a')), Vec::new());
+            assert_eq!(state.links, before);
+            assert!(state.create.is_none() && state.related_edit.is_none());
+            // 画像以外も保存でき、ポップアップは開いたまま。
+            state.update(char_key('j'));
+            assert_eq!(
+                state.update(char_key('d')),
+                vec![Effect::DownloadAttachment {
+                    key: "AAA-1".to_string(),
+                    id: 22,
+                    name: "b.txt".to_string(),
+                }]
+            );
+            assert!(state.links.is_some());
+            state.update(char_key('x'));
+            assert_eq!(state.attachment_delete.as_ref().unwrap().attachment.id, 22);
+            state.update(key(KeyCode::Esc));
+            // コメントのフォーカスで開き直す（最後のタブから）。
+            state.update(key(KeyCode::Esc));
+            state.update(key(KeyCode::Tab));
+            state.update(char_key('l'));
+        }
+    }
+
+    #[test]
+    fn attachments_tab_ignores_d_and_x_without_rows() {
+        let mut state = with_attachments_tab();
+        let check = |state: &mut State, rows: Fetched<&[Attachment]>| {
+            assert_eq!(state.attachment_rows(), rows);
+            for c in ['d', 'x'] {
+                assert_eq!(state.update(char_key(c)), Vec::new());
+                assert!(state.attachment_delete.is_none());
+            }
+        };
+        state.detail.shown.as_mut().unwrap().attachments.clear();
+        check(&mut state, Fetched::Loaded(&[]));
+        // コメントだけ先に届いて開いたとき。詳細の取得に失敗したら Failed。
+        state.detail.shown = None;
+        let effects = state.refresh_detail();
+        check(&mut state, Fetched::Loading);
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Err("通信エラー".to_string()),
+        });
+        check(&mut state, Fetched::Failed);
+    }
+
+    #[test]
+    fn attachment_delete_is_refused_while_following_an_issue() {
+        let mut state = with_attachments_tab();
+        state.follow_issue("AAA-2".to_string(), false);
+        assert_eq!(state.update(char_key('x')), Vec::new());
+        assert!(state.attachment_delete.is_none());
+        assert_eq!(state.notice.as_deref(), Some("取得中です"));
+    }
+
+    #[test]
+    fn attachment_delete_is_sent_once_after_y_and_refreshes_the_detail_and_comments() {
+        let mut state = with_attachments_tab();
+        state.update(char_key('j'));
+        // n と Esc で送らずに添付のタブへ戻る。他のキーは何もしない。
+        for cancel in [char_key('n'), key(KeyCode::Esc)] {
+            state.update(char_key('x'));
+            assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
+            assert_eq!(state.update(char_key('x')), Vec::new());
+            assert_eq!(
+                attachment_delete_stage(&state),
+                Some(AttachmentDeleteStage::Confirming)
+            );
+            assert_eq!(state.update(cancel), Vec::new());
+            assert!(state.attachment_delete.is_none());
+            assert_eq!(state.links.as_ref().map(|p| p.cursor), Some(1));
+        }
+        state.update(char_key('x'));
+        let effects = state.update(char_key('y'));
+        let [
+            Effect::DeleteAttachment {
+                generation,
+                key: issue_key,
+                attachment_id,
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!((issue_key.as_str(), *attachment_id), ("AAA-1", 22));
+        // 送信中はキーを受けず、別の世代の応答は捨てる。
+        let sending = Some(AttachmentDeleteStage::Sending(*generation));
+        for pressed in [char_key('y'), char_key('n'), key(KeyCode::Esc)] {
+            assert_eq!(state.update(pressed), Vec::new());
+        }
+        assert_eq!(
+            state.update(Msg::AttachmentDeleted {
+                generation: generation + 100,
+                result: Ok(()),
+            }),
+            Vec::new()
+        );
+        assert_eq!(attachment_delete_stage(&state), sending);
+
+        let effects = state.update(Msg::AttachmentDeleted {
+            generation: *generation,
+            result: Ok(()),
+        });
+        assert!(state.attachment_delete.is_none());
+        assert_refreshes_detail_and_comments(&effects);
+        // 最後の行が消えたら、残った最後の行を選ぶ。
+        let mut shown = detail("AAA-1");
+        shown.attachments = attachments_of(&["a.png"]);
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(shown),
+        });
+        state.update(char_key('x'));
+        assert_eq!(state.attachment_delete.as_ref().unwrap().attachment.id, 21);
+    }
+
+    #[test]
+    fn attachment_delete_keeps_the_confirmed_target_when_a_refresh_drops_it() {
+        let mut state = with_attachments_tab();
+        let effects = state.refresh_detail();
+        state.update(char_key('x'));
+        let mut shown = detail("AAA-1");
+        shown.attachments = attachments_of(&["a.png", "b.txt"]).split_off(1);
+        state.update(Msg::IssueDetailLoaded {
+            target: detail_target_of(&effects),
+            result: Ok(shown.clone()),
+        });
+        assert_eq!(
+            state.attachment_rows(),
+            Fetched::Loaded(shown.attachments.as_slice())
+        );
+        let effects = state.update(char_key('y'));
+        assert!(
+            matches!(
+                effects.as_slice(),
+                [Effect::DeleteAttachment {
+                    attachment_id: 21,
+                    ..
+                }]
+            ),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn deleted_attachment_leaves_the_links_tab_only_on_success() {
+        let image = |id, name: &str| LinkTarget::Attachment {
+            id,
+            name: name.to_string(),
+        };
+        let url = LinkTarget::Url("https://example.com/c".to_string());
+        let both = vec![image(21, "a.png"), image(22, "b.png"), url.clone()];
+        let not_performed = Err(WriteFailure {
+            message: "API エラー: x".to_string(),
+            write: Write::NotPerformed,
+        });
+        for (result, expected) in [
+            (Ok(()), vec![image(22, "b.png"), url]),
+            (not_performed, both.clone()),
+        ] {
+            let mut state = with_linked_issue(
+                "![image][a.png] ![image][b.png] https://example.com/c",
+                "コメント",
+            );
+            state.detail.shown.as_mut().unwrap().attachments = attachments_of(&["a.png", "b.png"]);
+            state.update(char_key('l'));
+            assert_eq!(popup_targets(&state), both);
+            state.update(char_key('['));
+            let generation = send_attachment_delete(&mut state);
+            state.update(Msg::AttachmentDeleted { generation, result });
+            state.update(char_key(']'));
+            assert_eq!(state.links.as_ref().map(|p| p.tab), Some(LinkTab::Links));
+            assert_eq!(popup_targets(&state), expected);
+        }
+    }
+
+    #[test]
+    fn attachment_delete_not_performed_returns_to_the_tab_with_the_error_without_refreshing() {
+        let mut state = with_attachments_tab();
+        let generation = send_attachment_delete(&mut state);
+        let effects = state.update(Msg::AttachmentDeleted {
+            generation,
+            result: Err(WriteFailure {
+                message: "API エラー: x".to_string(),
+                write: Write::NotPerformed,
+            }),
+        });
+        assert_eq!(effects, Vec::new());
+        assert!(state.attachment_delete.is_none());
+        assert!(state.links.is_some());
+        assert_eq!(
+            state.error.as_deref(),
+            Some("API エラー: x（書込み: 未実施）")
+        );
+    }
+
+    #[test]
+    fn attachment_delete_unknown_or_performed_shows_the_result_refreshes_and_closes_only_with_esc()
+    {
+        for write in [Write::Unknown, Write::Performed] {
+            let mut state = with_attachments_tab();
+            let generation = send_attachment_delete(&mut state);
+            let effects = state.update(Msg::AttachmentDeleted {
+                generation,
+                result: Err(WriteFailure {
+                    message: "通信エラー: x".to_string(),
+                    write,
+                }),
+            });
+            assert_refreshes_detail_and_comments(&effects);
+            let done = Some(AttachmentDeleteStage::Done(format!(
+                "通信エラー: x{}",
+                write.sentence()
+            )));
+            // 再送しない。Esc で閉じるだけ。
+            for c in ['y', 'n', 'x', 'd'] {
+                assert_eq!(state.update(char_key(c)), Vec::new());
+                assert_eq!(attachment_delete_stage(&state), done);
+            }
+            assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
+            assert!(state.attachment_delete.is_none());
+            assert!(state.links.is_some());
+        }
     }
 
     #[test]
@@ -9399,11 +9884,13 @@ mod tests {
                 id: 21,
                 name: "a.png".to_string(),
                 size: 10,
+                ..Attachment::default()
             },
             Attachment {
                 id: 22,
                 name: "c.png".to_string(),
                 size: 20,
+                ..Attachment::default()
             },
         ];
         state.update(char_key('l'));
@@ -9462,6 +9949,7 @@ mod tests {
             id: 21,
             name: "a.png".to_string(),
             size: 10,
+            ..Attachment::default()
         }];
         state.update(char_key('l'));
         assert_eq!(
@@ -10884,7 +11372,8 @@ mod tests {
         let issue = serde_json::json!({
             "issueKey": "AAA-1",
             "attachments": [
-                {"id": 21, "name": "img_a.png", "size": 1234, "createdUser": {"name": "作成者"}},
+                {"id": 21, "name": "img_a.png", "size": 1234, "createdUser": {"name": "作成者"},
+                 "created": "2026-12-01T00:00:00Z"},
                 {"id": 22, "name": "b.txt"},
                 {"name": "id なし"}
             ]
@@ -10896,11 +11385,14 @@ mod tests {
                     id: 21,
                     name: "img_a.png".to_string(),
                     size: 1234,
+                    created_user: "作成者".to_string(),
+                    created: "2026-12-01T00:00:00Z".to_string(),
                 },
                 Attachment {
                     id: 22,
                     name: "b.txt".to_string(),
                     size: 0,
+                    ..Attachment::default()
                 },
             ]
         );
@@ -11692,6 +12184,7 @@ mod tests {
             id,
             name: name.to_string(),
             size,
+            ..Attachment::default()
         }
     }
 

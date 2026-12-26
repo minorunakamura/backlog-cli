@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
-- 対象外（まだ節がない）: 配布物。TUI の添付のタブ（一覧・保存・削除）とコメントの画像の表示（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#99）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（まだ節がない）: 配布物。TUI の添付のタブの `a` とコメントの画像の表示（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#100）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -1855,7 +1855,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる。C4 で�
 - 書込み: 準備で `bl-cli issue create --body-file` で行き先の課題 G（件名 `[bl-verify] wi61 行き先 <日時>`）と、リンクを並べた本文の課題 L（件名 `[bl-verify] wi61 リンク <日時>`）を1件ずつ、`bl-cli issue comment add "$L" --body-file` で L と同じ本文のコメントを1件だけ作る。K11 だけは既存の動作の確認として、詳細の画面の `c` でフォームが開くことを見て `Esc` で閉じる（送信しない）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題とコメントは残る。やり直すときは同じ G と L を再利用し（`G=<キー> L=<キー>`。キーは前の run の `record.md`）、作り直さない。L の本文は実行時の `spaceUrl` と G のキーを含むので、再利用するときは `view-l` で本文が今の `$T/wi61-body.md` と一致することを確かめる（違えば `bl-cli issue update "$L" --body-file` で直し、record に書く。コメントは作り直さない）。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED。Agent はプロジェクトの設定を変えない）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。`$SHIM` は Work Item #7 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは Work Item #54 の節と同じく `stty rows 25 cols 100` で固定する（足りなければ #54 の節と同じく `pane.resize --direction left` で広げる）。
-- 動作（設計書「TUI」>「リンクをたどる」）: 詳細の画面で `l` を押すと、フォーカスのある側（詳細なら課題の本文、コメントなら表示中のコメントの本文）のリンクを「リンク」のポップアップで出す。行き先が同じものは1件、本文に出た順。課題キー・`[[KEY-1]]`・同じスペースの課題の URL（`<spaceUrl>/view/<キー>`、後ろが終わりか `#`・`?`）は同じ課題で、課題キーで出す。`[文字](URL)` と裸の同じ URL は1件で `文字 (URL)`。開いている課題自身、メールアドレス、コードの中の課題キー、`ISO-9001` は出ない。`Enter` で課題は `bl` の中で開き（取得の成功後、フォーカスは詳細、本文は先頭、コメントは最新）、URL は `open` に1つの引数で渡す。`Backspace` で1つ前の課題、`Esc` で元の課題一覧（選択の行はそのまま）。取得できない課題ではエラーを出して今の課題の表示を保ち、履歴を増やさない。最下行の案内は詳細とコメントのフォーカスで `lリンク`、履歴があるときだけ `BS戻る`。ポップアップの案内は `↑↓選択 Enter開く Esc閉じる Ctrl+C終了`（Work Item #85 以降は `↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`。ポップアップはリンク・親子・関連のタブになり、リンクは `リンク` のタブ）。
+- 動作（設計書「TUI」>「リンクをたどる」）: 詳細の画面で `l` を押すと、フォーカスのある側（詳細なら課題の本文、コメントなら表示中のコメントの本文）のリンクを「リンク」のポップアップで出す。行き先が同じものは1件、本文に出た順。課題キー・`[[KEY-1]]`・同じスペースの課題の URL（`<spaceUrl>/view/<キー>`、後ろが終わりか `#`・`?`）は同じ課題で、課題キーで出す。`[文字](URL)` と裸の同じ URL は1件で `文字 (URL)`。開いている課題自身、メールアドレス、コードの中の課題キー、`ISO-9001` は出ない。`Enter` で課題は `bl` の中で開き（取得の成功後、フォーカスは詳細、本文は先頭、コメントは最新）、URL は `open` に1つの引数で渡す。`Backspace` で1つ前の課題、`Esc` で元の課題一覧（選択の行はそのまま）。取得できない課題ではエラーを出して今の課題の表示を保ち、履歴を増やさない。最下行の案内は詳細とコメントのフォーカスで `lリンク`、履歴があるときだけ `BS戻る`。ポップアップの案内は `↑↓選択 Enter開く Esc閉じる Ctrl+C終了`（Work Item #85 以降は `↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`。ポップアップはリンク・親子・関連のタブ（#100 以降は添付も）になり、リンクは `リンク` のタブ）。
 
 ### 準備
 
@@ -1910,7 +1910,7 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| K1 一覧（詳細） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && PATH=$SHIM:\$PATH $BLT"`、4秒後に `k1a-list`（先頭行が `$L`、2行目が `$G`）。`hc keys "$TT" enter`、3秒後に `k1b-detail`。`hc keys "$TT" l`、1秒後に `k1c-popup` | k1b: 「詳細 $L」、最下行が `lリンク` を含み `BS戻る` を含まない。k1c: 「リンク」のポップアップに上の期待の5行がその順で、先頭に `> `。出ないものがない。最下行が ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（Work Item #85 以降。枠の上は ` リンク - 親子 - 関連 `） | 画面のテキスト。ポップアップの行と期待の比較 |
+| K1 一覧（詳細） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && PATH=$SHIM:\$PATH $BLT"`、4秒後に `k1a-list`（先頭行が `$L`、2行目が `$G`）。`hc keys "$TT" enter`、3秒後に `k1b-detail`。`hc keys "$TT" l`、1秒後に `k1c-popup` | k1b: 「詳細 $L」、最下行が `lリンク` を含み `BS戻る` を含まない。k1c: 「リンク」のポップアップに上の期待の5行がその順で、先頭に `> `。出ないものがない。最下行が ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（Work Item #85 以降。枠の上は ` リンク - 親子 - 関連 `、Work Item #100 以降は ` リンク - 親子 - 関連 - 添付 `） | 画面のテキスト。ポップアップの行と期待の比較 |
 | K2 課題をたどる | `hc keys "$TT" enter`（1行目の `$G`）、3秒後に `k2-followed` | 「詳細 $G」、件名が `[bl-verify] wi61 行き先 …`、本文が `wi61 行き先の課題の本文（リンクなし）`。コメントのパネルは `コメントはありません`。最下行に `BS戻る`。ヘッダーと課題一覧のプロジェクトは変わらない | 画面のテキスト |
 | K3 リンクのない課題 | `hc keys "$TT" l`、1秒後に `k3-no-links`。`hc keys "$TT" esc` | ポップアップが開き（Work Item #85 以降。それ以前は開かずに最下行に ` リンクがありません`）、リンクのタブに `ありません` の 1 行。最下行はポップアップの案内（` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`）で、知らせはない。前の K1 で最後に見たタブがリンクのタブでなければそのタブから開くので、`[` で `リンク` のタブへ移ってから見る | 画面のテキストと最下行 |
 | K4 `Backspace` | `hc keys "$TT" backspace`、3秒後に `k4a-back`。もう一度 `backspace`、1秒後に `k4b-back-empty` | k4a: 「詳細 $L」（本文の先頭 `wi61 リンクの一覧`）、最下行に `BS戻る` がない。k4b: 変わらない | 画面のテキスト |
@@ -2015,7 +2015,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 前提: Work Item #67 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key、先頭のプロジェクトが `markdown`、添付の画像を本文で参照する課題 `$I`。なければ BLOCKED。tmux で代用しない）。`cmp` と `shasum` がある。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、`$BLT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。`$I`・`$IDX`・`m1-expected.txt`・`rows`・`downs` は Work Item #67 の節の準備をそのまま使う（`$SHIM`、`m4`・`m5` の行は要らない）。端末の大きさは `stty rows 25 cols 100` で固定する。
 - 隔離: pane のシェルで `HOME=$T/home` にしてから `bl` を起動する（`XDG_CONFIG_HOME`・`XDG_STATE_HOME` は Work Item #6 の節のとおり `$T` の下のまま。`HOME` を変えても設定と状態ファイルの場所は変わらない）。
-- 動作（設計書「TUI」>「本文の画像」の `d`）: ポップアップで選んだ行が添付の画像のときだけ、`d` で `$HOME/Downloads` に添付の名前の最後の部分（`/` より後ろ）で保存し、ポップアップを開いたまま最下行に ` 保存しました: <パス>` を出す。同じ名前があれば上書きせず `名前 (1).拡張子` と番号を付ける。`$HOME/Downloads` がなければ作らずにエラー。ほかの行の `d` は何もしない。ポップアップの案内は添付の画像の行の選択時だけ ` ↑↓選択 []タブ Enter開く dダウンロード Esc閉じる Ctrl+C終了`、ほかの行では ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（`[]タブ` は Work Item #85 以降。`d` はリンクのタブだけで効く）。
+- 動作（設計書「TUI」>「本文の画像」の `d`）: ポップアップで選んだ行が添付の画像のときだけ、`d` で `$HOME/Downloads` に添付の名前の最後の部分（`/` より後ろ）で保存し、ポップアップを開いたまま最下行に ` 保存しました: <パス>` を出す。同じ名前があれば上書きせず `名前 (1).拡張子` と番号を付ける。`$HOME/Downloads` がなければ作らずにエラー。ほかの行の `d` は何もしない。ポップアップの案内は添付の画像の行の選択時だけ ` ↑↓選択 []タブ Enter開く dダウンロード Esc閉じる Ctrl+C終了`、ほかの行では ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（`[]タブ` は Work Item #85 以降。関連のタブの `d` は #89 以降は解除、添付のタブの `d` は #100 以降は保存）。
 
 ### 準備
 
@@ -2636,7 +2636,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 前提: 親子課題と関連課題が使える有料プランのスペース。なければ BLOCKED。Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。次の検証データがスペースにある（Work Item #84 の節の実行で揃う形。なければ BLOCKED。この節では作らない）: `grandchildIssueEnabled` が真のプロジェクト `$P` に、親と子を持つ完了でない課題 C（Work Item #84 の節の C の形: 最上位 T の子で、孫を持つ）、別のプロジェクトの課題と関連している完了でない課題 X、本文にリンク（課題キーと `http` の URL）がない完了でない課題 N。
 - 書込み: なし（読取りだけ。課題、コメント、関連、プロジェクトの設定を変えない。`d` は保存の対象の行がないタブでだけ押す）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは `stty rows 25 cols 100` で固定する。
-- 動作（設計書「TUI」>「親子課題と関連課題」の `l` のポップアップのタブ、関連のタブ、行の形と色、#85 で決めた細部）: `l` でポップアップが開き（リンクがなくても）、枠の上に ` リンク - 親子 - 関連 `。`]` で次、`[` で前のタブ（端では反対の端へ回る。選択は先頭）。閉じて開き直すと最後のタブから。空のタブは `ありません`、届く前は `取得中`、失敗は `取得できませんでした`。親子と関連の行は `キー 状態 担当者 期限日 件名`（期限日は JST の日付、なければ `-`）。関連のタブは API の順で別のプロジェクトの課題も出る。親子のタブは #85 の時点では親（字下げなし）、C（1 段）、C の直下の子（2 段。子の一覧の API の順）。`Enter` で本文の課題キーと同じ経路でたどり、`Backspace` で戻る。ポップアップの案内は ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`。ポップアップの高さはタブと状態（行・`取得中`・`取得できませんでした`・`ありません`）によらず本文の高さ（最大 20 行。100x25 では 20 行）に固定で、タブを切り替えても関連が届いても変わらない。行が中に入りきらないときだけ枠の下の右に `位置/総数` を出す（入りきるときと文の状態では出さない）。
+- 動作（設計書「TUI」>「親子課題と関連課題」の `l` のポップアップのタブ、関連のタブ、行の形と色、#85 で決めた細部）: `l` でポップアップが開き（リンクがなくても）、枠の上に ` リンク - 親子 - 関連 `（Work Item #100 以降は末尾に ` - 添付 ` が付いて 4 つ。下の手順の `[` `]` の回数は 4 つのときのもの）。`]` で次、`[` で前のタブ（端では反対の端へ回る。選択は先頭）。閉じて開き直すと最後のタブから。空のタブは `ありません`、届く前は `取得中`、失敗は `取得できませんでした`。親子と関連の行は `キー 状態 担当者 期限日 件名`（期限日は JST の日付、なければ `-`）。関連のタブは API の順で別のプロジェクトの課題も出る。親子のタブは #85 の時点では親（字下げなし）、C（1 段）、C の直下の子（2 段。子の一覧の API の順）。`Enter` で本文の課題キーと同じ経路でたどり、`Backspace` で戻る。ポップアップの案内は ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`。ポップアップの高さはタブと状態（行・`取得中`・`取得できませんでした`・`ありません`）によらず本文の高さ（最大 20 行。100x25 では 20 行）に固定で、タブを切り替えても関連が届いても変わらない。行が中に入りきらないときだけ枠の下の右に `位置/総数` を出す（入りきるときと文の状態では出さない）。
 
 ### 準備
 
@@ -2694,11 +2694,11 @@ open_issue() { hc keys "$TT" esc; sleep 1; hc keys "$TT" g $(n=$(row "$1"); i=0;
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| L1 開く（リンクのタブ） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `open_issue "$C_KEY"`（`esc` は一覧では何もしない）、`l1a-detail`。`hc keys "$TT" l`、`l1b-links` | l1a: 「詳細 $C_KEY」。l1b: 枠の上に ` リンク - 親子 - 関連 `（起動直後なのでリンクのタブ）。中身は C の本文のリンクか `ありません`。最下行が ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了` | 画面のテキスト |
-| L2 タブの切替 | `family l2 "$C_KEY"`。`hc keys "$TT" ']'`、`l2a-family`。`related l2b "$C_KEY"`。`hc keys "$TT" ']'`、`l2b-related`。`hc keys "$TT" ']'`、`l2c-wrap`。`hc keys "$TT" '['`、`l2d-back` | l2a: 親子のタブ。行のキーが `l2.expect` と同じ順。親の行は字下げなし、C の行は 2 桁、子の行は 4 桁の字下げ。先頭の行に `> `。l2b: 関連のタブ。行のキーが `l2b.expect` と同じ順（API の順）。l2c: リンクのタブへ回る（l1b と同じ中身）。l2d: 関連のタブへ戻る（l2b と同じ行） | `diff "$EV/l2.expect" <(rows l2a-family)`、`diff "$EV/l2b.expect" <(rows l2b-related)`、`diff <(rows l2b-related) <(rows l2d-back)` が差分なし。字下げは l2a の画面 |
+| L1 開く（リンクのタブ） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `open_issue "$C_KEY"`（`esc` は一覧では何もしない）、`l1a-detail`。`hc keys "$TT" l`、`l1b-links` | l1a: 「詳細 $C_KEY」。l1b: 枠の上に ` リンク - 親子 - 関連 - 添付 `（起動直後なのでリンクのタブ）。中身は C の本文のリンクか `ありません`。最下行が ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了` | 画面のテキスト |
+| L2 タブの切替 | `family l2 "$C_KEY"`。`hc keys "$TT" ']'`、`l2a-family`。`related l2b "$C_KEY"`。`hc keys "$TT" ']'`、`l2b-related`。`hc keys "$TT" ']' ']'`（添付のタブを越える）、`l2c-wrap`。`hc keys "$TT" '[' '['`、`l2d-back` | l2a: 親子のタブ。行のキーが `l2.expect` と同じ順。親の行は字下げなし、C の行は 2 桁、子の行は 4 桁の字下げ。先頭の行に `> `。l2b: 関連のタブ。行のキーが `l2b.expect` と同じ順（API の順）。l2c: リンクのタブへ回る（l1b と同じ中身）。l2d: 関連のタブへ戻る（l2b と同じ行） | `diff "$EV/l2.expect" <(rows l2a-family)`、`diff "$EV/l2b.expect" <(rows l2b-related)`、`diff <(rows l2b-related) <(rows l2d-back)` が差分なし。字下げは l2a の画面 |
 | L3 `d` と開き直し | 関連のタブのまま `hc keys "$TT" down d`、1秒後に `l3a-d`。`hc keys "$TT" esc`、1秒後に `hc keys "$TT" tab l`、1秒後に `l3b-reopen`。`hc keys "$TT" esc tab` | l3a: 2 行目に `> `（関連が 1 件なら 1 行目のまま）。最下行は ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（`保存しました` もエラーもない）。l3b: ポップアップが関連のタブで開き（コメントのフォーカスでも同じ中身）、先頭の行に `> ` | 画面のテキスト。`diff <(rows l2b-related) <(rows l3b-reopen)` が差分なし |
 | L4 別のプロジェクトの課題をたどる | `related l4 "$X_KEY"`。`open_issue "$X_KEY"`、`l4a-detail`。`hc keys "$TT" l`、`l4b-related`。`I=$(jq -r --arg p "$P" '[.[].issueKey | sub("-[0-9]+$"; "") != $p] \| index(true)' "$EV/l4-related.json")`、`Y=$(jq -r --argjson i "$I" '.[$i].issueKey' "$EV/l4-related.json")`。`hc keys "$TT"` に `down` を `$I` 回と `enter`、4秒後に `l4c-followed`。`hc keys "$TT" backspace`、4秒後に `l4d-back` | l4b: 関連のタブ（L3 の記憶）で行のキーが `l4.expect` と同じ順。l4c: 「詳細 $Y」、最下行に `BS戻る`。ヘッダーのプロジェクトは `($P)` のまま。l4d: 「詳細 $X_KEY」、最下行に `BS戻る` がない | `diff "$EV/l4.expect" <(rows l4b-related)`。画面のテキスト |
-| L5 リンクのない課題 | `open_issue "$N_KEY"`、`l5a-detail`。`hc keys "$TT" l`、`l5b-related`。`hc keys "$TT" ']'`、`l5c-links` | l5a: 「詳細 $N_KEY」。l5b: ポップアップが開く（関連のタブ。行は `"$A" related "$N_KEY"` のとおりか `ありません`）。l5c: リンクのタブに `  ありません` の 1 行。最下行に `リンクがありません` の知らせはなく、ポップアップの案内 | 画面のテキスト |
+| L5 リンクのない課題 | `open_issue "$N_KEY"`、`l5a-detail`。`hc keys "$TT" l`、`l5b-related`。`hc keys "$TT" ']' ']'`（添付のタブを越える）、`l5c-links` | l5a: 「詳細 $N_KEY」。l5b: ポップアップが開く（関連のタブ。行は `"$A" related "$N_KEY"` のとおりか `ありません`）。l5c: リンクのタブに `  ありません` の 1 行。最下行に `リンクがありません` の知らせはなく、ポップアップの案内 | 画面のテキスト |
 | L6 親子のタブの記憶 | `hc keys "$TT" ']' esc`、1秒後に `hc keys "$TT" l`、`l6-reopen-family`。`hc keys "$TT" esc` | 親子のタブで開き、N の行が出る（N に親も子もなければ N の 1 行だけで字下げなし） | 画面のテキスト |
 | L7 終了 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`l7-after-q` | `bl exit=0` | 画面 |
 | L8 利用者の端末（ユーザー） | ユーザーが truecolor の端末で、有料プランのスペースの C と X を開いて `l` と `[` `]` を使う | 今のタブの名前が反転で分かる。完了の行（状態が完了）の文字が `t` の済みの項目と同じ灰色。行の列が読める。タブを切り替えても高さが変わらない。最終受入 | ユーザーの目視。Agent の確認で代替しない |
@@ -2715,7 +2715,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 実行できるのは親子課題と関連課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
 - #86 以降、L2 の親子のタブ（l2a）は家系の全体（最上位から、行の頭に `● ` か空白 2 つ）になり、`l2.expect`（親、課題、直下の子）とは一致しない。親子のタブの行は Work Item #86 の節の F1〜F3 で見る。
-- 色（今のタブの反転、完了の灰色）は `hc read` で見えない。`取得中` は速いと見えず、`取得できませんでした` は実 Backlog で失敗を起こせない。自動テストが保証する: `tui::view::tests::link_popup_tabs_show_nothing_loading_failed_and_relation_rows_with_done_rows_in_gray`、`tui::state::tests::link_popup_switches_tabs_with_brackets_and_reopens_on_the_last_tab`、`relation_rows_are_loading_until_the_relations_arrive_and_failed_after_a_failure`、`tui::view::tests::family_tab_shows_the_family_with_indents_the_opened_mark_in_bold_and_the_count_in_the_tab_name`、`family_tab_shows_loading_until_the_family_arrives_and_failed_after_a_failure`、`related_tab_rows_follow_like_body_links_and_backspace_goes_back`、`link_popup_opens_without_links_but_not_before_the_body_arrives`、`tui::view::tests::help_describes_l_as_links_family_and_related`。
+- 色（今のタブの反転、完了の灰色）は `hc read` で見えない。`取得中` は速いと見えず、`取得できませんでした` は実 Backlog で失敗を起こせない。自動テストが保証する: `tui::view::tests::link_popup_tabs_show_nothing_loading_failed_and_relation_rows_with_done_rows_in_gray`、`tui::state::tests::link_popup_switches_tabs_with_brackets_and_reopens_on_the_last_tab`、`relation_rows_are_loading_until_the_relations_arrive_and_failed_after_a_failure`、`tui::view::tests::family_tab_shows_the_family_with_indents_the_opened_mark_in_bold_and_the_count_in_the_tab_name`、`family_tab_shows_loading_until_the_family_arrives_and_failed_after_a_failure`、`related_tab_rows_follow_like_body_links_and_backspace_goes_back`、`link_popup_opens_without_links_but_not_before_the_body_arrives`、`tui::view::tests::help_describes_l_as_links_family_related_and_attachments`。
 
 ## Work Item #86: 親子のタブの家系の全体
 
@@ -2724,7 +2724,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 前提: 親子課題と関連課題が使える有料プランのスペース。なければ BLOCKED。Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。次の検証データがスペースにある（Work Item #84 の節の実行で揃う形。なければ BLOCKED。この節では作らない）: `grandchildIssueEnabled` が真のプロジェクト `$P` に、子を持ち親のない最上位の課題 T、T の子で孫を持つ課題 C、C の子の G。T、C、G はどれも完了でない（`bl` の一覧は「完了以外」なので、開けるのはこれだけ）。
 - 書込み: なし（読取りだけ。課題、コメント、関連、プロジェクトの設定を変えない）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは `stty rows 25 cols 100` で固定する。
-- 動作（設計書「TUI」>「親子課題と関連課題」の親子のタブ、#86 で決めた細部）: 親子のタブに家系の全体（最上位、各子、その下に孫）を字下げ（1 段 2 桁）で出す。各階層は期限日の昇順、同じ期限日は課題の番号（`keyId`）の数値の昇順、期限日なしは末尾。最上位・子・孫のどれを開いても同じ家系。行の頭（選択の記号 `> ` の右の 2 桁）は、開いている課題の行が `● `、他の行は空白 2 つ。親子のタブを出したときのカーソルは開いている課題の行。タブ名は家系が届いたら ` リンク - 親子 <完了数>/<総数> - 関連 `（最上位を除く子と孫。完了は状態の ID 4）。行の `Enter` でその課題をたどり（開いている課題自身の行は何もしない）、`Backspace` で戻る。
+- 動作（設計書「TUI」>「親子課題と関連課題」の親子のタブ、#86 で決めた細部）: 親子のタブに家系の全体（最上位、各子、その下に孫）を字下げ（1 段 2 桁）で出す。各階層は期限日の昇順、同じ期限日は課題の番号（`keyId`）の数値の昇順、期限日なしは末尾。最上位・子・孫のどれを開いても同じ家系。行の頭（選択の記号 `> ` の右の 2 桁）は、開いている課題の行が `● `、他の行は空白 2 つ。親子のタブを出したときのカーソルは開いている課題の行。タブ名は家系が届いたら ` リンク - 親子 <完了数>/<総数> - 関連 `（Work Item #100 以降は末尾に ` - 添付 `。最上位を除く子と孫。完了は状態の ID 4）。行の `Enter` でその課題をたどり（開いている課題自身の行は何もしない）、`Backspace` で戻る。
 
 ### 準備
 
@@ -2796,7 +2796,7 @@ open_issue() { hc keys "$TT" esc; sleep 1; hc keys "$TT" g $(n=$(row "$1"); i=0;
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| F1 最上位から開く | `family f1 "$T_KEY"`。`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `open_issue "$T_KEY"`、`f1a-detail`。`hc keys "$TT" l ']'`（起動直後はリンクのタブなので `]` で親子へ）、3秒後に `f1b-family` | f1a: 「詳細 $T_KEY」。f1b: 行が `f1.expect` と同じ（キーの順、字下げ、`●` は T の行だけ）で、タブ名が ` リンク - 親子 <f1.expect の tab> - 関連 `。`> ` は T の行。最下行は ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了` | `diff "$EV/f1.expect" <(rows f1b-family)` が差分なし。`[ "$(cursor f1b-family)" = "$T_KEY" ]` |
+| F1 最上位から開く | `family f1 "$T_KEY"`。`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `open_issue "$T_KEY"`、`f1a-detail`。`hc keys "$TT" l ']'`（起動直後はリンクのタブなので `]` で親子へ）、3秒後に `f1b-family` | f1a: 「詳細 $T_KEY」。f1b: 行が `f1.expect` と同じ（キーの順、字下げ、`●` は T の行だけ）で、タブ名が ` リンク - 親子 <f1.expect の tab> - 関連 - 添付 `。`> ` は T の行。最下行は ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了` | `diff "$EV/f1.expect" <(rows f1b-family)` が差分なし。`[ "$(cursor f1b-family)" = "$T_KEY" ]` |
 | F2 子から開く | `family f2 "$C_KEY"`。`hc keys "$TT" esc`、`open_issue "$C_KEY"`、`f2a-detail`。`hc keys "$TT" l`（親子のタブを覚えている）、3秒後に `f2b-family` | f2a: 「詳細 $C_KEY」。f2b: 行のキーの列と字下げとタブ名の数が f1b と同じで、`●` と `> ` は C の行だけ | `diff "$EV/f2.expect" <(rows f2b-family)`。`diff <(rows f1b-family \| cut -d' ' -f1,3) <(rows f2b-family \| cut -d' ' -f1,3)` が差分なし（印を除いて同じ）。`[ "$(cursor f2b-family)" = "$C_KEY" ]` |
 | F3 孫から開く | `family f3 "$G_KEY"`。`hc keys "$TT" esc`、`open_issue "$G_KEY"`、`f3a-detail`。`hc keys "$TT" l`、3秒後に `f3b-family` | f3a: 「詳細 $G_KEY」。f3b: F2 と同じく、行とタブ名の数が f1b と同じで、`●` と `> ` は G の行（字下げ 2 段）だけ | `diff "$EV/f3.expect" <(rows f3b-family)`。F2 と同じ `cut` の比較を f1b と f3b で。`[ "$(cursor f3b-family)" = "$G_KEY" ]` |
 | F4 行からたどる | f3b のまま `Y=$(grep -v '^tab' "$EV/f3.expect" \| grep -B1 " $G_KEY\$" \| head -1 \| cut -d' ' -f3)`（G の 1 つ上の行）。`hc keys "$TT" up enter`、4秒後に `f4a-followed`。`family f4 "$Y"`。`hc keys "$TT" l`、3秒後に `f4b-family`。`hc keys "$TT" esc backspace`、4秒後に `f4c-back` | f4a: 「詳細 $Y」、最下行に `BS戻る`、ポップアップは閉じている。f4b: 行のキーの列と字下げとタブ名の数が f1b と同じで、`●` と `> ` は Y の行（たどった後に家系を取り直している）。f4c: 「詳細 $G_KEY」、最下行に `BS戻る` がない | 画面のテキスト。`diff "$EV/f4.expect" <(rows f4b-family)`。`[ "$(cursor f4b-family)" = "$Y" ]` |
@@ -3466,3 +3466,149 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - `see` が NG になると、その後の `hc` は何も送らない。残りは実行せずに後始末をして（pane は `HA` で閉じる）、原因を直してから新しい run で最初から行う。
 - U と K は前のケースの添付の名前に依存する。途中で失敗したら、直した後に新しい run で最初から実行する（書込みの上限に数える）。
 - 自動テストが担う保証: パスの読み方（`src/attachment.rs` の `read_paths_*`）、古い検査の結果を捨てる・検査中の入力を変えない・送信の分け方・Backlog 記法で記述を足さない・未実施の後の一覧（`src/tui/state.rs` の `attach` を含む名前と `the_path_input_keeps_every_key_until_it_is_added_or_canceled`、`paste_goes_to_the_path_input_and_opens_it`、`backlog_notation_attaches_images_without_references`）、入りきらない添付の件数と長いパスのエラー（`src/tui/view.rs` の `confirm_screens_*`、`attachment_field_and_its_keys_fit_the_smallest_terminal`）。Backlog の拒否と通信の失敗での「未実施」は、ここでは起こさない（`src/api.rs` の `upload_attachment_failures_are_always_not_performed`）。
+
+## Work Item #100: `l` の添付のタブ（一覧、`d` の保存、`x` の削除）
+
+- 担当: L・D・X・Q は Agent（Worker か Root が実行し、Root が照合する）。V（タブの見た目と削除の流れ）はユーザー。Agent の確認で代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで、100×25 で起動する。期待値は `bl-cli`（`target/debug/bl-cli`）の `issue attachment list`。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #99 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、有料プランのスペース、書式が Markdown のプロジェクト）。件名が `[bl-verify] attach` で始まる、完了でない、添付が 10 個以下の課題が 1 件ある（Work Item #97・#99 の節で残る形）。なければ BLOCKED（この節では作らない）。
+- 書込み: 1回の run で、コメントの追加 1 回（画像 1 個と画像以外 1 個を付ける）と、その 2 個の添付の削除。課題は作らない。**消してよいのは、この run で付けた 2 個だけ**（名前に run の時刻を入れて区別し、確認画面にその名前が出たことを `see` で確かめてから `y` を送る）。コメントは残る。
+- 保存先は隔離した `HOME`（`$T/home`）の `Downloads`。利用者の `~/Downloads` には書かない。
+- 動作（設計書「添付ファイル」の一覧とダウンロード、削除）: `l` のポップアップの 4 つ目のタブに、開いている課題の添付を全部（画像以外も）`名前 大きさ 登録者 登録日` で出す。フォーカスによらない。`Enter` は何もしない。`d` は `~/Downloads` に保存し、`x` は確認の `y` で 1 回だけ削除を送る。成功すると詳細とコメントを取り直す。本文やコメントに残る画像の記述は消さない。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し（`P` と `work` の設定は下で作る）、Work Item #97 の節の「準備」の関数 `png` と `check` の定義、Work Item #99 の節の「準備」の関数 `mark`・`see`・`lacks` の定義を行う。続けて:
+
+```sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.textFormattingRule=="markdown" and (.archived|not))][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-list "$BL" issue list -p "$P" --status all --limit 100 --json
+A=$(jq -r '[.items[] | select((.summary|startswith("[bl-verify] attach")) and .status.id!=4 and (.attachments|length)<=10)] | max_by(.attachments|length).issueKey // empty' "$EV/issue-list.stdout")   # 空なら BLOCKED
+STAMP=$(date +%Y%m%d-%H%M%S); IMG=wi100-$STAMP.png; TXT=wi100-$STAMP.txt
+F=$T/files; mkdir -p "$F" "$T/home/Downloads" "$T/work/.backlog"
+png "$F/$IMG" 00ff00; echo "blverify wi100 $STAMP" > "$F/$TXT"
+jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+echo "P=$P A=$A IMG=$IMG TXT=$TXT" > "$EV/data.txt"
+list() { $R "$EV" "$1" "$BL" issue attachment list "$A" --json; }
+# same_rows <画面> <list のケース名>: 添付のタブの行が API の一覧と同じ順・同じ値なら ok（`…` で切れた列は前方一致）
+same_rows() {
+  jq -r '.items[] | [.name, .size, (.createdUser.name // "-"), (.created | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 + 32400 | strftime("%Y-%m-%d"))] | @tsv' "$EV/$2.stdout" > "$EV/$1.expect"
+  if perl -Mutf8 -CSDA -e '
+    sub size { my $b = shift; $b < 1024 ? "$b B" : $b < 1048576 ? sprintf("%.1f KB", $b / 1024) : sprintf("%.1f MB", $b / 1048576) }
+    sub same { my ($s, $w) = @_; $s eq $w or ($s =~ s/…$// and index($w, $s) == 0) }
+    open my $e, "<", $ARGV[0]; my @w = map { chomp; [split /\t/] } <$e>;
+    open my $f, "<", $ARGV[1]; my @s;
+    while (<$f>) { push @s, [$1, $2, $3, $4] if /^..│(?:> |  )(\S.*?) +([\d.]+ (?:B|KB|MB)) (.*?) +(\d{4}-\d\d-\d\d) *│/ }
+    exit 1 unless @w and @w == @s;
+    for my $i (0 .. $#w) { $w[$i][1] = size($w[$i][1]); same($s[$i][$_], $w[$i][$_]) or exit 1 for 0 .. 3 }
+  ' "$EV/$1.expect" "$EV/$1.screen"; then mark ok "$1-rows"; else mark NG "$1-rows"; fi
+}
+# pick <画面> <名前>: 添付のタブで、タブを往復して先頭に戻してから、名前の行まで下げる
+pick() {
+  n=$("$BL" issue attachment list "$A" --json | jq --arg n "$2" '[.items[].name] | index($n)')
+  hc keys "$TT" '[' ']'; i=0; while [ "$i" -lt "$n" ]; do hc keys "$TT" down; i=$((i+1)); done
+  see "$1" "│> $2" "x削除"
+}
+# gone <画面> <名前>: 添付のタブの行から名前が消えるまで（最大 15 秒）待つ
+gone() {
+  for i in $(seq 30); do
+    sleep 0.5; "$S" "$EV" "$1" "$TT" > /dev/null
+    grep -qF "x削除" "$EV/$1.screen" && ! grep -qE "│(> |  )$2" "$EV/$1.screen" && { mark ok "$1"; return; }
+  done
+  mark "NG（$2 が残る）" "$1"
+}
+same_file() { if cmp "$1" "$2"; then mark ok "$3"; else mark NG "$3"; fi; }
+```
+
+書込み（コメントの追加 1 回）。失敗したら `bl` を起動せずに止まる:
+
+```sh
+list before
+$R "$EV" add "$BL" issue comment add "$A" --body "wi100 $STAMP" --attach "$F/$IMG" --attach "$F/$TXT" --json
+check add '.content==$c' --arg c "$(printf 'wi100 %s\n\n![image][%s]' "$STAMP" "$IMG")"
+CID=$(jq -r .id "$EV/add.stdout")
+list attached
+check attached '([.items[].name]-[$old.items[].name]|sort)==[$i,$t]' --argjson old "$(cat "$EV/before.stdout")" --arg i "$IMG" --arg t "$TXT"
+sleep 5
+```
+
+### L・D. 一覧と保存、他のタブ
+
+コメントを足しても課題の更新日時は変わらず、A は一覧の先頭に来ない。位置を数えて開き、`l1-detail` で A であることを確かめる。
+
+```sh
+hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && HOME=$T/home $BLT"
+see start "課題 $P  ページ 1/" "?ヘルプ"
+# bl の一覧は「完了以外」で、並びは bl-cli と同じ（更新日時の降順）
+n=$("$BL" issue list -p "$P" --status all --limit 100 --json | jq --arg k "$A" '[.items[] | select(.status.id != 4) | .issueKey] | index($k)')
+i=0; while [ "$i" -lt "$n" ]; do hc keys "$TT" down; i=$((i+1)); done
+hc keys "$TT" enter; see l1-detail "詳細 $A" "作成者 " "$IMG"      # コメントのパネルに、付けたコメントが出る
+hc keys "$TT" l '['
+see l2-tab "リンク - 親子" "関連 - 添付" "$IMG" "$TXT" " ↑↓選択 []タブ dダウンロード x削除 Esc閉じる Ctrl+C終了"; same_rows l2-tab attached
+hc keys "$TT" enter; sleep 2; see l3-enter "$TXT" "x削除"; same_file "$EV/l2-tab.screen" "$EV/l3-enter.screen" l3-same
+pick d1-pick "$TXT"; hc keys "$TT" d; see d2-saved "│> $TXT" "保存しました: "
+same_file "$F/$TXT" "$T/home/Downloads/$TXT" d2-content
+# 他のタブ（読取りだけ）
+hc keys "$TT" '['; see t1-related "Enter開く a関連追加 d関連解除"
+hc keys "$TT" '['; see t2-family "● $A" "Enter開く a子課題追加"
+hc keys "$TT" enter; sleep 1; see t3-self "● $A" "Enter開く a子課題追加"
+hc keys "$TT" '['; see t4-links "[]タブ Enter開く"; lacks t4-links "x削除"
+hc keys "$TT" '['; see t5-wrap "$IMG" "$TXT" "x削除"
+# コメントのフォーカスでも同じ
+hc keys "$TT" esc tab l; see l4-comments "$IMG" "$TXT" "x削除"; same_rows l4-comments attached
+hc keys "$TT" ']'; see t6-image "│> 画像: $IMG" "Enter開く dダウンロード"
+hc keys "$TT" d; see t7-saved "│> 画像: $IMG" "保存しました: "
+same_file "$F/$IMG" "$T/home/Downloads/$IMG" t7-content
+hc keys "$TT" '['; see l5-back "x削除"
+```
+
+### X. 削除（コメントのフォーカスで画像以外、詳細のフォーカスで画像）
+
+`y` の前の `see` が NG なら、`hc` が何も送らなくなるので削除は送られない。確認の枠では、名前が左の罫線の直後に出る（一覧の行は `> ` か空白 2 つが入る）。
+
+```sh
+pick x1-pick "$TXT"; hc keys "$TT" x
+see x2-confirm "添付ファイルの削除 $A" "次の添付ファイルを削除します:" "│$TXT" "y で送信、n で戻る" " y 送信  n/Esc 取消  Ctrl+C 終了"
+hc keys "$TT" n; see x3-canceled "│> $TXT" "x削除"
+list x3-list; same_file "$EV/attached.stdout" "$EV/x3-list.stdout" x3-unchanged
+hc keys "$TT" x; see x4-confirm "添付ファイルの削除 $A" "│$TXT" "y で送信"
+hc keys "$TT" y; gone x5-deleted "$TXT"
+list x5-list; check x5-list '[$old.items[]|select(.name!=$t)]==.items' --argjson old "$(cat "$EV/attached.stdout")" --arg t "$TXT"
+same_rows x5-deleted x5-list
+hc keys "$TT" esc; see x6-history "$TXT" "Tab切替"        # コメントも取り直し、削除の変更履歴が最新に出る
+hc keys "$TT" tab l; pick x7-pick "$IMG"
+hc keys "$TT" x; see x8-confirm "添付ファイルの削除 $A" "│$IMG" "y で送信"
+hc keys "$TT" y; gone x9-deleted "$IMG"
+list after; same_file "$EV/before.stdout" "$EV/after.stdout" x9-restored
+$R "$EV" comment-after "$BL" issue comment view "$A" "$CID" --json
+check comment-after '.content==$old.content' --argjson old "$(cat "$EV/add.stdout")"      # 画像の記述は残る
+$R "$EV" latest "$BL" issue comment list "$A" --limit 2 --json
+check latest '[.items[].changeLog[].field]==["attachment","attachment"]'                   # 削除は 1 個につき 1 回
+```
+
+### Q. 終了
+
+```sh
+hc keys "$TT" esc q; hc send "$TT" "echo \"bl exit=\$?\""; see q1-quit "bl exit=0"
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+`checks.txt` は 39 行で全部 `ok`。`l2-tab`・`x2-confirm`・`x9-deleted` の画面は、列が揃い、枠と案内が崩れていないことも見る。
+
+### V. ユーザーの確認
+
+自分の端末で `bl` を起動し、`[bl-verify] attach` の課題で `l` の添付のタブを開く。行が読みやすいこと、`x` の確認で消すファイルが分かること、`n` で戻ることを見る。消すのは、自分で付けた検証用の添付だけ。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。途中で止まって添付が残ったら、`data.txt` の名前の添付だけを `bl` の添付のタブの `x` で消し、`before` と同じになったことを record に書く。
+
+### 証拠
+
+`*.screen`、`*.expect`、`checks.txt`、`data.txt`、`before.*`、`attached.*`、`x3-list.*`、`x5-list.*`、`after.*`、`add.*`、`comment-after.*`、`latest.*`、`project-list.*`、`issue-list.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題 A のキー、書込みの数（コメント、添付、削除）、各ケースの成否、429 の有無、V の結果（未実施なら未確認）を書く。
+
+### 注意
+
+- `see` が NG になると、その後の `hc` は何も送らない。残りは実行せずに後始末をして、原因を直してから新しい run で最初から行う（書込みの上限に数える）。`pick` は一覧の順（API と同じ）で行を数える。
+- 結果不明・実施済み、未実施、別の要求の応答、送信中のキー、`取得中` と `取得できませんでした` は、実物で起こせないので自動テストが保証する: `src/tui/state.rs` の `attachment_delete_*` と `attachments_tab_*`、`src/tui/view.rs` の `attachments_tab_*` と `attachment_delete_popup_walks_through_confirm_sending_and_result`（長い名前、制御文字も）。

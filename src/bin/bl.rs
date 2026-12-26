@@ -575,6 +575,20 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
                 .map(|_| ())
                 .map_err(write_failure),
         },
+        Effect::DeleteAttachment {
+            generation,
+            key,
+            attachment_id,
+        } => Msg::AttachmentDeleted {
+            generation,
+            result: client
+                .delete(&format!(
+                    "/issues/{}/attachments/{attachment_id}",
+                    api::path_segment(&key)
+                ))
+                .map(|_| ())
+                .map_err(write_failure),
+        },
         Effect::FetchMyself => Msg::MyselfLoaded {
             result: myself_id(client).map_err(|e| describe(&e)),
         },

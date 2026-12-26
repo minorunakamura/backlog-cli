@@ -16,11 +16,12 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::markdown::{DONE_TEXT, check_span, markdown_text};
 use super::state::{
-    BodyLink, Candidate, ChangeTag, ChecklistPopup, ChecklistStage, Comment, CommentChange,
-    CreateCandidates, CreateField, CreateForm, CreateResult, CreateStage, DONE_STATUS_ID, Fetched,
-    Focus, FormTarget, HelpPopup, IssueDetail, IssueRelations, IssueRow, LinkPopup, LinkTab,
-    LinkTarget, ListColumns, NewIssue, Project, ReadyImage, RelatedChange, RelatedEdit,
-    RelatedStage, RelationRow, SearchDialog, SearchField, State, child_issue_progress, help_keys,
+    Attachment, AttachmentDelete, AttachmentDeleteStage, BodyLink, Candidate, ChangeTag,
+    ChecklistPopup, ChecklistStage, Comment, CommentChange, CreateCandidates, CreateField,
+    CreateForm, CreateResult, CreateStage, DONE_STATUS_ID, Fetched, Focus, FormTarget, HelpPopup,
+    IssueDetail, IssueRelations, IssueRow, LinkPopup, LinkTab, LinkTarget, ListColumns, NewIssue,
+    Project, ReadyImage, RelatedChange, RelatedEdit, RelatedStage, RelationRow, SearchDialog,
+    SearchField, State, child_issue_progress, help_keys,
 };
 use crate::sanitize::sanitize;
 use tui_input::Input;
@@ -108,6 +109,9 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
     }
     if let Some(edit) = &state.related_edit {
         draw_related_edit(frame, edit, body, &style, color);
+    }
+    if let Some(delete) = &state.attachment_delete {
+        draw_attachment_delete(frame, delete, body, &style);
     }
     if let Some(popup) = &state.checklist {
         draw_checklist(frame, popup, body, &style, color);
@@ -1217,7 +1221,7 @@ fn draw_projects(frame: &mut Frame, state: &State, body: Rect, style: &Styles) {
 
 /// `l` のポップアップ。本文の領域の中央に重ね、枠の上にタブ名を並べて今のタブを反転で示す。
 /// リンクのタブは、課題は課題キー、URL は URL、`[文字](URL)` は `文字 (URL)`、画像は `画像: …`。親子と関連のタブは
-/// `relation_line` の行（親子のタブは頭に開いている課題の印 `● ` の 2 桁）。他人が書いた文字列なので無害化して 1 行にし、幅に入らなければ末尾を `…` にする。
+/// `relation_line` の行（親子のタブは頭に開いている課題の印 `● ` の 2 桁）、添付のタブは `attachment_line` の行。他人が書いた文字列なので無害化して 1 行にし、幅に入らなければ末尾を `…` にする。
 /// 行がなければ「ありません」、届く前は「取得中」、取得に失敗したら「取得できませんでした」。
 /// 高さはタブや状態によらず検索のダイアログと同じ（本文の高さ、最大 20 行）にし、タブを切り替えても動かない。
 /// 行が中に入りきらないときだけ、枠の下に `選択の位置/行数` を出す。
@@ -1238,6 +1242,21 @@ fn draw_links(
             .iter()
             .map(|link| ListItem::new(ellipsis(&link_label(link), width)))
             .collect()),
+        LinkTab::Attachments => match state.attachment_rows() {
+            Fetched::Loading => Err("取得中"),
+            Fetched::Failed => Err("取得できませんでした"),
+            Fetched::Loaded(rows) => {
+                let name_width = rows
+                    .iter()
+                    .map(|a| Span::raw(one_line(&a.name)).width())
+                    .max()
+                    .unwrap_or(0);
+                Ok(rows
+                    .iter()
+                    .map(|a| ListItem::new(attachment_line(a, name_width, width)))
+                    .collect())
+            }
+        },
         tab => match state.relation_rows(tab) {
             Fetched::Loading => Err("取得中"),
             Fetched::Failed => Err("取得できませんでした"),
@@ -1358,15 +1377,7 @@ fn draw_related_edit(
     };
     match (&edit.stage, edit.change) {
         (RelatedStage::Done(text), _) => {
-            frame.render_widget(
-                Paragraph::new(Text::styled(sanitize(text), style.error))
-                    .wrap(Wrap { trim: false }),
-                head.union(rest),
-            );
-            frame.render_widget(
-                Line::styled("再送せず、Backlog で確認してください", style.error),
-                message,
-            );
+            draw_write_result(frame, text, head.union(rest), message, style);
         }
         (RelatedStage::Confirming | RelatedStage::Sending(_), change) => {
             let lead = match change {
@@ -1430,6 +1441,63 @@ fn draw_related_edit(
     }
 }
 
+/// 添付の削除（`x`）のポップアップ。`l` のポップアップと同じ位置と大きさで重ねる。取り違えないように、名前は
+/// 省略せずに折り返す。結果不明・実施済みは結果の文。
+fn draw_attachment_delete(
+    frame: &mut Frame,
+    delete: &AttachmentDelete,
+    body: Rect,
+    style: &Styles,
+) {
+    let area = body.centered(
+        Constraint::Length(dialog_width(body)),
+        Constraint::Length(body.height.min(20)),
+    );
+    clear_popup(frame, area);
+    let title = format!(" 添付ファイルの削除 {} ", one_line(&delete.key));
+    let block = panel(title, true, style);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let [rest, message] =
+        Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(inner);
+    let guide = match &delete.stage {
+        AttachmentDeleteStage::Done(text) => {
+            draw_write_result(frame, text, rest, message, style);
+            return;
+        }
+        AttachmentDeleteStage::Sending(_) => "送信中…",
+        AttachmentDeleteStage::Confirming => "y で送信、n で戻る",
+    };
+    let a = &delete.attachment;
+    let lines = vec![
+        Line::styled(
+            "次の添付ファイルを削除します:",
+            Style::new().add_modifier(Modifier::BOLD),
+        ),
+        Line::raw(one_line(&a.name)),
+        Line::raw(format!(
+            "{}  {}  {}",
+            file_size(a.size),
+            or_dash(one_line(&a.created_user)),
+            or_dash(jst_date(&a.created))
+        )),
+    ];
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), rest);
+    frame.render_widget(Line::raw(guide), message);
+}
+
+/// 結果不明・実施済みの書込みの結果の文と、下の行の案内。
+fn draw_write_result(frame: &mut Frame, text: &str, rest: Rect, message: Rect, style: &Styles) {
+    frame.render_widget(
+        Paragraph::new(Text::styled(sanitize(text), style.error)).wrap(Wrap { trim: false }),
+        rest,
+    );
+    frame.render_widget(
+        Line::styled("再送せず、Backlog で確認してください", style.error),
+        message,
+    );
+}
+
 /// チェックリストのポップアップ（`t`）。リンクの一覧と同じ幅と位置で、高さは行数に合わせる。行は、切り替えた行の `* `（でなければ空白 2 つ）、
 /// 入れ子の字下げ（1 段 2 桁）、切替後の `☐ ` / `☑ `、項目の文字（原文を無害化して 1 行にし、入らなければ末尾を `…`）。
 /// 色ありでは切替後が済みの行の文字を `DONE_TEXT` にする。結果不明・実施済みでは中身を結果の文に替える。
@@ -1462,14 +1530,7 @@ fn draw_checklist(
     if let Some(text) = done {
         let [rest, message] =
             Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(inner);
-        frame.render_widget(
-            Paragraph::new(Text::styled(sanitize(text), style.error)).wrap(Wrap { trim: false }),
-            rest,
-        );
-        frame.render_widget(
-            Line::styled("再送せず、Backlog で確認してください", style.error),
-            message,
-        );
+        draw_write_result(frame, text, rest, message, style);
         return;
     }
     let items: Vec<ListItem> = popup
@@ -1541,15 +1602,39 @@ fn draw_help(frame: &mut Frame, popup: &HelpPopup, focus: Focus, body: Rect, sty
     frame.render_stateful_widget(list, inner, &mut list_state);
 }
 
+/// 1 行にした文字列を `column` 桁に揃える。入らなければ末尾を `…`。
+fn cell(text: &str, column: u16) -> String {
+    let text = ellipsis(&one_line(text), column);
+    let pad = usize::from(column).saturating_sub(Span::raw(text.as_str()).width());
+    format!("{text}{}", " ".repeat(pad))
+}
+
+/// 添付のタブの1行: 名前（一番長い名前の `name_width` 桁に揃え、残りの列が入る幅で抑える）、大きさ（右寄せ）、
+/// 登録者、登録日（JST の日付）。ない値は `-`。
+fn attachment_line(attachment: &Attachment, name_width: usize, width: u16) -> String {
+    /// 一番長い `1023.9 KB` の幅。
+    const SIZE_WIDTH: u16 = 9;
+    let fixed = SIZE_WIDTH + CREATED_USER_WIDTH + DATE_WIDTH + 3;
+    let name_width = u16::try_from(name_width)
+        .unwrap_or(u16::MAX)
+        .min(width.saturating_sub(fixed));
+    format!(
+        "{} {:>size$} {} {}",
+        cell(&attachment.name, name_width),
+        file_size(attachment.size),
+        cell(
+            &or_dash(attachment.created_user.clone()),
+            CREATED_USER_WIDTH
+        ),
+        cell(&or_dash(jst_date(&attachment.created)), DATE_WIDTH),
+        size = usize::from(SIZE_WIDTH),
+    )
+}
+
 /// 親子と関連のタブの1行: 字下げ（1 段 2 桁）とキー（合わせて `key_width` 桁に揃える）、状態、担当者、期限日（JST の日付。
 /// なければ `-`）、件名。状態と担当者は列の幅、件名は残りの幅に入らなければ末尾を `…`。
 /// 色ありでは完了（`DONE_STATUS_ID`）の行の文字を `DONE_TEXT` にする。
 fn relation_line(row: &RelationRow, key_width: usize, width: u16, color: bool) -> Line<'static> {
-    let cell = |text: &str, column: u16| {
-        let text = ellipsis(&one_line(text), column);
-        let pad = usize::from(column).saturating_sub(Span::raw(text.as_str()).width());
-        format!("{text}{}", " ".repeat(pad))
-    };
     let head = format!("{}{}", " ".repeat(2 * row.depth), one_line(&row.key));
     let pad = key_width.saturating_sub(Span::raw(head.as_str()).width());
     let text = format!(
@@ -2337,10 +2422,6 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         Some(ChecklistStage::Done(_)) => Some(" Esc 閉じる  Ctrl+C 終了"),
         _ => None,
     };
-    if let Some(keys) = checklist_keys {
-        frame.render_widget(Line::raw(keys), area);
-        return;
-    }
     let related_keys = match state.related_edit.as_ref().map(|e| (&e.stage, e.change)) {
         Some((RelatedStage::Sending(_), _)) => {
             Some(" 送信中…  Ctrl+C 終了（結果は分からなくなります）")
@@ -2351,7 +2432,14 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         }
         _ => None,
     };
-    if let Some(keys) = related_keys {
+    let delete_keys = match state.attachment_delete.as_ref().map(|d| &d.stage) {
+        Some(AttachmentDeleteStage::Sending(_)) => {
+            Some(" 送信中…  Ctrl+C 終了（結果は分からなくなります）")
+        }
+        Some(AttachmentDeleteStage::Done(_)) => Some(" Esc 閉じる  Ctrl+C 終了"),
+        _ => None,
+    };
+    if let Some(keys) = checklist_keys.or(related_keys).or(delete_keys) {
         frame.render_widget(Line::raw(keys), area);
         return;
     }
@@ -2398,6 +2486,17 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
                 _ => " 文字を入力  Enter 探す  Esc 取消  Ctrl+C 終了",
             },
         ),
+        (None, _) if state.attachment_delete.is_some() => {
+            Line::raw(" y 送信  n/Esc 取消  Ctrl+C 終了")
+        }
+        (None, _)
+            if state
+                .links
+                .as_ref()
+                .is_some_and(|p| p.tab == LinkTab::Attachments) =>
+        {
+            Line::raw(" ↑↓選択 []タブ dダウンロード x削除 Esc閉じる Ctrl+C終了")
+        }
         (None, _) if state.links.is_some() => {
             let attachment = state.links.as_ref().is_some_and(|p| {
                 p.tab == LinkTab::Links
@@ -2497,9 +2596,9 @@ mod tests {
     use crate::attachment::LocalFile;
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
-        Attachment, Candidate, ChildIssueSummary, CommentPage, CreateCandidates, CreateOptions,
-        DetailTarget, Effect, HelpKey, IssuePage, IssueRow, Msg, NewIssue, Project, Resolved,
-        Startup, UpdateOptions, WriteFailure, description_diff,
+        Candidate, ChildIssueSummary, CommentPage, CreateCandidates, CreateOptions, DetailTarget,
+        Effect, HelpKey, IssuePage, IssueRow, Msg, NewIssue, Project, Resolved, Startup,
+        UpdateOptions, WriteFailure, description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -3558,6 +3657,7 @@ mod tests {
             id: 21,
             name: "a.png".to_string(),
             size: 10,
+            ..Attachment::default()
         }];
         let picker = Picker::halfblocks();
         let font = picker.font_size();
@@ -4399,7 +4499,10 @@ mod tests {
         press(&mut state, KeyCode::Char('l'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         // 左の罫線の桁には本文の全角の文字が重なることがあるので、罫線の後ろから比べる。
-        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
+        assert!(
+            screen.contains(" リンク - 親子 - 関連 - 添付 ─"),
+            "{screen}"
+        );
         assert!(
             screen.contains("> 改行 入り\\u{1b} (https://example.com/a)  "),
             "{screen}"
@@ -4418,7 +4521,7 @@ mod tests {
         let popup_rows = |screen: &str| -> Vec<String> {
             screen
                 .lines()
-                .skip_while(|l| !l.contains(" リンク - 親子 - 関連 "))
+                .skip_while(|l| !l.contains(" リンク - 親子 - 関連 - 添付 "))
                 .take(4)
                 .map(str::to_string)
                 .collect()
@@ -4438,6 +4541,7 @@ mod tests {
             id: 21,
             name: "a\u{1b}.png".to_string(),
             size: 10,
+            ..Attachment::default()
         }];
         press(&mut state, KeyCode::Char('l'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
@@ -4494,7 +4598,10 @@ mod tests {
         let mut state = state_with_detail(true, "リンクなし");
         press(&mut state, KeyCode::Char('l'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
-        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
+        assert!(
+            screen.contains(" リンク - 親子 - 関連 - 添付 ─"),
+            "{screen}"
+        );
         assert!(screen.contains("│  ありません "), "{screen}");
         // 今のタブの名前だけを反転する。
         let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
@@ -4513,8 +4620,10 @@ mod tests {
         assert!(reversed("リンク"));
         assert!(!reversed("親子"));
         assert!(!reversed("関連"));
+        assert!(!reversed("添付"));
 
         // 届く前は取得中、失敗は取得できませんでした、空はありません。
+        press(&mut state, KeyCode::Char('['));
         press(&mut state, KeyCode::Char('['));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│  取得中 "), "{screen}");
@@ -4611,12 +4720,18 @@ mod tests {
         press(&mut state, KeyCode::Char('l'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         // 家系が出るまではタブ名は「親子」だけ。
-        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
+        assert!(
+            screen.contains(" リンク - 親子 - 関連 - 添付 ─"),
+            "{screen}"
+        );
         press(&mut state, KeyCode::Char(']'));
         let buffer = draw_buffer(&state, MIN_WIDTH, MIN_HEIGHT, true);
         let screen = buffer_text(&buffer);
         // タブ名に最上位を除く完了数/総数。
-        assert!(screen.contains(" リンク - 親子 1/3 - 関連 ─"), "{screen}");
+        assert!(
+            screen.contains(" リンク - 親子 1/3 - 関連 - 添付 ─"),
+            "{screen}"
+        );
         // 選択の記号の右の 2 桁に、開いている課題の印（他の行は空白 2 つ）。字下げは 1 段 2 桁。
         // カーソルは開いている課題の行。並びは期限日の昇順、同日は番号の数値順、期限日なしは末尾。
         // ポップアップの中の行（本文の枠の内側の、ポップアップの左の枠から）。
@@ -4651,7 +4766,10 @@ mod tests {
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│> BBB-1 "), "{screen}");
         // 家系はタブを変えても持ち、タブ名の数も出したまま。
-        assert!(screen.contains(" リンク - 親子 1/3 - 関連 ─"), "{screen}");
+        assert!(
+            screen.contains(" リンク - 親子 1/3 - 関連 - 添付 ─"),
+            "{screen}"
+        );
     }
 
     #[test]
@@ -4712,6 +4830,7 @@ mod tests {
             }]),
         };
         press(&mut state, KeyCode::Char('l'));
+        press(&mut state, KeyCode::Char('['));
         press(&mut state, KeyCode::Char('['));
         // 関連のタブだけ a と d を案内する（100 列に収まる）。
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
@@ -4829,6 +4948,7 @@ mod tests {
         };
         press(&mut state, KeyCode::Char('l'));
         press(&mut state, KeyCode::Char('['));
+        press(&mut state, KeyCode::Char('['));
         press(&mut state, KeyCode::Char('d'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains(" 関連課題の解除 AAA-1 "), "{screen}");
@@ -4841,6 +4961,131 @@ mod tests {
         );
     }
 
+    /// 詳細に添付 `attachments` を持たせ、添付のタブを出した状態。
+    fn state_with_attachments_tab(attachments: Vec<Attachment>) -> State {
+        let mut state = state_with_detail(true, "リンクなし");
+        state.detail.shown.as_mut().unwrap().attachments = attachments;
+        press(&mut state, KeyCode::Char('l'));
+        press(&mut state, KeyCode::Char('['));
+        state
+    }
+
+    #[test]
+    fn attachments_tab_lists_aligned_sanitized_rows_with_its_own_keys() {
+        let mut state = state_with_attachments_tab(vec![
+            Attachment {
+                id: 21,
+                name: "図 a\u{1b}.png".to_string(),
+                size: 2048,
+                created_user: "作成\u{1b}者".to_string(),
+                // JST では翌日。
+                created: "2026-12-01T15:00:00Z".to_string(),
+            },
+            Attachment {
+                id: 22,
+                name: "b.txt".to_string(),
+                size: 12,
+                ..Attachment::default()
+            },
+        ]);
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(
+            screen.contains("│> 図 a\\u{1b}.png    2.0 KB 作成\\u{1b… 2026-12-02 "),
+            "{screen}"
+        );
+        assert!(
+            screen.contains("│  b.txt               12 B -          -          "),
+            "{screen}"
+        );
+        // Enter を案内しない。
+        let footer = footer_line(&screen);
+        assert_eq!(
+            footer,
+            " ↑↓選択 []タブ dダウンロード x削除 Esc閉じる Ctrl+C終了"
+        );
+        // 長い名前は末尾を … にし、右の列は枠の中に残る（最小の端末）。
+        let detail = state.detail.shown.as_mut().unwrap();
+        detail.attachments[1].name = format!("{}.txt", "長".repeat(100));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(
+            screen.contains("長…       12 B -          -         │"),
+            "{screen}"
+        );
+        assert!(screen.contains(" 2026-12-02│"), "{screen}");
+    }
+
+    #[test]
+    fn attachments_tab_tells_loading_failed_and_empty_apart() {
+        let mut state = state_with_attachments_tab(Vec::new());
+        let message = |state: &State| {
+            let screen = sized_screen(state, MIN_WIDTH, MIN_HEIGHT);
+            ["ありません", "取得中", "取得できませんでした"]
+                .into_iter()
+                .find(|m| screen.contains(&format!("│  {m} ")))
+        };
+        assert_eq!(message(&state), Some("ありません"));
+        // 詳細が届く前（コメントだけ先に届いて開いたとき）と、取得に失敗したとき。
+        state.detail.shown = None;
+        state.detail.pending = Some(DetailTarget {
+            generation: 99,
+            key: "AAA-1".to_string(),
+        });
+        assert_eq!(message(&state), Some("取得中"));
+        state.detail.pending = None;
+        assert_eq!(message(&state), Some("取得できませんでした"));
+    }
+
+    #[test]
+    fn attachment_delete_popup_walks_through_confirm_sending_and_result() {
+        let name = format!("{}\u{1b}終.txt", "長".repeat(60));
+        let mut state = state_with_attachments_tab(vec![Attachment {
+            id: 21,
+            name,
+            size: 12,
+            created_user: "作成者".to_string(),
+            created: "2026-12-01T00:00:00Z".to_string(),
+        }]);
+        press(&mut state, KeyCode::Char('x'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains(" 添付ファイルの削除 AAA-1 "), "{screen}");
+        assert!(screen.contains("次の添付ファイルを削除します:"), "{screen}");
+        // 長い名前は省略せずに折り返す。
+        assert!(screen.contains("長\\u{1b}終.txt"), "{screen}");
+        assert!(screen.contains("12 B  作成者  2026-12-01"), "{screen}");
+        assert!(screen.contains("y で送信、n で戻る"), "{screen}");
+        assert_eq!(footer_line(&screen), " y 送信  n/Esc 取消  Ctrl+C 終了");
+
+        press(&mut state, KeyCode::Char('y'));
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(screen.contains("│送信中…"), "{screen}");
+        assert_eq!(
+            footer_line(&screen),
+            " 送信中…  Ctrl+C 終了（結果は分からなくなります）"
+        );
+        let Some(AttachmentDeleteStage::Sending(generation)) =
+            state.attachment_delete.as_ref().map(|d| d.stage.clone())
+        else {
+            panic!();
+        };
+        state.update(Msg::AttachmentDeleted {
+            generation,
+            result: Err(WriteFailure {
+                message: "通信エラー: x".to_string(),
+                write: Write::Unknown,
+            }),
+        });
+        let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+        assert!(
+            screen.contains("通信エラー: x（書込み: 結果不明"),
+            "{screen}"
+        );
+        assert!(
+            screen.contains("再送せず、Backlog で確認してください"),
+            "{screen}"
+        );
+        assert_eq!(footer_line(&screen), " Esc 閉じる  Ctrl+C 終了");
+    }
+
     #[test]
     fn family_tab_shows_loading_until_the_family_arrives_and_failed_after_a_failure() {
         let mut state = state_with_detail(true, "リンクなし");
@@ -4848,11 +5093,17 @@ mod tests {
         press(&mut state, KeyCode::Char(']'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│  取得中 "), "{screen}");
-        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
+        assert!(
+            screen.contains(" リンク - 親子 - 関連 - 添付 ─"),
+            "{screen}"
+        );
         state.detail.relations.children = Fetched::Failed;
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│  取得できませんでした "), "{screen}");
-        assert!(screen.contains(" リンク - 親子 - 関連 ─"), "{screen}");
+        assert!(
+            screen.contains(" リンク - 親子 - 関連 - 添付 ─"),
+            "{screen}"
+        );
     }
 
     /// リンクのポップアップの枠の上と下の行（画面の行の位置）。
@@ -4860,7 +5111,7 @@ mod tests {
         let lines: Vec<&str> = screen.lines().collect();
         let top = lines
             .iter()
-            .position(|l| l.contains(" リンク - 親子 - 関連 "))
+            .position(|l| l.contains(" リンク - 親子 - 関連 - 添付 "))
             .expect(screen);
         // 本文の枠の内側（2 桁目）から始まる、ポップアップの下の枠。
         let bottom = lines
@@ -4882,6 +5133,7 @@ mod tests {
         let links = link_popup_border_rows(&screen);
         // 本文の高さ（20 行以上）に関わらず 20 行。
         assert_eq!(links.1 - links.0 + 1, 20, "{screen}");
+        press(&mut state, KeyCode::Char('['));
         press(&mut state, KeyCode::Char('['));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│  取得中 "), "{screen}");
@@ -4906,6 +5158,7 @@ mod tests {
     fn link_popup_shows_position_and_total_on_the_bottom_border_only_when_rows_overflow() {
         let mut state = state_with_detail(true, "リンクなし");
         press(&mut state, KeyCode::Char('l'));
+        press(&mut state, KeyCode::Char('['));
         press(&mut state, KeyCode::Char('['));
         let row = state.issue_list.as_ref().unwrap().pages[&0].issues[0].clone();
         state.detail.relations.related = Fetched::Loaded(
@@ -4949,12 +5202,15 @@ mod tests {
     }
 
     #[test]
-    fn help_describes_l_as_links_family_and_related() {
+    fn help_describes_l_as_links_family_related_and_attachments() {
         let l = help_keys(Focus::Detail)
             .into_iter()
             .find(|k| k.code == KeyCode::Char('l'))
             .unwrap();
-        assert_eq!(l.description, "リンク・親子・関連のポップアップを開く");
+        assert_eq!(
+            l.description,
+            "リンク・親子・関連・添付のポップアップを開く"
+        );
     }
 
     #[test]
