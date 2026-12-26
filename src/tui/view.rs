@@ -2495,7 +2495,15 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
                 .as_ref()
                 .is_some_and(|p| p.tab == LinkTab::Attachments) =>
         {
-            Line::raw(" ↑↓選択 []タブ dダウンロード x削除 Esc閉じる Ctrl+C終了")
+            // `a` の行き先は、`l` を押したときのフォーカスで変わる。
+            let add = if state.focus == Focus::Comments {
+                "aコメントで追加"
+            } else {
+                "a本文に追加"
+            };
+            Line::raw(format!(
+                " ↑↓選択 []タブ {add} dダウンロード x削除 Esc閉じる Ctrl+C終了"
+            ))
         }
         (None, _) if state.links.is_some() => {
             let attachment = state.links.as_ref().is_some_and(|p| {
@@ -5001,8 +5009,15 @@ mod tests {
         let footer = footer_line(&screen);
         assert_eq!(
             footer,
-            " ↑↓選択 []タブ dダウンロード x削除 Esc閉じる Ctrl+C終了"
+            " ↑↓選択 []タブ a本文に追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"
         );
+        // コメントのフォーカスでは、`a` の行き先だけが変わる。
+        state.focus = Focus::Comments;
+        assert_eq!(
+            footer_line(&sized_screen(&state, MIN_WIDTH, MIN_HEIGHT)),
+            " ↑↓選択 []タブ aコメントで追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"
+        );
+        state.focus = Focus::Detail;
         // 長い名前は末尾を … にし、右の列は枠の中に残る（最小の端末）。
         let detail = state.detail.shown.as_mut().unwrap();
         detail.attachments[1].name = format!("{}.txt", "長".repeat(100));

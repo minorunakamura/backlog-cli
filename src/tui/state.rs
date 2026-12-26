@@ -4084,6 +4084,7 @@ impl State {
 
     /// `l` のポップアップのキー。`[` `]` でタブを巡回し（選択は先頭へ）、親子と関連の行の `Enter` は本文の課題の
     /// リンクと同じ経路でたどる（開いている課題自身の行は何もしない）。添付のタブの `Enter` は何もしない。
+    /// `a` は、親子・関連・添付のタブで、それぞれ子課題・関連課題・添付を追加する。
     /// `d` は、リンクのタブの添付の画像の行と添付のタブでは保存、関連のタブでは解除。
     fn on_links_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(rows) = self.links.as_ref().map(|p| self.link_popup_rows(p)) else {
@@ -4123,6 +4124,9 @@ impl State {
                 return self.open_add_child(cursor);
             }
             KeyCode::Char('a') if popup.tab == LinkTab::Related => return self.open_add_related(),
+            KeyCode::Char('a') if popup.tab == LinkTab::Attachments => {
+                return self.open_add_attachment();
+            }
             KeyCode::Char('d') if popup.tab == LinkTab::Related => {
                 let cursor = popup.cursor;
                 return self.open_remove_related(cursor);
@@ -4539,6 +4543,25 @@ impl State {
             }
         }
         self.refresh_detail()
+    }
+
+    /// 添付のタブの `a`: 詳細のフォーカスなら課題の更新、コメントのフォーカスならコメントの追加のフォームを、添付の欄を
+    /// 選んだ状態で開く。タブは開いたままなので、フォームを閉じると添付のタブに戻る。
+    fn open_add_attachment(&mut self) -> Vec<Effect> {
+        if self.follow.is_some() {
+            self.notice = Some("取得中です".to_string());
+            return Vec::new();
+        }
+        self.error = None;
+        let effects = if self.focus == Focus::Comments {
+            self.open_add_comment()
+        } else {
+            self.open_update()
+        };
+        if let Some(form) = self.create.as_mut() {
+            form.field = CreateField::Attachments;
+        }
+        effects
     }
 
     /// 添付のタブの `x`: 選んだ添付の削除の確認を開く。行のない状態（取得中・失敗・ありません）では何もしない。
@@ -8737,16 +8760,13 @@ mod tests {
         assert_eq!(state.update(char_key('a')), Vec::new());
         assert!(state.create.is_none());
         assert_eq!(state.notice, None);
-        // リンクと添付のタブ（子を持つ子がないので、家系は親・子から組み立てる）。
+        // リンクのタブ（子を持つ子がないので、家系は親・子から組み立てる）。
         relations_loaded(&mut state, top_family(Vec::new()).0);
-        for tab in ['[', '['] {
-            state.update(char_key(tab));
-            assert_eq!(state.update(char_key('a')), Vec::new());
-            assert!(state.create.is_none());
-            assert!(state.links.is_some());
-        }
+        state.update(char_key('['));
+        assert_eq!(state.update(char_key('a')), Vec::new());
+        assert!(state.create.is_none());
+        assert!(state.links.is_some());
         // 課題一覧のプロジェクトが未解決。
-        state.update(char_key(']'));
         state.update(char_key(']'));
         assert_eq!(family_rows(&state).len(), 2);
         state.issue_list.as_mut().unwrap().resolved = None;
@@ -9348,12 +9368,10 @@ mod tests {
                 state.attachment_rows(),
                 Fetched::Loaded(attachments_of(&["a.png", "b.txt"]).as_slice())
             );
-            // Enter と、このタブにないキーは何もしない。
+            // Enter は何もしない。
             let before = state.links.clone();
             assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
-            assert_eq!(state.update(char_key('a')), Vec::new());
             assert_eq!(state.links, before);
-            assert!(state.create.is_none() && state.related_edit.is_none());
             // 画像以外も保存でき、ポップアップは開いたまま。
             state.update(char_key('j'));
             assert_eq!(
@@ -9399,12 +9417,93 @@ mod tests {
     }
 
     #[test]
-    fn attachment_delete_is_refused_while_following_an_issue() {
-        let mut state = with_attachments_tab();
-        state.follow_issue("AAA-2".to_string(), false);
-        assert_eq!(state.update(char_key('x')), Vec::new());
-        assert!(state.attachment_delete.is_none());
-        assert_eq!(state.notice.as_deref(), Some("取得中です"));
+    fn attachment_add_and_delete_are_refused_while_following_an_issue() {
+        for c in ['a', 'x'] {
+            let mut state = with_attachments_tab();
+            state.follow_issue("AAA-2".to_string(), false);
+            assert_eq!(state.update(char_key(c)), Vec::new());
+            assert!(state.create.is_none() && state.attachment_delete.is_none());
+            assert_eq!(state.notice.as_deref(), Some("取得中です"));
+        }
+    }
+
+    #[test]
+    fn attachment_add_opens_the_form_of_the_focus_and_returns_to_the_refreshed_tab() {
+        for (focus, target) in [
+            (Focus::Detail, FormTarget::Update("AAA-1".to_string())),
+            (Focus::Comments, FormTarget::AddComment("AAA-1".to_string())),
+        ] {
+            // 添付が 1 件もない課題。
+            let mut state = with_attachments_tab();
+            state.detail.shown.as_mut().unwrap().attachments.clear();
+            if focus == Focus::Comments {
+                state.update(key(KeyCode::Esc));
+                state.update(key(KeyCode::Tab));
+                state.update(char_key('l'));
+            }
+            assert_eq!(state.focus, focus);
+            let open = |state: &mut State| {
+                let effects = state.update(char_key('a'));
+                let [Effect::FetchUpdateOptions { generation, key }] = effects.as_slice() else {
+                    panic!("{effects:?}");
+                };
+                assert_eq!(key, "AAA-1");
+                // 候補が届いた後も添付の欄を選んだまま。
+                load_update_values(state, *generation);
+                let form = state.create.as_ref().unwrap();
+                assert_eq!(
+                    (&form.target, form.field),
+                    (&target, CreateField::Attachments)
+                );
+            };
+            let assert_on_tab = |state: &State| {
+                assert!(state.create.is_none());
+                assert_eq!(
+                    state.links.as_ref().map(|p| p.tab),
+                    Some(LinkTab::Attachments)
+                );
+            };
+            // 取り消すと添付のタブに戻る。
+            state.error = Some("前の失敗".to_string());
+            open(&mut state);
+            assert_eq!(state.error, None);
+            state.update(key(KeyCode::Esc));
+            assert_on_tab(&state);
+
+            // 送った後は詳細とコメントを取り直し、結果を閉じると新しい添付が一覧に出る。
+            open(&mut state);
+            attach(&mut state, &["new.png"]);
+            state.update(key(KeyCode::Enter));
+            let effects = state.update(char_key('y'));
+            let result = Ok("AAA-1".to_string());
+            let written = match (focus, effects.as_slice()) {
+                (Focus::Detail, &[Effect::UpdateIssue { generation, .. }]) => {
+                    Msg::IssueUpdated { generation, result }
+                }
+                (Focus::Comments, &[Effect::AddComment { generation, .. }]) => {
+                    Msg::CommentWritten { generation, result }
+                }
+                _ => panic!("{effects:?}"),
+            };
+            let effects = state.update(written);
+            let at = effects
+                .iter()
+                .position(|e| matches!(e, Effect::FetchIssueDetail { .. }))
+                .expect("詳細を取り直す");
+            assert_refreshes_detail_and_comments(&effects[at..]);
+            state.update(key(KeyCode::Esc));
+            assert_on_tab(&state);
+            let mut shown = detail("AAA-1");
+            shown.attachments = attachments_of(&["new.png"]);
+            state.update(Msg::IssueDetailLoaded {
+                target: detail_target_of(&effects[at..]),
+                result: Ok(shown),
+            });
+            assert_eq!(
+                state.attachment_rows(),
+                Fetched::Loaded(attachments_of(&["new.png"]).as_slice())
+            );
+        }
     }
 
     #[test]
