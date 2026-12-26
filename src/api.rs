@@ -1,14 +1,23 @@
 //! Backlog REST API v2 の client（読取りと書込み）。
 
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
 use ureq::Agent;
+use ureq::unversioned::multipart::{Form, Part};
 
 use crate::{Error, ErrorKind, Write};
 
 /// 1回の要求の時間切れ。
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// 添付のファイルの送信の全体の時間切れ。50 MiB の送信に約 46 秒かかるので、他の要求より長くする。
+const FILE_TIMEOUT: Duration = Duration::from_secs(600);
+/// 添付のファイルの送信で、接続を待つ時間。
+const FILE_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// 添付のファイルの送信で、読み書きが止まったと判断する時間。
+const FILE_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct Client {
     agent: Agent,
@@ -84,6 +93,43 @@ impl Client {
             .header("Backlog-API-Key", &self.api_key)
             .call();
         written_json(response, 200)
+    }
+
+    /// 添付のファイルを `name` の名前で送り、`attachmentId[]` に渡す ID を返す。成功は 200。
+    /// 失敗しても課題とコメントは変わらないので、書込みの結果は常に未実施。
+    pub fn upload_attachment(&self, path: &Path, name: &str) -> Result<u64, Error> {
+        self.send_file(path, name).map_err(|mut err| {
+            err.write = Some(Write::NotPerformed);
+            err
+        })
+    }
+
+    fn send_file(&self, path: &Path, name: &str) -> Result<u64, Error> {
+        // ureq は filename をエスケープしない。
+        let part = Part::file(path)
+            .map_err(|e| {
+                Error::input(format!(
+                    "添付するファイル {} を読めません: {e}",
+                    path.display()
+                ))
+            })?
+            .file_name(&name.replace('"', "\\\""));
+        let response = self
+            .agent
+            .post(format!("{}/space/attachment", self.base_url))
+            .config()
+            .timeout_global(Some(FILE_TIMEOUT))
+            .timeout_connect(Some(FILE_CONNECT_TIMEOUT))
+            .timeout_per_read(Some(FILE_STALL_TIMEOUT))
+            .timeout_per_write(Some(FILE_STALL_TIMEOUT))
+            .build()
+            .header("Backlog-API-Key", &self.api_key)
+            .send(Form::new().part("file", part))
+            .map_err(|e| Error::network(format!("{name} を送れませんでした: {e}")))?;
+        read_json(response, |status| status == 200)?
+            .get("id")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| Error::network("Backlog の添付の送信の応答に id がありません"))
     }
 
     /// 課題の更新。`PATCH` で form を送り、成功は 200。失敗には書込みの結果（`write`）が付く。
@@ -229,8 +275,10 @@ mod tests {
         (url, count)
     }
 
-    fn read_request(stream: &mut TcpStream) {
+    /// 要求を Content-Length まで読む。返り値はヘッダーと本体。
+    fn read_request(stream: &mut TcpStream) -> (String, Vec<u8>) {
         let mut reader = BufReader::new(stream);
+        let mut head = String::new();
         let mut length = 0;
         loop {
             let mut line = String::new();
@@ -243,9 +291,11 @@ mod tests {
             {
                 length = value.trim().parse().unwrap();
             }
+            head.push_str(&line);
         }
         let mut body = vec![0; length];
         reader.read_exact(&mut body).unwrap();
+        (head, body)
     }
 
     fn respond(stream: &mut TcpStream, head: &str, body: &str) {
@@ -431,6 +481,60 @@ mod tests {
         );
         assert_eq!(err.write, Some(Write::NotPerformed));
         assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn upload_attachment_sends_the_file_with_an_escaped_name() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&mut stream);
+            respond(&mut stream, "200 OK", r#"{"id":5}"#);
+            request
+        });
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(b"\x00png\r\nbytes").unwrap();
+        let id = Client::new(url, "key", TIMEOUT)
+            .upload_attachment(file.path(), "図 \"1\".png")
+            .unwrap();
+        assert_eq!(id, 5);
+        let (head, body) = server.join().unwrap();
+        assert!(head.starts_with("POST /space/attachment HTTP/1.1\r\n"));
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("\r\nbacklog-api-key: key\r\n")
+        );
+        let boundary = head
+            .split_once("boundary=")
+            .and_then(|(_, rest)| rest.split_once("\r\n"))
+            .unwrap()
+            .0;
+        assert_eq!(
+            String::from_utf8(body).unwrap(),
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"図 \\\"1\\\".png\"\r\n\r\n\0png\r\nbytes\r\n--{boundary}--\r\n"
+            )
+        );
+    }
+
+    #[test]
+    fn upload_attachment_failures_are_always_not_performed() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let replies: [fn(&mut TcpStream); 4] = [
+            |s| respond(s, "400 Bad Request", "{}"),
+            |s| respond(s, "500 Internal Server Error", "{}"),
+            |s| s.shutdown(std::net::Shutdown::Both).unwrap(),
+            |s| respond(s, "200 OK", "not json"),
+        ];
+        for reply in replies {
+            let (url, count) = serve(reply);
+            let err = Client::new(url, "key", TIMEOUT)
+                .upload_attachment(file.path(), "a.txt")
+                .unwrap_err();
+            assert_eq!(err.write, Some(Write::NotPerformed), "{}", err.message);
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+        }
     }
 
     #[test]

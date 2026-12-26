@@ -12,6 +12,7 @@ use tui_input::{Input, InputRequest};
 use ratatui_image::sliced::SlicedProtocol;
 
 use super::markdown::{body_links, body_tasks, standalone_images, toggled_body};
+use crate::attachment::is_image;
 use crate::config::IssueCreateSettings;
 use crate::resolve::resolve_id;
 use crate::sanitize::sanitize;
@@ -1071,14 +1072,9 @@ const BODY_IMAGE_MAX_SIZE: u64 = 10 * 1024 * 1024;
 /// （`bin/bl.rs` の decode 済みの画像も同じ規則）。
 pub const BODY_IMAGE_CACHE_LIMIT: usize = 16;
 
-/// 本文の中に出せる形式と大きさの添付か（拡張子は大文字と小文字を区別しない）。
+/// 本文の中に出せる形式と大きさの添付か。
 fn is_body_image(attachment: &Attachment) -> bool {
-    let extension = attachment
-        .name
-        .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase());
-    matches!(extension.as_deref(), Some("png" | "jpg" | "jpeg" | "gif"))
-        && attachment.size <= BODY_IMAGE_MAX_SIZE
+    is_image(&attachment.name) && attachment.size <= BODY_IMAGE_MAX_SIZE
 }
 
 /// 端末向けに変換した画像（`ratatui-image` の `SlicedProtocol`）。

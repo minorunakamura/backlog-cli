@@ -1,7 +1,9 @@
 use std::io::Read;
+use std::path::Path;
 use std::process::ExitCode;
 
 use backlog_cli::api::{self, Client};
+use backlog_cli::attachment;
 use backlog_cli::config;
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::sanitize::{narrow_users, sanitize};
@@ -95,7 +97,7 @@ enum CommentCommand {
     /// コメントの詳細
     View(CommentViewArgs),
     /// コメントの追加。状態・担当者・完了理由の変更があれば課題の更新の1回で送る
-    Add(CommentAddArgs),
+    Add(Box<CommentAddArgs>),
     /// 自分のコメントの本文の更新
     Update(CommentUpdateArgs),
 }
@@ -240,6 +242,9 @@ struct IssueFieldArgs {
     /// マイルストーンの ID（反復可。更新では指定した集合に置き換える）
     #[arg(long)]
     milestone_id: Vec<u64>,
+    /// 添付するファイル（反復可）。Markdown のプロジェクトでは、本文が参照していない画像の記述を本文の末尾に足す
+    #[arg(long, value_name = "パス")]
+    attach: Vec<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -269,6 +274,9 @@ struct CommentAddArgs {
     /// 解除する項目（反復可）
     #[arg(long, value_enum)]
     clear: Vec<CommentClear>,
+    /// 添付するファイル（反復可）。Markdown のプロジェクトでは、本文が参照していない画像の記述を本文の末尾に足す
+    #[arg(long, value_name = "パス")]
+    attach: Vec<String>,
 }
 
 /// コメント追加で解除できる項目。
@@ -610,6 +618,7 @@ fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
     non_empty("--title", Some(&args.title))?;
     non_empty("--parent", args.parent.as_ref())?;
     check_fields(f)?;
+    let file_names = check_attachments(&f.attach)?;
     let body = read_body(&f.body, ISSUE_BODY_EMPTY)?;
     let mut issue_type = f.issue_type.clone();
     let mut priority = f.priority.clone();
@@ -658,17 +667,18 @@ fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
 
     let client = connect(cli)?;
     let segment = api::path_segment(&project);
-    let project_id = get_id(
-        &client,
-        &format!("/projects/{segment}"),
-        "id",
-        "プロジェクト",
-    )?;
+    let project = client.get(&format!("/projects/{segment}"))?;
+    let project_id = number(&project, "id", "プロジェクト")?;
+    let attachments = Attachments {
+        paths: &f.attach,
+        names: attachment::send_names(&file_names, &[])?,
+        markdown: is_markdown(&project),
+    };
     let mut form = vec![
         ("projectId", project_id.to_string()),
         ("summary", args.title.clone()),
     ];
-    if let Some(body) = body {
+    if let Some(body) = attachments.add_references(body) {
         form.push(("description", body));
     }
     let names = Names {
@@ -710,12 +720,14 @@ fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
         };
         form.push(("parentIssueId", parent_id));
     }
+    attachments.upload(&client, &mut form)?;
     let mut issue = client.post_form("/issues", &form)?;
     print_written(cli, &mut issue, print_issue);
     Ok(())
 }
 
-/// 課題の部分更新。指定した項目だけを `PATCH /issues/:key` の1回で送る。現在の値は取得しない。
+/// 課題の部分更新。指定した項目だけを `PATCH /issues/:key` の1回で送る。現在の値は、`--attach` の画像の記述を今の本文に
+/// 足すときのほかは取得しない。
 fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
     let f = &args.fields;
     let segment = issue_segment(&args.issue)?;
@@ -753,26 +765,31 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
         || f.priority_id.is_some()
         || args.state.has_status()
         || !args.clear.is_empty()
+        || !f.attach.is_empty()
         || conflicts.iter().any(|(_, _, specified)| *specified);
     if !specified {
         return Err(Error::input(
-            "更新する項目が指定されていません。変更する項目のフラグか --clear を指定してください",
+            "更新する項目が指定されていません。変更する項目のフラグか --clear か --attach を指定してください",
         ));
     }
-    let body = read_body(&f.body, ISSUE_BODY_EMPTY)?;
+    let file_names = check_attachments(&f.attach)?;
+    let body = if clears(Clear::Body) {
+        Some(String::new())
+    } else {
+        read_body(&f.body, ISSUE_BODY_EMPTY)?
+    };
 
     let client = connect(cli)?;
     let needs_project = f.issue_type.is_some()
         || args.state.status.is_some()
         || f.assignee.as_deref().is_some_and(|a| a != SELF_ASSIGNEE)
         || !f.milestone.is_empty();
-    let names = Names::for_issue(&client, &segment, needs_project)?;
+    let path = format!("/issues/{segment}");
+    let issue = get_if(&client, &path, needs_project || !f.attach.is_empty())?;
+    let names = Names::for_issue(&client, issue.as_ref())?;
     let mut form = Vec::new();
     if let Some(title) = &args.title {
         form.push(("summary", title.clone()));
-    }
-    if let Some(body) = body {
-        form.push(("description", body));
     }
     if let Some(id) = match (&f.issue_type, f.issue_type_id) {
         (Some(name), _) => Some(names.project_list("issueTypes", name, "--issue-type", "種別")?),
@@ -803,19 +820,41 @@ fn run_update(cli: &Cli, args: &IssueUpdateArgs) -> Result<(), Error> {
         (Clear::StartDate, "startDate"),
         (Clear::DueDate, "dueDate"),
         (Clear::Milestones, "milestoneId[]"),
-        (Clear::Body, "description"),
     ] {
         if clears(clear) {
             form.push((key, String::new()));
         }
     }
-    let mut issue = client.patch_form(&format!("/issues/{segment}"), &form)?;
+    let attachments = Attachments::for_issue(&names, &f.attach, &file_names, issue.as_ref())?;
+    attachments.upload(&client, &mut form)?;
+    if body.is_some() {
+        if let Some(body) = attachments.add_references(body) {
+            form.push(("description", body));
+        }
+    } else if attachments.has_references() {
+        // 他の人の変更を消す隙間を短くするため、今の本文はファイルの送信の後に取得する。
+        let current = match client.get(&path)?.get("description") {
+            Some(Value::String(body)) => body.clone(),
+            Some(Value::Null) => String::new(),
+            _ => {
+                return Err(Error::network(
+                    "Backlog の課題の応答に description がありません",
+                ));
+            }
+        };
+        let body = attachment::with_image_references(&current, &attachments.names);
+        if body != current {
+            form.push(("description", body));
+        }
+    }
+    let mut issue = client.patch_form(&path, &form)?;
     print_written(cli, &mut issue, print_issue);
     Ok(())
 }
 
 /// コメントの追加。本文だけなら `POST /issues/:key/comments`、状態・担当者・完了理由の変更（解除を含む）が
-/// あれば、本文と変更を `PATCH /issues/:key` の1回で送る（2回の書込みに分けない）。現在の値は取得しない。
+/// あれば、本文と変更を `PATCH /issues/:key` の1回で送る（2回の書込みに分けない）。本文も画像の記述もない添付だけの
+/// ときも、コメントの追加の API は本文が必須なので `PATCH` で送る。項目の現在の値は取得しない。
 fn run_comment_add(cli: &Cli, args: &CommentAddArgs) -> Result<(), Error> {
     let segment = issue_segment(&args.issue)?;
     args.body.check()?;
@@ -842,28 +881,21 @@ fn run_comment_add(cli: &Cli, args: &CommentAddArgs) -> Result<(), Error> {
         || args.state.has_resolution()
         || has_assignee
         || !args.clear.is_empty();
-    if !args.body.is_specified() && !has_change {
+    if !args.body.is_specified() && !has_change && args.attach.is_empty() {
         return Err(Error::input(
-            "本文も変更も指定されていません。--body/--body-file か、状態・担当者・完了理由のフラグか --clear を指定してください",
+            "本文も変更も添付も指定されていません。--body/--body-file か、状態・担当者・完了理由のフラグか --clear か --attach を指定してください",
         ));
     }
+    let file_names = check_attachments(&args.attach)?;
     let body = read_body(&args.body, COMMENT_BODY_EMPTY)?;
 
     let client = connect(cli)?;
-    if !has_change {
-        let body = body.expect("変更がないときは本文があることを送信前に確かめた");
-        let mut comment =
-            client.post_form(&format!("/issues/{segment}/comments"), &[("content", body)])?;
-        print_written(cli, &mut comment, print_comment);
-        return Ok(());
-    }
     let needs_project =
         args.state.status.is_some() || args.assignee.as_deref().is_some_and(|a| a != SELF_ASSIGNEE);
-    let names = Names::for_issue(&client, &segment, needs_project)?;
+    let path = format!("/issues/{segment}");
+    let issue = get_if(&client, &path, needs_project || !args.attach.is_empty())?;
+    let names = Names::for_issue(&client, issue.as_ref())?;
     let mut form = Vec::new();
-    if let Some(body) = body {
-        form.push(("comment", body));
-    }
     push_status_resolution(&mut form, &args.state, &names)?;
     if let Some(id) =
         names.optional_assignee(args.assignee.as_deref(), args.assignee_id, "--assignee")?
@@ -879,7 +911,19 @@ fn run_comment_add(cli: &Cli, args: &CommentAddArgs) -> Result<(), Error> {
             form.push((key, String::new()));
         }
     }
-    let mut issue = client.patch_form(&format!("/issues/{segment}"), &form)?;
+    let attachments = Attachments::for_issue(&names, &args.attach, &file_names, issue.as_ref())?;
+    let body = attachments.add_references(body);
+    attachments.upload(&client, &mut form)?;
+    if let Some(body) = body {
+        if !has_change {
+            form.push(("content", body));
+            let mut comment = client.post_form(&format!("{path}/comments"), &form)?;
+            print_written(cli, &mut comment, print_comment);
+            return Ok(());
+        }
+        form.push(("comment", body));
+    }
+    let mut issue = client.patch_form(&path, &form)?;
     print_written(cli, &mut issue, print_issue);
     Ok(())
 }
@@ -904,11 +948,103 @@ fn run_comment_update(cli: &Cli, args: &CommentUpdateArgs) -> Result<(), Error> 
 
 /// `path` の応答の数値 `key`。なければ、`what` の応答の形の誤りとして network エラー。
 fn get_id(client: &Client, path: &str, key: &str, what: &str) -> Result<u64, Error> {
-    client
-        .get(path)?
+    number(&client.get(path)?, key, what)
+}
+
+/// `response` の数値 `key`。なければ、`what` の応答の形の誤りとして network エラー。
+fn number(response: &Value, key: &str, what: &str) -> Result<u64, Error> {
+    response
         .get(key)
         .and_then(Value::as_u64)
         .ok_or_else(|| Error::network(format!("Backlog の{what}の応答に {key} がありません")))
+}
+
+/// `needed` のときだけ `path` を取得する。
+fn get_if(client: &Client, path: &str, needed: bool) -> Result<Option<Value>, Error> {
+    needed.then(|| client.get(path)).transpose()
+}
+
+/// `GET /projects/:p` の応答の文字の書式が Markdown か。
+fn is_markdown(project: &Value) -> bool {
+    project.get("textFormattingRule").and_then(Value::as_str) == Some("markdown")
+}
+
+/// `--attach` のファイルを送信の前に確かめ、ファイル名を返す。
+fn check_attachments(paths: &[String]) -> Result<Vec<String>, Error> {
+    let names = paths
+        .iter()
+        .map(|path| {
+            non_empty("--attach", Some(path))?;
+            attachment::check_file(Path::new(path))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    // 同じ送信の中の画像の重複は、課題の添付を取得する前に分かる。
+    attachment::send_names(&names, &[])?;
+    Ok(names)
+}
+
+/// `--attach` のファイル。
+struct Attachments<'a> {
+    paths: &'a [String],
+    /// 送る名前（`paths` と同じ順）。
+    names: Vec<String>,
+    /// 本文に画像の記述を足す書式か。
+    markdown: bool,
+}
+
+impl<'a> Attachments<'a> {
+    /// 課題に付けるとき。`issue` は取得した課題（添付の名前と重ならない名前にする）。書式は画像があるときだけ取得する。
+    fn for_issue(
+        names: &Names,
+        paths: &'a [String],
+        file_names: &[String],
+        issue: Option<&Value>,
+    ) -> Result<Self, Error> {
+        let existing: Vec<String> = issue
+            .and_then(|i| i.get("attachments"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|a| Some(a.get("name")?.as_str()?.to_string()))
+            .collect();
+        let send_names = attachment::send_names(file_names, &existing)?;
+        let markdown = send_names.iter().any(|name| attachment::is_image(name))
+            && is_markdown(
+                &names
+                    .client
+                    .get(&format!("/projects/{}", names.project()))?,
+            );
+        Ok(Attachments {
+            paths,
+            names: send_names,
+            markdown,
+        })
+    }
+
+    /// 本文が参照していなければ記述を足す画像があるか。
+    fn has_references(&self) -> bool {
+        self.markdown && self.names.iter().any(|name| attachment::is_image(name))
+    }
+
+    /// 送る本文に画像の記述を足す。本文がなければ記述だけの本文にする。
+    fn add_references(&self, body: Option<String>) -> Option<String> {
+        if !self.has_references() {
+            return body;
+        }
+        Some(attachment::with_image_references(
+            &body.unwrap_or_default(),
+            &self.names,
+        ))
+    }
+
+    /// ファイルを順に送り、ID を form に足す。1 つでも失敗したら残りを送らない。
+    fn upload(&self, client: &Client, form: &mut Vec<(&'static str, String)>) -> Result<(), Error> {
+        for (path, name) in self.paths.iter().zip(&self.names) {
+            let id = client.upload_attachment(Path::new(path), name)?;
+            form.push(("attachmentId[]", id.to_string()));
+        }
+        Ok(())
+    }
 }
 
 /// 名前の解決。必要な一覧だけを、そのときに取得する。`project` はプロジェクトの一覧のパスの区間。
@@ -918,23 +1054,23 @@ struct Names<'a> {
 }
 
 impl<'a> Names<'a> {
-    /// 課題を指定する操作の名前の解決。プロジェクトの一覧で解決する名前があるとき（`needs_project`）だけ、
-    /// 課題を取得してプロジェクトを得る。
-    fn for_issue(client: &'a Client, segment: &str, needs_project: bool) -> Result<Self, Error> {
-        let project = if needs_project {
-            let project_id = get_id(client, &format!("/issues/{segment}"), "projectId", "課題")?;
-            Some(project_id.to_string())
-        } else {
-            None
-        };
+    /// 課題を指定する操作の名前の解決。プロジェクトは、取得した課題 `issue`（要るときだけ取得する）から得る。
+    fn for_issue(client: &'a Client, issue: Option<&Value>) -> Result<Self, Error> {
+        let project = issue
+            .map(|issue| number(issue, "projectId", "課題"))
+            .transpose()?
+            .map(|id| id.to_string());
         Ok(Names { client, project })
     }
 
-    fn project_list(&self, list: &str, name: &str, source: &str, item: &str) -> Result<u64, Error> {
-        let project = self
-            .project
+    fn project(&self) -> &str {
+        self.project
             .as_deref()
-            .expect("プロジェクトの一覧で解決する名前があるときは、プロジェクトを得てある");
+            .expect("プロジェクトが要るときは、課題を取得してプロジェクトを得てある")
+    }
+
+    fn project_list(&self, list: &str, name: &str, source: &str, item: &str) -> Result<u64, Error> {
+        let project = self.project();
         resolve_id(
             &self.client.get(&format!("/projects/{project}/{list}"))?,
             name,

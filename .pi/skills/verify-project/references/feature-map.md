@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
-- 対象外（まだ節がない）: 配布物。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84 以降）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（まだ節がない）: 配布物。添付ファイルの一覧・ダウンロード・削除と、TUI のフォームからの添付（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -3018,3 +3018,149 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 関連は 1 組ずつ追加してすぐ解除し、最後に残さない。同じ相手の再追加は API がエラーにせず 200 を返す（設計書の「確認済みの事実」）ので、`bl` も断らない（新しい拒否条件は作らない）。
 - キーワードの検索は、作成の直後の課題と 1 文字の語では当たらないことがある（設計書の既知の制限）。W は準備の探索で実際に当たった課題と語を使う。
 - 結果不明・実施済み（結果の文を出して `Esc` で閉じるだけ、取り直す、再送しない）、未実施（下の行にエラーを出し、追加は結果の一覧、解除は関連のタブへ戻り、取り直さない）、探している間の `Esc` と古い応答を捨てること、探す要求の失敗、送信中のキーを受けないこと、空の入力は、実物で起こせないので自動テストが保証する: 判定は `tui::state::tests::is_issue_key_accepts_a_key_with_surrounding_spaces`、`is_issue_key_rejects_inputs_that_are_searched_as_keywords`。状態の遷移は `add_related_with_an_issue_key_fetches_that_issue_and_sends_once_after_confirming`、`add_related_with_a_keyword_searches_all_projects_and_lets_the_user_pick_a_row`、`add_related_refuses_the_opened_issue_itself_without_sending`、`add_related_input_steps_back_with_esc_and_ignores_an_empty_input`、`add_related_discards_stale_candidates_and_shows_a_lookup_failure_on_the_bottom_line`、`remove_related_confirms_the_selected_row_and_sends_delete_once`、`remove_related_does_nothing_without_rows`、`related_write_not_performed_shows_the_error_and_returns_to_editing_without_refreshing`、`related_write_unknown_or_performed_shows_the_result_refreshes_and_closes_only_with_esc`、`related_write_response_for_another_request_is_discarded`、`add_related_is_only_on_the_related_tab_and_pasting_goes_to_the_input`、`related_edit_is_refused_while_following_a_related_row`。描画は `tui::view::tests::related_tab_guides_a_and_d_and_the_add_popup_walks_through_input_results_confirm_and_result`、`related_tab_d_confirms_removal_of_the_selected_row`。書込みの結果の判定は `api::tests::post_expecting_200_is_performed_and_201_is_unknown`、`delete_200_returns_body`、`delete_404_is_not_performed_with_backlog_errors`。
+
+## Work Item #97: `bl-cli` の `--attach`
+
+- 担当: N・E・L・Z は Agent（Worker か Root が実行し、Root が照合する）。V（Web 画面の目視）はユーザー。Agent の確認で代替しない。
+- 入口: `bl-cli issue create`、`issue update`、`issue comment add`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: 有料プランのスペース（フリープランは 1 課題 1 個までで、複数の添付と同名を確かめられない）と、文字の書式が Markdown のプロジェクト。なければ BLOCKED。
+- 書込み: 1回の run で、課題の作成 2 件（A、B。失敗の再実行を含めて 3 件以内）、更新とコメント 8 回（12 回以内）、添付 13 個（15 個以内）、大きいファイル 1 回。件名は `[bl-verify] attach` で始める。他の課題とプロジェクトの設定は変更しない。課題は残る。上限を超えそうなら止まって確認する。
+- 動作（設計書「添付ファイル」、#97）: ファイルを確かめてから送り、最後に課題かコメントの書込みを 1 回送る。画像は、本文が参照していなければ `![image][送る名前]` を末尾に足す。課題の添付と同名（大文字と小文字を区別しない）なら空いている番号の名前で送る。画像の名前の `[` `]` は `_` にする。
+
+### 準備
+
+名前、ID、課題キーは実行時に得る（Map に書かない）。検証用のファイルは `$T/files` に作る（後始末で消える）。小さい PNG は、Web 画面で見分けられるように 1 色ずつ変える。
+
+```sh
+R=$PWD/.pi/skills/verify-project/scripts/run-case.sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.textFormattingRule=="markdown" and (.archived|not))][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json
+$R "$EV" priority-json "$BL" priority list --json
+$R "$EV" status-json "$BL" status list -p "$P" --json
+TY=$(jq -r '.items[0].id' "$EV/issue-type-json.stdout"); PR=$(jq -r '.items[0].id' "$EV/priority-json.stdout"); ST2=$(jq -r '.items[1].id' "$EV/status-json.stdout")
+F=$T/files; mkdir -p "$F/blue" "$F/yellow"
+# png <出力先> <RRGGBB>: 64x64 の 1 色の PNG
+png() {
+  perl -MCompress::Zlib -e '
+    my $c = pack("H6", $ARGV[0]);
+    sub chunk { my ($t, $d) = @_; pack("N", length $d) . $t . $d . pack("N", crc32($t . $d)) }
+    binmode STDOUT;
+    print "\x89PNG\r\n\x1a\n", chunk("IHDR", pack("NNCCCCC", 64, 64, 8, 2, 0, 0, 0)),
+      chunk("IDAT", compress(("\0" . $c x 64) x 64)), chunk("IEND", "");' "$2" > "$1"
+}
+png "$F/same.png" ff0000; png "$F/blue/same.png" 0000ff; png "$F/yellow/SAME.png" ffff00
+png "$F/a[1].png" 00ff00; png "$F/ref.png" ff00ff; png "$F/q\"1.png" 00ffff; png "$F/q\"2.png" ff8800; png "$F/clear.png" 888888
+echo "blverify log" > "$F/log.txt"
+: > "$F/empty.txt"
+dd if=/dev/zero of="$F/over.bin" bs=1 count=0 seek=52428801 2>/dev/null     # 疎なファイル（50 MiB + 1 バイト）
+dd if=/dev/urandom of="$F/large.bin" bs=1048576 count=40 2>/dev/null
+# check <ケース名> <jq の条件> [jq の引数...]: 標準出力の JSON が条件を満たし、終了 0 なら ok
+check() {
+  c=$1 q=$2; shift 2
+  if [ "$(cat "$EV/$c.exit")" = 0 ] && jq -e "$@" "$q" "$EV/$c.stdout" > /dev/null; then echo "ok $c"; else echo "NG $c"; fi | tee -a "$EV/checks.txt"
+}
+# rejected <ケース名>: 入力エラー（終了 2、kind が input、未実施、標準出力は空）なら ok
+rejected() {
+  if [ "$(cat "$EV/$1.exit")" = 2 ] && [ ! -s "$EV/$1.stdout" ] &&
+    jq -e '.error.kind=="input" and .error.write=="not_performed"' "$EV/$1.stderr" > /dev/null; then echo "ok $1"; else echo "NG $1"; fi | tee -a "$EV/checks.txt"
+}
+TAG="[bl-verify] attach $(date +%Y%m%d-%H%M%S)"
+```
+
+### N. 添付と画像の記述
+
+```sh
+$R "$EV" n1-create "$BL" issue create -p "$P" --title "$TAG A" --issue-type-id "$TY" --priority-id "$PR" --body "本文" \
+  --attach "$F/same.png" --attach "$F/log.txt" --attach "$F/a[1].png" --json
+A=$(jq -r .issueKey "$EV/n1-create.stdout")
+check n1-create '.description=="本文\n\n![image][same.png]\n![image][a_1_.png]" and ([.attachments[].name]|sort)==(["same.png","log.txt","a_1_.png"]|sort)'
+
+$R "$EV" n2-same "$BL" issue update "$A" --attach "$F/blue/same.png" --attach "$F/log.txt" --json
+check n2-same '.description==$old+"\n\n![image][same (1).png]" and ([.attachments[].name] | contains(["same (1).png","log (1).txt"]) and length==5)' \
+  --arg old "$(jq -r .description "$EV/n1-create.stdout")"
+
+$R "$EV" n3-referenced "$BL" issue comment add "$A" --body "前 ![image][ref.png] 後" --attach "$F/ref.png" --json
+check n3-referenced '.content=="前 ![image][ref.png] 後"'
+
+$R "$EV" n4-comment "$BL" issue comment add "$A" --attach "$F/yellow/SAME.png" --attach "$F/log.txt" --json
+check n4-comment '.content=="![image][SAME (2).png]"'
+
+$R "$EV" n5-comment-text "$BL" issue comment add "$A" --attach "$F/log.txt" --json
+$R "$EV" n5-latest "$BL" issue comment list "$A" --limit 1 --json
+check n5-comment-text '.issueKey==$a and ([.attachments[].name] | contains(["ref.png","SAME (2).png","log (2).txt","log (3).txt"]) and length==9)' --arg a "$A"
+check n5-latest '.items[0] | (.content // "")=="" and ([.changeLog[].field]|index("attachment")!=null)'
+
+$R "$EV" n6-comment-status "$BL" issue comment add "$A" --body "状態も変える" --status-id "$ST2" --attach "$F/q\"2.png" --json
+$R "$EV" n6-latest "$BL" issue comment list "$A" --limit 1 --json
+check n6-comment-status '.status.id==$s and ([.attachments[].name]|index("q\"2.png")!=null)' --argjson s "$ST2"
+check n6-latest '.items[0].content=="状態も変える\n\n![image][q\"2.png]"'
+
+$R "$EV" n7-create "$BL" issue create -p "$P" --title "$TAG B" --issue-type-id "$TY" --priority-id "$PR" --attach "$F/q\"1.png" --json
+B=$(jq -r .issueKey "$EV/n7-create.stdout")
+check n7-create '.description=="![image][q\"1.png]" and [.attachments[].name]==["q\"1.png"]'
+
+$R "$EV" n8-clear "$BL" issue update "$B" --clear body --attach "$F/clear.png" --json
+check n8-clear '.description=="![image][clear.png]" and (.attachments|length)==2'
+echo "P=$P A=$A B=$B" > "$EV/data.txt"
+```
+
+| ケース | 確かめること |
+| --- | --- |
+| N1 | 作成で画像 2 つと画像以外 1 つ。本文の末尾に、空行をはさんで画像の記述が 1 行ずつ足される。`a[1].png` は `a_1_.png` で付き、記述も同じ名前 |
+| N2 | 課題に同名があるときの更新。`same (1).png` と `log (1).txt` で付き、今の本文に `same (1).png` の記述だけが足される |
+| N3 | 本文が参照している画像のコメント。本文が変わらない |
+| N4 | 添付だけのコメント。記述が本文になる。大文字の `SAME.png` も重なりとして数え `SAME (2).png` |
+| N5 | 画像以外だけのコメント。応答は課題 object で、最新のコメントは本文なしで変更履歴だけ |
+| N6 | 状態の変更つきのコメント。本文、状態、添付が 1 件にまとまる。`"` を含む名前がそのまま付く |
+| N7 | 本文なしの作成。本文が記述だけになる |
+| N8 | `--clear body` との併用。本文が記述だけになる |
+
+### E. 入力エラー（何も送らない）
+
+```sh
+$R "$EV" e-before "$BL" issue view "$A" --json
+$R "$EV" e1-missing "$BL" issue update "$A" --attach "$F/log.txt" --attach "$F/no-such-file.txt" --json
+$R "$EV" e2-directory "$BL" issue update "$A" --attach "$F" --json
+$R "$EV" e3-empty "$BL" issue comment add "$A" --body "送らない" --attach "$F/empty.txt" --json
+$R "$EV" e4-over "$BL" issue update "$A" --attach "$F/over.bin" --json
+$R "$EV" e5-same-images "$BL" issue update "$A" --attach "$F/same.png" --attach "$F/yellow/SAME.png" --json
+$R "$EV" e6-create "$BL" issue create -p "$P" --title "$TAG X" --issue-type-id "$TY" --priority-id "$PR" --attach "$F/empty.txt" --json
+for c in e1-missing e2-directory e3-empty e4-over e5-same-images e6-create; do rejected "$c"; done
+$R "$EV" e-after "$BL" issue view "$A" --json
+if cmp "$EV/e-before.stdout" "$EV/e-after.stdout"; then echo "ok e-unchanged"; else echo "NG e-unchanged"; fi | tee -a "$EV/checks.txt"
+```
+
+期待: どれも終了 2、`kind` が `input`、`write` が `not_performed`、標準出力は空。前後の課題 A が同じ（更新日時も変わらない）。
+
+### L・Z. 大きいファイルと、`--attach` なしの更新
+
+```sh
+date +%s > "$EV/l1-start.txt"
+$R "$EV" l1-large "$BL" issue update "$B" --attach "$F/large.bin" --json
+date +%s > "$EV/l1-end.txt"
+check l1-large '.description==$old and any(.attachments[]; .name=="large.bin" and .size==41943040)' --arg old "$(jq -r .description "$EV/n8-clear.stdout")"
+
+$R "$EV" z1-plain "$BL" issue update "$A" --title "$TAG A2" --json
+check z1-plain '.summary==$t and .description==$old.description and .attachments==$old.attachments' --arg t "$TAG A2" --argjson old "$(cat "$EV/e-after.stdout")"
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+期待: L1 は約 40 MB の送信が成功し（かかった秒数を record に書く。30 秒を超えても失敗しない。画像ではないので本文は変わらない）、Z1 は件名だけが変わる。`checks.txt` は 19 行で全部 `ok`。
+
+### V. Web 画面の目視（ユーザー）
+
+課題 A を Backlog の Web 画面で開く。
+
+- 本文に、赤（`same.png`）、緑（`a_1_.png`）、青（`same (1).png`）の画像がこの順に出る。青の位置に赤が出れば、同名の扱いの誤り。
+- コメントに、紫（`ref.png`）、黄（`SAME (2).png`）、橙（`q"2.png`）の画像が出る。
+
+### 証拠
+
+各ケースの `.cmd`、`.exit`、`.stdout`、`.stderr` と `checks.txt`、`data.txt`、`l1-start.txt`、`l1-end.txt`、`source.txt`、`record.md`。`record.md` に、課題 A と B のキー、書込みと添付の数、各ケースの成否、V の結果（未実施なら未確認）を書く。保存前に SKILL.md 手順 4 の key とスペース URL の確認を行う。
+
+### 注意
+
+- N のケースは前のケースの添付の数と名前に依存する。途中で失敗したら、直した後に新しい run で最初から実行する（書込みの上限に数える）。
+- 送信の本体の形（`filename` の `\"`）と、送信の失敗（4xx、5xx、切断）が常に未実施になることは、`src/api.rs` の自動テスト（`upload_attachment_sends_the_file_with_an_escaped_name`、`upload_attachment_failures_are_always_not_performed`）が保証する。送る名前と記述の細かい規則は `src/attachment.rs` の自動テスト。
+- Backlog 記法のプロジェクトで記述を足さないこと、更新で今の本文を取得できないときに更新を送らないことは、ここでは起こせないので `src/bin/bl-cli.rs` の `Attachments` と `run_update` のコードで確かめる。

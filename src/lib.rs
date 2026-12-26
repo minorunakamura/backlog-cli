@@ -1,6 +1,7 @@
 //! `bl` と `bl-cli` が使う共通 library。
 
 pub mod api;
+pub mod attachment;
 pub mod config;
 pub mod resolve;
 pub mod sanitize;

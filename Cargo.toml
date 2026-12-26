@@ -28,4 +28,7 @@ two-face = { version = "0.5", default-features = false, features = ["syntect-fan
 time = { version = "0.3", features = ["parsing"] }
 tui-input = "0.15.5"
 tui-markdown = { version = "0.3.13", default-features = false }
-ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
+# 添付の名前を合成形（NFC）にそろえるため（Backlog が合成形に変えるので、macOS の分解形のままだと本文の記述と一致しない）。
+unicode-normalization = "0.1"
+# multipart は添付のファイルをメモリに溜めずに送るため。
+ureq = { version = "3.5.2", default-features = false, features = ["multipart", "rustls"] }

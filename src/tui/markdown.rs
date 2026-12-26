@@ -916,7 +916,7 @@ fn issue_key_len(text: &str, keys: &[&str]) -> Option<usize> {
 /// `markdown` なら Markdown として読み、偽（Backlog 記法）なら原文にそのまま規則を当てる。`keys` は取得済みのプロジェクトのキー、
 /// `space_url` は同じスペースの課題の URL（`<space_url>/view/<課題キー>`）を課題として扱うための基底。
 /// `attachments` は開いている課題の添付。
-pub(super) fn body_links(
+pub(crate) fn body_links(
     body: &str,
     markdown: bool,
     keys: &[&str],
