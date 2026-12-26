@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
-- 対象外（まだ節がない）: 配布物。添付ファイルの一覧・ダウンロード・削除と、TUI のフォームからの添付（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（まだ節がない）: 配布物。TUI の添付のタブ（一覧・保存・削除）と、TUI のフォームからの添付（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97、#98）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -2057,7 +2057,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 ### 注意
 
 - Backlog への書込みはしない。課題キーと添付の id はこの節に書かない。
-- 画面では観測できない保証は自動テストが担う: 名前の決め方（`download_file_name_uses_only_the_last_part`、`download_file_name_rejects_empty_dot_and_dot_dot`、`numbered_file_name_puts_the_number_before_the_extension`）、保存（`save_new_file_writes_the_content_and_numbers_instead_of_overwriting`、`save_new_file_does_not_create_a_missing_directory`、`save_new_file_removes_the_partial_file_on_failure`、`save_new_file_rejects_a_name_outside_the_directory`。いずれも `src/bin/bl.rs`）、本体を読む口（`api::tests::download_writes_the_body_as_is`、`download_error_status_is_api_error_with_message`、`download_does_not_follow_redirect`）、状態の遷移（`tui::state::tests::d_on_an_attachment_image_downloads_it_and_keeps_the_popup_open`）、案内（`tui::view::tests::link_popup_shows_images_as_image_lines_sanitized_and_cut_to_the_width`）。
+- 画面では観測できない保証は自動テストが担う: 名前の決め方（`download_file_name_uses_only_the_last_part`、`download_file_name_rejects_empty_dot_and_dot_dot`、`numbered_file_name_puts_the_number_before_the_extension`）、保存（`save_new_file_writes_the_content_and_numbers_instead_of_overwriting`、`save_new_file_does_not_create_a_missing_directory`、`save_new_file_removes_the_partial_file_on_failure`、`save_new_file_rejects_a_name_outside_the_directory`。いずれも `src/attachment.rs`）、本体を読む口（`api::tests::download_writes_the_body_as_is`、`download_error_status_is_api_error_with_message`、`download_does_not_follow_redirect`）、状態の遷移（`tui::state::tests::d_on_an_attachment_image_downloads_it_and_keeps_the_popup_open`）、案内（`tui::view::tests::link_popup_shows_images_as_image_lines_sanitized_and_cut_to_the_width`）。
 
 ## Work Item #69: 本文の中の画像（`images` の設定、kitty graphics）
 
@@ -3164,3 +3164,132 @@ grep -c '^NG' "$EV/checks.txt"   # 0
 - N のケースは前のケースの添付の数と名前に依存する。途中で失敗したら、直した後に新しい run で最初から実行する（書込みの上限に数える）。
 - 送信の本体の形（`filename` の `\"`）と、送信の失敗（4xx、5xx、切断）が常に未実施になることは、`src/api.rs` の自動テスト（`upload_attachment_sends_the_file_with_an_escaped_name`、`upload_attachment_failures_are_always_not_performed`）が保証する。送る名前と記述の細かい規則は `src/attachment.rs` の自動テスト。
 - Backlog 記法のプロジェクトで記述を足さないこと、更新で今の本文を取得できないときに更新を送らないことは、ここでは起こせないので `src/bin/bl-cli.rs` の `Attachments` と `run_update` のコードで確かめる。
+
+## Work Item #98: `bl-cli issue attachment list` と `download`
+
+- 担当: 全ケース Agent（Worker か Root が実行し、Root が照合する）。ユーザーは最終受入だけ。
+- 入口: `bl-cli issue attachment list`、`issue attachment download`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: 有料プランのスペース（フリープランは 1 課題 1 個までで、2 個の添付を作れない）と、文字の書式が Markdown のプロジェクト。なければ BLOCKED。`cmp`、`shasum`、`base64` がある。
+- 書込み: 確かめる 2 つのコマンドは読取りだけ。準備のために 1回の run で、課題の作成 1 件、更新 1 回、添付 3 個（うち大きいファイル 1 個）。G を飛ばせば更新 0 回、添付 2 個。件名は `[bl-verify] attach` で始める。他の課題とプロジェクトの設定は変更しない。課題は残る。上限を超えそうなら止まって確認する。
+- 動作（設計書「添付ファイル」、#98）: 一覧は課題の添付を出す（ユーザー情報は `id`、`userId`、`name` だけ）。ダウンロードは、課題の添付の一覧から名前を得て、実行したディレクトリか `--dir` に保存し、保存したパスを出す。同じ名前があれば上書きせず `名前 (1).拡張子` にする。ディレクトリは作らない。
+
+### 準備
+
+名前、ID、課題キーは実行時に得る（Map に書かない）。検証用のファイルと保存先は `$T` の下に作る（後始末で消える）。
+
+```sh
+R=$PWD/.pi/skills/verify-project/scripts/run-case.sh   # cd しても使えるよう絶対パス
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.textFormattingRule=="markdown" and (.archived|not))][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json
+$R "$EV" priority-json "$BL" priority list --json
+TY=$(jq -r '.items[0].id' "$EV/issue-type-json.stdout"); PR=$(jq -r '.items[0].id' "$EV/priority-json.stdout")
+F=$T/files; mkdir -p "$F" "$T/cwd" "$T/out"
+echo "blverify log" > "$F/log.txt"
+# 1x1 の PNG
+echo iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg== | base64 -d > "$F/shot.png"
+# ok <名前> <コマンド...>: コマンドが成功すれば ok
+ok() { c=$1; shift; if "$@" > /dev/null 2>&1; then echo "ok $c"; else echo "NG $c"; fi | tee -a "$EV/checks.txt"; }
+# exited <ケース名> <終了コード>
+exited() { [ "$(cat "$EV/$1.exit")" = "$2" ]; }
+# rejected <ケース名>: 入力エラー（終了 2、kind が input、write のキーがない、標準出力は空）
+rejected() { exited "$1" 2 && [ ! -s "$EV/$1.stdout" ] && jq -e '.error | .kind=="input" and (has("write")|not)' "$EV/$1.stderr"; }
+# files: 保存先のファイルの一覧と中身の hash
+files() { find "$T/cwd" "$T/out" -type f -exec shasum {} + | sort; }
+
+$R "$EV" p1-create "$BL" issue create -p "$P" --title "[bl-verify] attach $(date +%Y%m%d-%H%M%S) wi98" --issue-type-id "$TY" --priority-id "$PR" \
+  --body "一覧とダウンロードの確認" --attach "$F/log.txt" --attach "$F/shot.png" --json
+A=$(jq -r '.issueKey // empty' "$EV/p1-create.stdout")   # 空なら止まる（同じ作成を繰り返さない）
+echo "P=$P A=$A" > "$EV/data.txt"
+```
+
+### A. 一覧
+
+```sh
+$R "$EV" a1-json "$BL" issue attachment list "$A" --json
+$R "$EV" a2-text "$BL" issue attachment list "$A"
+ok a1-items jq -e --argjson l "$(stat -f %z "$F/log.txt")" --argjson s "$(stat -f %z "$F/shot.png")" \
+  'keys==["items"] and ([.items[]|{name,size}]|sort_by(.name))==[{name:"log.txt",size:$l},{name:"shot.png",size:$s}]' "$EV/a1-json.stdout"
+ok a1-user jq -e 'all(.items[]; (.createdUser|keys)==["id","name","userId"])' "$EV/a1-json.stdout"
+jq -r '.items[] | [.id, .name, .size, .createdUser.name, .created] | map(tostring) | join("\t")' "$EV/a1-json.stdout" > "$EV/a2-expected.txt"
+ok a2-same-as-json cmp "$EV/a2-expected.txt" "$EV/a2-text.stdout"
+ok a2-columns awk -F'\t' 'NF!=5 {bad=1} END {exit bad || NR!=2}' "$EV/a2-text.stdout"
+no_mail() { ! grep -e mailAddress -e @ "$EV/a1-json.stdout" "$EV/a2-text.stdout"; }
+ok a3-no-mail no_mail
+LOG=$(jq -r '.items[]|select(.name=="log.txt").id' "$EV/a1-json.stdout"); SHOT=$(jq -r '.items[]|select(.name=="shot.png").id' "$EV/a1-json.stdout")
+```
+
+| ケース | 期待結果 |
+| --- | --- |
+| A1 | `{"items":[...]}` に 2 件。名前と大きさが元のファイルと同じ。登録者のキーは `id`、`name`、`userId` だけ |
+| A2 | 1 件 1 行、5 列のタブ区切りで、JSON の ID・名前・大きさ・登録者の名前・登録日時と一致する |
+| A3 | どちらの出力にも `mailAddress` と `@` がない（登録者の名前や `userId` 自体に `@` があれば NG になるので、`.stdout` を見て record に書く） |
+
+### D. ダウンロード
+
+```sh
+(cd "$T/cwd" && $R "$EV" d1-cwd "$BL" issue attachment download "$A" "$LOG")
+ok d1-path test "$(cat "$EV/d1-cwd.stdout")" = ./log.txt
+ok d1-content cmp "$F/log.txt" "$T/cwd/log.txt"
+files > "$EV/d1-files.txt"
+(cd "$T/cwd" && $R "$EV" d2-again "$BL" issue attachment download "$A" "$LOG" --json)
+ok d2-path jq -e '.=={"path":"./log (1).txt"}' "$EV/d2-again.stdout"
+ok d2-content cmp "$F/log.txt" "$T/cwd/log (1).txt"
+ok d2-first-unchanged shasum -c "$EV/d1-files.txt"
+$R "$EV" d3-dir "$BL" issue attachment download "$A" "$SHOT" --dir "$T/out" --json
+ok d3-path jq -e --arg p "$T/out/shot.png" '.=={"path":$p}' "$EV/d3-dir.stdout"
+ok d3-content cmp "$F/shot.png" "$T/out/shot.png"
+$R "$EV" d4-dir-again "$BL" issue attachment download "$A" "$SHOT" --dir "$T/out"
+ok d4-path test "$(cat "$EV/d4-dir-again.stdout")" = "$T/out/shot (1).png"
+ok d4-content cmp "$F/shot.png" "$T/out/shot (1).png"
+files > "$EV/d4-files.txt"
+ok d4-count test "$(wc -l < "$EV/d4-files.txt")" -eq 4
+```
+
+| ケース | 期待結果 |
+| --- | --- |
+| D1 | `--dir` なし。空の作業ディレクトリに `log.txt` ができ、元と一致する。固定表示は `./log.txt` の 1 行 |
+| D2 | 同じ添付の 2 回目。`log (1).txt` になり、JSON は `path` だけ。1 回目のファイルは変わらない |
+| D3 | `--dir`。指定したディレクトリに `shot.png` ができ、元と一致する |
+| D4 | `--dir` の 2 回目。`shot (1).png` になり、固定表示は 1 行のパス。ファイルは全部で 4 つ（書きかけなし） |
+
+### E. 失敗（何も書かない）
+
+```sh
+$R "$EV" e1-no-id "$BL" issue attachment download "$A" 1 --dir "$T/out" --json   # この課題にない ID
+$R "$EV" e2-no-dir "$BL" issue attachment download "$A" "$LOG" --dir "$T/none" --json
+(cd "$T/cwd" && $R "$EV" e3-empty-dir "$BL" issue attachment download "$A" "$LOG" --dir "" --json)
+for c in e1-no-id e2-no-dir e3-empty-dir; do ok "$c" rejected "$c"; done
+ok e2-not-created test ! -e "$T/none"
+files > "$EV/e-files.txt"
+ok e-unchanged cmp "$EV/d4-files.txt" "$EV/e-files.txt"
+```
+
+期待: どれも終了 2、`kind` が `input`、`write` のキーなし、標準出力は空。`$T/none` は作られず、保存先のファイルは前と同じ。
+
+### G. 大きいファイル
+
+```sh
+dd if=/dev/urandom of="$F/large.bin" bs=1048576 count=40 2>/dev/null
+$R "$EV" g1-attach "$BL" issue update "$A" --attach "$F/large.bin" --json
+LARGE=$(jq -r '.attachments[]|select(.name=="large.bin").id' "$EV/g1-attach.stdout")
+date +%s > "$EV/g2-start.txt"
+$R "$EV" g2-large "$BL" issue attachment download "$A" "$LARGE" --dir "$T/out" --json
+date +%s > "$EV/g2-end.txt"
+ok g2-exit exited g2-large 0
+ok g2-content cmp "$F/large.bin" "$T/out/large.bin"
+```
+
+期待: 約 40 MB のダウンロードが成功し、元と一致する。かかった秒数（`g2-end.txt` − `g2-start.txt`）を record に書く。30 秒未満で終わったら、時間切れを長くした効果はこの run では観測できていないと書く。
+
+最後に `grep -c '^NG' "$EV/checks.txt"` が 0 であること。`checks.txt` は 22 行（G を飛ばせば 20 行）。
+
+### 証拠
+
+各ケースの `.cmd`、`.exit`、`.stdout`、`.stderr` と `checks.txt`、`data.txt`、`a2-expected.txt`、`d1-files.txt`、`d4-files.txt`、`e-files.txt`、`g2-start.txt`、`g2-end.txt`、`source.txt`、`record.md`。`record.md` に、課題のキー、書込みと添付の数、各ケースの成否、G の秒数（飛ばしたら未確認）を書く。保存前に SKILL.md 手順 4 の key とスペース URL の確認を行う。
+
+### 注意
+
+- A・D・E は読取りだけなので、同じ課題 `$A` で繰り返せる。保存先が空であることを前提とするので、繰り返すときは `$T/cwd` と `$T/out` を作り直す。課題と添付は作り直さない（書込みの上限に数える）。
+- 保存の細かい規則（名前の最後の部分だけを使う、空・`.`・`..` を断る、失敗したら書きかけを消す）は `src/attachment.rs` の自動テスト（`download_file_name_*`、`save_new_file_*`）が保証する。時間切れの長さそのものは、`src/api.rs` の `with_file_timeouts` のコードで確かめる。
+- `bl` のリンクのタブの `d` は同じ保存の処理を使う。画面の動作は Work Item #68 の節で確かめる。

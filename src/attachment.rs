@@ -1,8 +1,8 @@
-//! 添付ファイルの、通信をしない処理（`bl` と `bl-cli` に共通）: 送る名前の決定、本文への画像の記述の追加、ファイルの検査。
+//! 添付ファイルの、通信をしない処理（`bl` と `bl-cli` に共通）: 送る名前の決定、本文への画像の記述の追加、ファイルの検査、保存。
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -124,6 +124,62 @@ pub fn numbered_file_name(name: &str, n: u32) -> String {
         Some((stem, extension)) if !stem.is_empty() => format!("{stem} ({n}).{extension}"),
         _ => format!("{name} ({n})"),
     }
+}
+
+/// `dir` に添付の名前のファイルを新しく作り、`write` で書く。`dir` は作らない。
+/// 同じ名前があれば番号を付ける（`create_new` で開くので、競合しても上書きしない）。失敗したら書きかけを消す。
+/// 手元の理由の失敗は入力エラー、`write` の失敗はそのまま返す。
+pub fn save_new_file(
+    dir: &Path,
+    name: &str,
+    write: impl FnOnce(&mut File) -> Result<(), Error>,
+) -> Result<PathBuf, Error> {
+    let name = download_file_name(name)?;
+    if !dir.is_dir() {
+        return Err(Error::input(format!(
+            "保存先がありません（{}）",
+            dir.display()
+        )));
+    }
+    for n in 0..u32::MAX {
+        let path = dir.join(numbered_file_name(name, n));
+        let mut file = match File::create_new(&path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(Error::input(format!(
+                    "{} を作れません（{e}）",
+                    path.display()
+                )));
+            }
+        };
+        let result = write(&mut file).and_then(|_| {
+            file.sync_all()
+                .map_err(|e| Error::input(format!("書込みに失敗しました（{e}）")))
+        });
+        return match result {
+            Ok(()) => Ok(path),
+            Err(err) => {
+                drop(file);
+                let _ = std::fs::remove_file(&path);
+                Err(err)
+            }
+        };
+    }
+    Err(Error::input(format!(
+        "{name} の番号付きの名前が空いていません"
+    )))
+}
+
+/// 添付の名前から、保存するファイル名（`/` より後ろの最後の部分）を決める。空、`.`、`..` はエラー。
+fn download_file_name(name: &str) -> Result<&str, Error> {
+    let last = name.rsplit('/').next().unwrap_or_default();
+    if matches!(last, "" | "." | "..") {
+        return Err(Error::input(format!(
+            "添付の名前（{name}）からファイル名を決められません"
+        )));
+    }
+    Ok(last)
 }
 
 #[cfg(test)]
@@ -277,5 +333,78 @@ mod tests {
             assert!(matches!(err.kind, ErrorKind::Input));
             assert!(err.message.contains(reason), "{}", err.message);
         }
+    }
+
+    #[test]
+    fn download_file_name_uses_only_the_last_part() {
+        assert_eq!(download_file_name("a/b/c.png").unwrap(), "c.png");
+        assert_eq!(download_file_name("../x.png").unwrap(), "x.png");
+        assert_eq!(download_file_name("c.png").unwrap(), "c.png");
+        // `\` は区切りとして扱わない（`/` を含まないので保存先の外は指さない）。
+        assert_eq!(download_file_name("a\\b.png").unwrap(), "a\\b.png");
+    }
+
+    #[test]
+    fn download_file_name_rejects_empty_dot_and_dot_dot() {
+        for name in ["dir/", "..", ".", "", "a/..", "a/."] {
+            let err = download_file_name(name).unwrap_err();
+            assert!(matches!(err.kind, ErrorKind::Input), "{name}");
+        }
+    }
+
+    #[test]
+    fn save_new_file_writes_the_content_and_numbers_instead_of_overwriting() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |data: &'static [u8]| {
+            move |file: &mut File| {
+                use std::io::Write as _;
+                file.write_all(data).unwrap();
+                Ok(())
+            }
+        };
+        let first = save_new_file(dir.path(), "a/../b/c.png", write(b"one")).unwrap();
+        assert_eq!(first, dir.path().join("c.png"));
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        let second = save_new_file(dir.path(), "c.png", write(b"two")).unwrap();
+        assert_eq!(second, dir.path().join("c (1).png"));
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        assert_eq!(std::fs::read(&second).unwrap(), b"two");
+        let third = save_new_file(dir.path(), "c.png", write(b"3")).unwrap();
+        assert_eq!(third, dir.path().join("c (2).png"));
+    }
+
+    #[test]
+    fn save_new_file_does_not_create_a_missing_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("Downloads");
+        let err = save_new_file(&missing, "c.png", |_| Ok(())).unwrap_err();
+        assert!(matches!(err.kind, ErrorKind::Input));
+        assert!(
+            err.message.starts_with("保存先がありません"),
+            "{}",
+            err.message
+        );
+        assert!(!missing.exists());
+    }
+
+    #[test]
+    fn save_new_file_removes_the_partial_file_on_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = save_new_file(dir.path(), "c.png", |file| {
+            use std::io::Write as _;
+            file.write_all(b"partial").unwrap();
+            Err(Error::network("途中で切れました"))
+        })
+        .unwrap_err();
+        assert!(matches!(err.kind, ErrorKind::Network));
+        assert_eq!(err.message, "途中で切れました");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn save_new_file_rejects_a_name_outside_the_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(save_new_file(dir.path(), "a/..", |_| Ok(())).is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 }
