@@ -4,20 +4,31 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
-use ureq::Agent;
 use ureq::unversioned::multipart::{Form, Part};
+use ureq::{Agent, RequestBuilder};
 
 use crate::{Error, ErrorKind, Write};
 
 /// 1回の要求の時間切れ。
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// 添付のファイルの送信の全体の時間切れ。50 MiB の送信に約 46 秒かかるので、他の要求より長くする。
+/// 添付のファイルの送信とダウンロードの全体の時間切れ。50 MiB の送信に約 46 秒かかるので、他の要求より長くする。
 const FILE_TIMEOUT: Duration = Duration::from_secs(600);
-/// 添付のファイルの送信で、接続を待つ時間。
+/// 添付のファイルの送信とダウンロードで、接続を待つ時間。
 const FILE_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-/// 添付のファイルの送信で、読み書きが止まったと判断する時間。
+/// 添付のファイルの送信とダウンロードで、読み書きが止まったと判断する時間。
 const FILE_STALL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// 添付のファイルの送信とダウンロードの時間切れにする。
+fn with_file_timeouts<B>(request: RequestBuilder<B>) -> RequestBuilder<B> {
+    request
+        .config()
+        .timeout_global(Some(FILE_TIMEOUT))
+        .timeout_connect(Some(FILE_CONNECT_TIMEOUT))
+        .timeout_per_read(Some(FILE_STALL_TIMEOUT))
+        .timeout_per_write(Some(FILE_STALL_TIMEOUT))
+        .build()
+}
 
 pub struct Client {
     agent: Agent,
@@ -54,9 +65,8 @@ impl Client {
 
     /// `path` の応答の本体を、メモリに溜めずに `out` へ流して書く（大きさの上限なし）。成功は 2xx。
     pub fn download(&self, path: &str, out: &mut impl std::io::Write) -> Result<(), Error> {
-        let mut response = self
-            .agent
-            .get(format!("{}{path}", self.base_url))
+        let request = self.agent.get(format!("{}{path}", self.base_url));
+        let mut response = with_file_timeouts(request)
             .header("Backlog-API-Key", &self.api_key)
             .call()
             .map_err(|e| Error::network(format!("Backlog と通信できませんでした: {e}")))?;
@@ -114,15 +124,10 @@ impl Client {
                 ))
             })?
             .file_name(&name.replace('"', "\\\""));
-        let response = self
+        let request = self
             .agent
-            .post(format!("{}/space/attachment", self.base_url))
-            .config()
-            .timeout_global(Some(FILE_TIMEOUT))
-            .timeout_connect(Some(FILE_CONNECT_TIMEOUT))
-            .timeout_per_read(Some(FILE_STALL_TIMEOUT))
-            .timeout_per_write(Some(FILE_STALL_TIMEOUT))
-            .build()
+            .post(format!("{}/space/attachment", self.base_url));
+        let response = with_file_timeouts(request)
             .header("Backlog-API-Key", &self.api_key)
             .send(Form::new().part("file", part))
             .map_err(|e| Error::network(format!("{name} を送れませんでした: {e}")))?;
@@ -545,6 +550,19 @@ mod tests {
             .download("/issues/A-1/attachments/1", &mut out)
             .unwrap();
         assert_eq!(out, b"\x00png\r\nbytes");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn download_truncated_body_is_network_error() {
+        let (url, count) = serve(|s| {
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npng")
+                .unwrap()
+        });
+        let err = Client::new(url, "key", TIMEOUT)
+            .download("/issues/A-1/attachments/1", &mut Vec::new())
+            .unwrap_err();
+        assert!(matches!(err.kind, ErrorKind::Network));
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 

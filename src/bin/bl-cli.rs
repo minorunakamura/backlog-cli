@@ -88,6 +88,28 @@ enum IssueCommand {
     /// コメント
     #[command(subcommand)]
     Comment(CommentCommand),
+    /// 添付ファイル
+    #[command(subcommand)]
+    Attachment(AttachmentCommand),
+}
+
+#[derive(Subcommand)]
+enum AttachmentCommand {
+    /// 添付ファイルの一覧
+    List(IssueArgs),
+    /// 添付ファイルを保存し、保存したパスを出す。同じ名前のファイルがあれば上書きせず番号を付ける
+    Download(AttachmentDownloadArgs),
+}
+
+#[derive(Args)]
+struct AttachmentDownloadArgs {
+    /// 課題のキーか ID
+    issue: String,
+    /// 添付ファイルの ID
+    attachment_id: u64,
+    /// 保存先のディレクトリ（作らない）。省略時は実行したディレクトリ
+    #[arg(long, value_name = "ディレクトリ", default_value = ".")]
+    dir: String,
 }
 
 #[derive(Subcommand)]
@@ -331,7 +353,7 @@ struct CommentViewArgs {
 
 /// 送る要求と、固定表示の形。
 enum Request {
-    /// 一覧。固定表示は1件1行で、`fields` をタブ区切りで出す。
+    /// 一覧。固定表示は1件1行で、`fields` をタブ区切りで出す（object の値は `name`）。
     List(String, &'static [&'static str]),
     Issue(String),
     Comments(String),
@@ -382,6 +404,13 @@ fn run(cli: &Cli) -> Result<(), Error> {
         Command::Issue(IssueCommand::Comment(CommentCommand::Update(args))) => {
             return run_comment_update(cli, args);
         }
+        Command::Issue(IssueCommand::Attachment(AttachmentCommand::Download(args))) => {
+            return run_attachment_download(cli, args);
+        }
+        Command::Issue(IssueCommand::Attachment(AttachmentCommand::List(args))) => Request::List(
+            format!("/issues/{}/attachments", issue_segment(&args.issue)?),
+            &["id", "name", "size", "createdUser", "created"],
+        ),
         Command::Project(SpaceList::List) => {
             Request::List("/projects".into(), &["id", "projectKey", "name"])
         }
@@ -452,7 +481,11 @@ fn run(cli: &Cli) -> Result<(), Error> {
                 println!("{}", json!({ "items": items }));
             } else if let Request::List(_, fields) = request {
                 for item in items {
-                    let cells: Vec<String> = fields.iter().map(|f| cell(item.get(*f))).collect();
+                    let cells: Vec<String> = fields
+                        .iter()
+                        .map(|f| item.get(*f))
+                        .map(|v| cell(v.and_then(|v| v.get("name")).or(v)))
+                        .collect();
                     println!("{}", cells.join("\t"));
                 }
             } else {
@@ -943,6 +976,34 @@ fn run_comment_update(cli: &Cli, args: &CommentUpdateArgs) -> Result<(), Error> 
         &[("content", body)],
     )?;
     print_written(cli, &mut comment, print_comment);
+    Ok(())
+}
+
+/// 添付の保存。名前は課題の添付の一覧から得る。一覧に ID がなければ何も書かずに失敗する。
+fn run_attachment_download(cli: &Cli, args: &AttachmentDownloadArgs) -> Result<(), Error> {
+    let path = format!("/issues/{}/attachments", issue_segment(&args.issue)?);
+    non_empty("--dir", Some(&args.dir))?;
+    let id = args.attachment_id;
+    let client = connect(cli)?;
+    let list = client.get(&path)?;
+    let name = list
+        .as_array()
+        .ok_or_else(|| Error::network("Backlog の応答が一覧の形ではありません"))?
+        .iter()
+        .find(|a| a.get("id").and_then(Value::as_u64) == Some(id))
+        .ok_or_else(|| Error::input(format!("課題に ID が {id} の添付がありません")))?
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::network("Backlog の添付の一覧の応答に name がありません"))?;
+    let saved = attachment::save_new_file(Path::new(&args.dir), name, |file| {
+        client.download(&format!("{path}/{id}"), file)
+    })?;
+    let saved = saved.display().to_string();
+    if cli.json {
+        println!("{}", json!({ "path": saved }));
+    } else {
+        println!("{}", sanitize(&saved));
+    }
     Ok(())
 }
 
