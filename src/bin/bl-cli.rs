@@ -1036,7 +1036,7 @@ fn check_attachments(paths: &[String]) -> Result<Vec<String>, Error> {
         .iter()
         .map(|path| {
             non_empty("--attach", Some(path))?;
-            attachment::check_file(Path::new(path))
+            Ok(attachment::check_file(Path::new(path))?.name)
         })
         .collect::<Result<Vec<_>, _>>()?;
     // 同じ送信の中の画像の重複は、課題の添付を取得する前に分かる。
@@ -1061,13 +1061,7 @@ impl<'a> Attachments<'a> {
         file_names: &[String],
         issue: Option<&Value>,
     ) -> Result<Self, Error> {
-        let existing: Vec<String> = issue
-            .and_then(|i| i.get("attachments"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|a| Some(a.get("name")?.as_str()?.to_string()))
-            .collect();
+        let existing = issue.map(attachment::names_in_issue).unwrap_or_default();
         let send_names = attachment::send_names(file_names, &existing)?;
         let markdown = send_names.iter().any(|name| attachment::is_image(name))
             && is_markdown(

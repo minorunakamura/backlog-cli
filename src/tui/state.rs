@@ -2,6 +2,7 @@
 //! `update` は端末と通信に触れない。キー入力か通信の結果を受け取り、状態を変えて、実行する操作（`Effect`）を返す。
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
@@ -12,7 +13,7 @@ use tui_input::{Input, InputRequest};
 use ratatui_image::sliced::SlicedProtocol;
 
 use super::markdown::{body_links, body_tasks, standalone_images, toggled_body};
-use crate::attachment::is_image;
+use crate::attachment::{LocalFile, is_image, send_names, with_image_references};
 use crate::config::IssueCreateSettings;
 use crate::resolve::resolve_id;
 use crate::sanitize::sanitize;
@@ -532,6 +533,10 @@ pub struct CreateOptions {
 pub struct UpdateOptions {
     pub candidates: CreateCandidates,
     pub current: NewIssue,
+    /// 課題のプロジェクトの書式が Markdown か。
+    pub markdown: bool,
+    /// 課題の添付の名前。
+    pub attachment_names: Vec<String>,
 }
 
 /// 作成と更新のフォームの入力。作成では空の本文と日付は送らない。入力の変更の有無も、この値どうしで比べる。
@@ -620,6 +625,7 @@ pub enum CreateField {
     StartDate,
     DueDate,
     Description,
+    Attachments,
 }
 
 impl CreateField {
@@ -636,11 +642,12 @@ impl CreateField {
             CreateField::StartDate => 'B',
             CreateField::DueDate => 'D',
             CreateField::Description => 'E',
+            CreateField::Attachments => 'F',
         }
     }
 }
 
-const CREATE_FIELDS: [CreateField; 8] = [
+const CREATE_FIELDS: [CreateField; 9] = [
     CreateField::Summary,
     CreateField::IssueType,
     CreateField::Priority,
@@ -649,9 +656,10 @@ const CREATE_FIELDS: [CreateField; 8] = [
     CreateField::StartDate,
     CreateField::DueDate,
     CreateField::Description,
+    CreateField::Attachments,
 ];
 
-const UPDATE_FIELDS: [CreateField; 10] = [
+const UPDATE_FIELDS: [CreateField; 11] = [
     CreateField::Summary,
     CreateField::IssueType,
     CreateField::Priority,
@@ -662,16 +670,19 @@ const UPDATE_FIELDS: [CreateField; 10] = [
     CreateField::StartDate,
     CreateField::DueDate,
     CreateField::Description,
+    CreateField::Attachments,
 ];
 
-/// コメントの追加のフォームの項目。本文（`description` に持つ）と、状態・完了理由・担当者の変更。
-const ADD_COMMENT_FIELDS: [CreateField; 4] = [
+/// コメントの追加のフォームの項目。本文（`description` に持つ）と、状態・完了理由・担当者の変更、添付。
+const ADD_COMMENT_FIELDS: [CreateField; 5] = [
     CreateField::Description,
     CreateField::Status,
     CreateField::Resolution,
     CreateField::Assignee,
+    CreateField::Attachments,
 ];
 
+// 投稿済みのコメントには、API がファイルを付けられない。
 const EDIT_COMMENT_FIELDS: [CreateField; 1] = [CreateField::Description];
 
 /// フォームの対象。
@@ -713,6 +724,78 @@ pub enum CreateResult {
     Uncertain(String),
 }
 
+/// フォームの添付の項目。
+#[derive(Debug, Default)]
+pub struct AttachmentField {
+    /// 付けるファイル。
+    pub files: Vec<LocalFile>,
+    /// 選択位置。
+    pub cursor: usize,
+    /// パスの入力欄。閉じていれば `None`。
+    pub path: Option<Input>,
+    /// 入力したファイルの検査の要求の世代。
+    pub checking: Option<u64>,
+    /// 画像の記述を本文に足す書式（Markdown）のプロジェクトか。
+    markdown: bool,
+    /// 課題の添付の名前。送る名前はこれと重ねない。
+    existing_names: Vec<String>,
+}
+
+impl AttachmentField {
+    /// 送る名前（`files` と同じ順）。
+    pub fn send_names(&self) -> Vec<String> {
+        self.names_with(&[])
+            .expect("画像の名前の重複は、一覧に加えるときに確かめてある")
+    }
+
+    fn names_with(&self, added: &[LocalFile]) -> Result<Vec<String>, Error> {
+        let names: Vec<String> = self
+            .files
+            .iter()
+            .chain(added)
+            .map(|f| f.name.clone())
+            .collect();
+        send_names(&names, &self.existing_names)
+    }
+
+    /// 検査の結果を受け取る。全部を加えられるときだけ加えて入力欄を閉じる。加えられなければ入力を残し、理由を返す。
+    fn add(&mut self, checked: Result<Vec<LocalFile>, String>) -> Result<(), String> {
+        self.checking = None;
+        let added = checked?;
+        self.names_with(&added)
+            .map_err(|e| format!("入力エラー: {}", e.message))?;
+        self.files.extend(added);
+        self.cursor = self.files.len().saturating_sub(1);
+        self.path = None;
+        Ok(())
+    }
+
+    fn remove_selected(&mut self) {
+        if self.cursor < self.files.len() {
+            self.files.remove(self.cursor);
+            self.cursor = self.cursor.min(self.files.len().saturating_sub(1));
+        }
+    }
+
+    fn uploads(&self) -> Vec<Upload> {
+        self.files
+            .iter()
+            .zip(self.send_names())
+            .map(|(file, name)| Upload {
+                path: file.path.clone(),
+                name,
+            })
+            .collect()
+    }
+}
+
+/// 書込みの前に送る添付のファイルと、送る名前。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Upload {
+    pub path: PathBuf,
+    pub name: String,
+}
+
 /// 課題の作成と更新のフォーム。作成の対象は課題一覧で開いているプロジェクト、更新の対象は選択中の課題。
 #[derive(Debug)]
 pub struct CreateForm {
@@ -727,6 +810,7 @@ pub struct CreateForm {
     pub resolution_id: Option<u64>,
     pub assignee_id: Option<u64>,
     pub milestone_ids: Vec<u64>,
+    pub attachments: AttachmentField,
     pub field: CreateField,
     /// 種別、優先度、担当者（先頭は「自分」）、マイルストーン、状態、完了理由の候補の選択位置。
     pub cursors: [usize; 6],
@@ -742,7 +826,13 @@ pub struct CreateForm {
 impl CreateForm {
     /// 空の入力のフォーム。`generation` は候補の要求の世代。
     fn new(target: FormTarget, generation: u64, initial: NewIssue) -> CreateForm {
+        // 更新とコメントの追加の書式は、課題の現在の値と一緒に届く。
+        let markdown = matches!(&target, FormTarget::Create { project, .. } if project.markdown);
         CreateForm {
+            attachments: AttachmentField {
+                markdown,
+                ..AttachmentField::default()
+            },
             target,
             summary: Input::default(),
             start_date: Input::default(),
@@ -764,14 +854,32 @@ impl CreateForm {
         }
     }
 
-    /// 現在の入力。
+    /// 送る本文。Markdown のプロジェクトでは、本文が参照していない添付の画像の記述を末尾に足す。
+    fn body_to_send(&self) -> String {
+        if self.attachments.markdown {
+            with_image_references(&self.description, &self.attachments.send_names())
+        } else {
+            self.description.clone()
+        }
+    }
+
+    /// 本文の末尾に足す画像の記述の行。
+    pub fn added_references(&self) -> Vec<String> {
+        self.body_to_send()[self.description.len()..]
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// 現在の入力。本文は添付の画像の記述を足したもの。
     pub fn draft(&self) -> NewIssue {
         let mut milestone_ids = self.milestone_ids.clone();
         milestone_ids.sort_unstable();
         NewIssue {
             project_id: self.initial.project_id,
             summary: self.summary.value().to_string(),
-            description: self.description.clone(),
+            description: self.body_to_send(),
             issue_type_id: self.issue_type_id,
             priority_id: self.priority_id,
             status_id: self.status_id,
@@ -822,32 +930,38 @@ impl CreateForm {
 
     /// 確認画面の `y` で送る要求。
     fn write_effect(&self, generation: u64) -> Effect {
-        let body = self.description.clone();
+        let body = self.body_to_send();
+        let attachments = self.attachments.uploads();
         match &self.target {
             FormTarget::Create { .. } => Effect::CreateIssue {
                 generation,
                 issue: self.draft(),
+                attachments,
             },
             FormTarget::Update(key) => Effect::UpdateIssue {
                 generation,
                 key: key.clone(),
                 form: update_form(&self.initial, &self.draft()),
+                attachments,
             },
             FormTarget::AddComment(key) => {
                 let changes = self.comment_changes();
-                if changes.is_empty() {
+                if changes.is_empty() && !body.is_empty() {
                     return Effect::AddComment {
                         generation,
                         key: key.clone(),
                         content: body,
+                        attachments,
                     };
                 }
                 // 変更つきは課題の更新の1回で送り、本文は `comment` にする（2回の書込みに分けない）。
+                // 本文のない添付だけも、コメントの追加の API は本文が必須なので課題の更新で送る。
                 let comment = (!body.is_empty()).then_some(("comment", body));
                 Effect::UpdateIssue {
                     generation,
                     key: key.clone(),
                     form: comment.into_iter().chain(changes).collect(),
+                    attachments,
                 }
             }
             FormTarget::EditComment { key, comment_id } => Effect::UpdateComment {
@@ -860,7 +974,7 @@ impl CreateForm {
     }
 
     fn changed(&self) -> bool {
-        self.draft() != self.initial
+        self.draft() != self.initial || !self.attachments.files.is_empty()
     }
 
     /// 文字入力の項目なら、その入力。
@@ -915,8 +1029,15 @@ impl CreateForm {
     }
 
     fn move_cursor(&mut self, delta: isize) {
-        if let Some((list, len)) = self.list().filter(|(_, len)| *len > 0) {
-            let cursor = &mut self.cursors[list];
+        let (cursor, len) = if self.field == CreateField::Attachments {
+            let AttachmentField { cursor, files, .. } = &mut self.attachments;
+            (cursor, files.len())
+        } else if let Some((list, len)) = self.list() {
+            (&mut self.cursors[list], len)
+        } else {
+            return;
+        };
+        if len > 0 {
             *cursor = (*cursor as isize + delta).rem_euclid(len as isize) as usize;
         }
     }
@@ -973,7 +1094,7 @@ impl CreateForm {
 
     /// 必須の項目（件名、種別、優先度、更新では状態）があれば確認画面へ。なければフォームにエラーを出す。
     /// 更新では、現在の値の取得前・失敗時と、変更がないときも進まない。
-    /// コメントの追加は本文か変更のどちらかが、編集は空でない変わった本文が要る。
+    /// コメントの追加は本文か変更か添付のどれかが、編集は空でない変わった本文が要る。
     fn confirm(&mut self) {
         if self.awaiting_values() {
             return;
@@ -982,8 +1103,11 @@ impl CreateForm {
         let missing = if let FormTarget::AddComment(_) = self.target {
             if self.status_id.is_none() {
                 Some("状態を選んでください")
-            } else if self.description.is_empty() && self.comment_changes().is_empty() {
-                Some("本文も変更もありません（送信しません）")
+            } else if self.description.is_empty()
+                && self.comment_changes().is_empty()
+                && self.attachments.files.is_empty()
+            {
+                Some("本文も変更も添付もありません（送信しません）")
             } else {
                 None
             }
@@ -1003,7 +1127,7 @@ impl CreateForm {
             Some("優先度を選んでください")
         } else if update && self.status_id.is_none() {
             Some("状態を選んでください")
-        } else if update && update_form(&self.initial, &self.draft()).is_empty() {
+        } else if update && !self.changed() {
             Some("変更がありません（送信しません）")
         } else {
             None
@@ -1869,6 +1993,11 @@ pub enum Msg {
         generation: u64,
         result: Result<UpdateOptions, String>,
     },
+    /// 添付の入力欄のファイルの検査の結果。1 件でも使えなければ理由。
+    AttachmentsChecked {
+        generation: u64,
+        result: Result<Vec<LocalFile>, String>,
+    },
     /// editor の結果。成功なら編集後の本文。
     EditorClosed {
         result: Result<String, String>,
@@ -1975,23 +2104,33 @@ pub enum Effect {
     },
     /// 本文を editor で編集する。通信の thread ではなく main loop で、端末を渡して行う。
     OpenEditor { text: String },
-    /// 課題の作成（`POST /issues` を1回）。自動で再送しない。
-    CreateIssue { generation: u64, issue: NewIssue },
-    /// 更新のフォームの候補（種別、優先度、状態、完了理由、ユーザー、マイルストーン、自分）と、課題の現在の値
-    /// （`GET /issues/:key`。候補はその課題のプロジェクトから取る）。課題の検索 API は使わない。
+    /// 添付の入力欄の `input` が指すファイルを確かめる。通信はしないが、ファイルを読むので thread で行う。
+    /// 結果は `Msg::AttachmentsChecked`。
+    CheckAttachments { generation: u64, input: String },
+    /// 課題の作成（`POST /issues` を1回）。自動で再送しない。`attachments` は先に順に送り、1 つでも失敗したら
+    /// 残りも課題も送らない（更新とコメントの追加も同じ）。
+    CreateIssue {
+        generation: u64,
+        issue: NewIssue,
+        attachments: Vec<Upload>,
+    },
+    /// 更新のフォームの候補（種別、優先度、状態、完了理由、ユーザー、マイルストーン、自分）と、課題の現在の値と
+    /// 添付の名前（`GET /issues/:key`）、書式（`GET /projects/:id`）。候補はその課題のプロジェクトから取る。課題の検索 API は使わない。
     FetchUpdateOptions { generation: u64, key: String },
     /// 課題の更新（`PATCH /issues/:key` を1回、`update_form` の form）。自動で再送しない。
-    /// 変更つきのコメントの追加もこれで送る（本文は `comment`）。
+    /// 変更つきと、本文のない添付だけのコメントの追加もこれで送る（本文は `comment`）。
     UpdateIssue {
         generation: u64,
         key: String,
         form: Vec<(&'static str, String)>,
+        attachments: Vec<Upload>,
     },
-    /// 本文だけのコメントの追加（`POST /issues/:key/comments` を1回、`content`）。自動で再送しない。
+    /// 本文と添付だけのコメントの追加（`POST /issues/:key/comments` を1回、`content`）。自動で再送しない。
     AddComment {
         generation: u64,
         key: String,
         content: String,
+        attachments: Vec<Upload>,
     },
     /// コメントの本文の編集（`PATCH /issues/:key/comments/:id` を1回、`content`）。自動で再送しない。
     UpdateComment {
@@ -2575,7 +2714,11 @@ impl State {
                     Ok(UpdateOptions {
                         candidates,
                         mut current,
+                        markdown,
+                        attachment_names,
                     }) => {
+                        form.attachments.markdown = markdown;
+                        form.attachments.existing_names = attachment_names;
                         current.milestone_ids.sort_unstable();
                         // コメントの追加では、本文の初期値は空（課題の本文ではない）。
                         if matches!(form.target, FormTarget::AddComment(_)) {
@@ -2596,6 +2739,17 @@ impl State {
                         form.candidates = Some(candidates);
                     }
                     Err(message) => form.error = Some(message),
+                }
+                Vec::new()
+            }
+            Msg::AttachmentsChecked { generation, result } => {
+                // フォームを閉じた後や、入力をやめた後に届いた結果は捨てる。
+                if let Some(form) = self
+                    .create
+                    .as_mut()
+                    .filter(|f| f.attachments.checking == Some(generation))
+                {
+                    form.error = form.attachments.add(result).err();
                 }
                 Vec::new()
             }
@@ -2874,15 +3028,23 @@ impl State {
         }
     }
 
-    /// 貼付け。文字入力の項目（作成のフォームの入力中の件名、開始日、期限日、検索のダイアログのキーワードと、
-    /// プロジェクトのポップアップの検索の欄）でだけ、改行を空白にした1行として挿入する。他では無視する
+    /// 貼付け。文字入力の項目（作成のフォームの入力中の件名、開始日、期限日、添付のパス（閉じていれば開く）、検索の
+    /// ダイアログのキーワードと、プロジェクトのポップアップの検索の欄）でだけ、改行を空白にした1行として挿入する。他では無視する
     /// （確認画面へ進んだり、送信したりしない）。
     fn on_paste(&mut self, text: &str) {
         let input = if let Some(form) = self.create.as_mut() {
             if form.stage != CreateStage::Editing || form.awaiting_values() {
                 return;
             }
-            form.text_input()
+            if form.field == CreateField::Attachments {
+                // 検査中の入力は、結果で一覧に加わるまで変えない。
+                if form.attachments.checking.is_some() {
+                    return;
+                }
+                Some(form.attachments.path.get_or_insert_default())
+            } else {
+                form.text_input()
+            }
         } else if let Some(dialog) = self.search.as_mut() {
             (dialog.field == SearchField::Keyword).then_some(&mut dialog.keyword)
         } else if let Some(edit) = self.related_edit.as_mut() {
@@ -2934,6 +3096,9 @@ impl State {
             return Vec::new();
         };
         match &form.stage {
+            CreateStage::Editing if form.attachments.path.is_some() => {
+                return self.on_attachment_path_key(key);
+            }
             CreateStage::Editing => {}
             CreateStage::Discarding => {
                 match key.code {
@@ -2993,6 +3158,12 @@ impl State {
                     text: form.description.clone(),
                 }];
             }
+            KeyCode::Char('a') if form.field == CreateField::Attachments => {
+                form.attachments.path = Some(Input::default());
+            }
+            KeyCode::Char('d') if form.field == CreateField::Attachments => {
+                form.attachments.remove_selected();
+            }
             KeyCode::Down | KeyCode::Char('j') => form.move_cursor(1),
             KeyCode::Up | KeyCode::Char('k') => form.move_cursor(-1),
             KeyCode::Right | KeyCode::Char('l') => form.move_list(1),
@@ -3000,6 +3171,40 @@ impl State {
             KeyCode::Char(c) if is_field_shortcut(c, key.modifiers) => form.jump(c),
             KeyCode::Char(' ') => form.toggle(),
             _ => {}
+        }
+        Vec::new()
+    }
+
+    /// 添付のパスの入力欄を開いている間のキー。入力したファイルを落としたまま進まないよう、項目の移動と確認は受け付けない。
+    fn on_attachment_path_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let generation = self.generation();
+        let Some(form) = self.create.as_mut() else {
+            return Vec::new();
+        };
+        let AttachmentField { path, checking, .. } = &mut form.attachments;
+        match (key.code, path.as_mut()) {
+            (KeyCode::Esc, _) => {
+                *path = None;
+                *checking = None;
+                form.error = None;
+            }
+            (KeyCode::Tab | KeyCode::BackTab, _) => {}
+            _ if checking.is_some() => {}
+            (KeyCode::Enter, Some(input)) if !input.value().trim().is_empty() => {
+                *checking = Some(generation);
+                form.error = None;
+                return vec![Effect::CheckAttachments {
+                    generation,
+                    input: input.value().to_string(),
+                }];
+            }
+            (KeyCode::Enter, _) => {
+                form.error = Some("入力エラー: ファイルのパスを入力してください".to_string());
+            }
+            (_, Some(input)) => {
+                input.handle_event(&Event::Key(key));
+            }
+            (_, None) => {}
         }
         Vec::new()
     }
@@ -3991,6 +4196,7 @@ impl State {
                     generation,
                     key,
                     form: vec![("description", description)],
+                    attachments: Vec::new(),
                 }];
             }
             _ => {}
@@ -7388,11 +7594,13 @@ mod tests {
                 generation,
                 key,
                 form,
+                attachments,
             },
         ] = effects.as_slice()
         else {
             panic!("{effects:?}");
         };
+        assert_eq!(attachments, &[]);
         assert_eq!(key, "AAA-1");
         (*generation, form.clone())
     }
@@ -8136,7 +8344,12 @@ mod tests {
         state.update(char_key(' '));
         state.update(key(KeyCode::Enter));
         let effects = state.update(char_key('y'));
-        let [Effect::CreateIssue { generation, issue }] = effects.as_slice() else {
+        let [
+            Effect::CreateIssue {
+                generation, issue, ..
+            },
+        ] = effects.as_slice()
+        else {
             panic!("{effects:?}");
         };
         (*generation, issue.clone())
@@ -10243,6 +10456,8 @@ mod tests {
                     milestone_ids: vec![32, 31],
                     parent_issue_id: None,
                 },
+                markdown: true,
+                attachment_names: vec!["same.png".to_string()],
             }),
         });
     }
@@ -10262,11 +10477,13 @@ mod tests {
                 generation,
                 key,
                 form,
+                attachments,
             },
         ] = effects.as_slice()
         else {
             panic!("{effects:?}");
         };
+        assert_eq!(attachments, &[]);
         assert_eq!(key, "P0-0");
         (*generation, form.clone())
     }
@@ -10321,7 +10538,7 @@ mod tests {
         expected.reverse();
         assert_eq!(backward, expected);
 
-        // 作成と更新: 件名、候補の上段（左から右）、下段、開始日・期限日、本文。
+        // 作成と更新: 件名、候補の上段（左から右）、下段、開始日・期限日、本文、添付。
         let create = [
             Summary,
             IssueType,
@@ -10331,6 +10548,7 @@ mod tests {
             StartDate,
             DueDate,
             Description,
+            Attachments,
         ];
         let update = [
             Summary,
@@ -10343,6 +10561,7 @@ mod tests {
             StartDate,
             DueDate,
             Description,
+            Attachments,
         ];
         let mut create_state = with_issue_list();
         open_create_with(&mut create_state, [None, None, None]);
@@ -11035,10 +11254,12 @@ mod tests {
             generation,
             key,
             content,
+            attachments,
         } = effect
         else {
             panic!("{effect:?}");
         };
+        assert_eq!(attachments, []);
         assert_eq!(
             (key.as_str(), content.as_str()),
             ("P0-0", "日本語のコメント\n")
@@ -11104,7 +11325,7 @@ mod tests {
             form.error
                 .as_deref()
                 .unwrap()
-                .contains("本文も変更もありません")
+                .contains("本文も変更も添付もありません")
         );
         // 状態は外せない。
         go_to_field(&mut state, CreateField::Status);
@@ -11712,5 +11933,308 @@ mod tests {
         }
         state.update(loaded(21, 40, Ok(body_image(1))));
         assert_eq!(state.images.ready.keys().copied().collect::<Vec<_>>(), [21]);
+    }
+
+    fn paste(text: &str) -> Msg {
+        Msg::Paste(text.to_string())
+    }
+
+    fn attachments(state: &State) -> &AttachmentField {
+        &state.create.as_ref().unwrap().attachments
+    }
+
+    fn attached_names(state: &State) -> Vec<&str> {
+        attachments(state)
+            .files
+            .iter()
+            .map(|f| f.name.as_str())
+            .collect()
+    }
+
+    fn local_file(name: &str) -> LocalFile {
+        LocalFile {
+            path: PathBuf::from(format!("/tmp/{name}")),
+            name: name.to_string(),
+            size: 10,
+        }
+    }
+
+    /// 開いている入力欄の `Enter` で検査の要求を出し、その世代と入力を返す。
+    fn check_path(state: &mut State) -> (u64, String) {
+        let effects = state.update(key(KeyCode::Enter));
+        let [Effect::CheckAttachments { generation, input }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        (*generation, input.clone())
+    }
+
+    /// 添付の項目で `names` のファイルを一度に加える。
+    fn attach(state: &mut State, names: &[&str]) {
+        go_to_field(state, CreateField::Attachments);
+        state.update(char_key('a'));
+        type_text(state, "x");
+        let (generation, _) = check_path(state);
+        state.update(Msg::AttachmentsChecked {
+            generation,
+            result: Ok(names.iter().map(|n| local_file(n)).collect()),
+        });
+        assert_eq!(state.create.as_ref().unwrap().error, None);
+    }
+
+    fn upload(name: &str, sent: &str) -> Upload {
+        Upload {
+            path: PathBuf::from(format!("/tmp/{name}")),
+            name: sent.to_string(),
+        }
+    }
+
+    fn write_body(state: &mut State, body: &str) {
+        state.update(Msg::EditorClosed {
+            result: Ok(body.to_string()),
+        });
+    }
+
+    #[test]
+    fn attachments_are_added_selected_and_removed() {
+        let mut state = filled_create_form();
+        attach(&mut state, &["a.txt", "b.txt"]);
+        attach(&mut state, &["c.txt"]);
+        assert_eq!(attached_names(&state), ["a.txt", "b.txt", "c.txt"]);
+        // 加えた最後の行を選んでいる。端では回り込む。
+        state.update(key(KeyCode::Down));
+        state.update(char_key('d'));
+        assert_eq!(attached_names(&state), ["b.txt", "c.txt"]);
+        state.update(char_key('k'));
+        state.update(char_key('d'));
+        assert_eq!(attached_names(&state), ["b.txt"]);
+        state.update(char_key('d'));
+        state.update(char_key('d'));
+        assert_eq!(attached_names(&state), [""; 0]);
+    }
+
+    #[test]
+    fn the_path_input_keeps_every_key_until_it_is_added_or_canceled() {
+        let mut state = filled_create_form();
+        state.update(shifted('F'));
+        assert_eq!(
+            state.create.as_ref().unwrap().field,
+            CreateField::Attachments
+        );
+        state.update(char_key('a'));
+        // 空のまま、または入力中に、確認画面や別の項目へ移らない。
+        assert!(state.update(key(KeyCode::Enter)).is_empty());
+        assert!(state.create.as_ref().unwrap().error.is_some());
+        type_text(&mut state, "~/adjk F");
+        for code in [KeyCode::Tab, KeyCode::BackTab] {
+            state.update(key(code));
+        }
+        let (generation, input) = check_path(&mut state);
+        assert_eq!(input, "~/adjk F");
+        // 検査中は、入力も移動も二重の検査も受け付けない。
+        for k in [
+            char_key('z'),
+            key(KeyCode::Enter),
+            key(KeyCode::Tab),
+            paste("/tmp/late.txt"),
+        ] {
+            assert!(state.update(k).is_empty());
+        }
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(
+            (form.field, &form.stage),
+            (CreateField::Attachments, &CreateStage::Editing)
+        );
+        assert_eq!(form.attachments.path.as_ref().unwrap().value(), "~/adjk F");
+
+        // Esc は入力だけをやめる。その後に届いた結果は、開き直した入力欄にも一覧にも影響しない。
+        state.update(key(KeyCode::Esc));
+        assert!(attachments(&state).path.is_none());
+        state.update(char_key('a'));
+        type_text(&mut state, "new");
+        check_path(&mut state);
+        state.update(Msg::AttachmentsChecked {
+            generation,
+            result: Ok(vec![local_file("old.txt")]),
+        });
+        assert_eq!(attached_names(&state), [""; 0]);
+        assert_eq!(attachments(&state).path.as_ref().unwrap().value(), "new");
+    }
+
+    #[test]
+    fn paste_goes_to_the_path_input_and_opens_it() {
+        let mut state = open_add_comment_form();
+        // 本文の項目では今までどおり無視する。
+        state.update(paste("/tmp/x.txt"));
+        assert!(attachments(&state).path.is_none());
+        go_to_field(&mut state, CreateField::Attachments);
+        state.update(paste("'/tmp/a b.txt'\n"));
+        type_text(&mut state, "/tmp/");
+        state.update(paste("c.txt"));
+        assert_eq!(check_path(&mut state).1, "'/tmp/a b.txt' /tmp/c.txt");
+    }
+
+    #[test]
+    fn nothing_is_added_and_the_input_stays_when_a_file_is_refused() {
+        let mut state = filled_create_form();
+        attach(&mut state, &["a.png"]);
+        state.update(paste("/tmp/b.txt /tmp/A.PNG"));
+        for (result, reason) in [
+            (Err("入力エラー: ありません".to_string()), "ありません"),
+            // 一覧の画像と名前が重なる画像。
+            (
+                Ok(vec![local_file("b.txt"), local_file("A.PNG")]),
+                "同じ名前の画像",
+            ),
+        ] {
+            let (generation, _) = check_path(&mut state);
+            state.update(Msg::AttachmentsChecked { generation, result });
+            assert_eq!(attached_names(&state), ["a.png"]);
+            let form = state.create.as_ref().unwrap();
+            assert!(form.error.as_ref().unwrap().contains(reason));
+            assert_eq!(
+                form.attachments.path.as_ref().unwrap().value(),
+                "/tmp/b.txt /tmp/A.PNG"
+            );
+        }
+    }
+
+    #[test]
+    fn create_sends_the_attachments_with_the_references_in_the_body() {
+        let mut state = filled_create_form();
+        write_body(&mut state, "![図][b.png]");
+        attach(&mut state, &["a[1].png", "log.txt", "b.png"]);
+        state.update(key(KeyCode::Enter));
+        let effects = state.update(char_key('y'));
+        let [
+            Effect::CreateIssue {
+                issue, attachments, ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(issue.description, "![図][b.png]\n\n![image][a_1_.png]");
+        assert_eq!(
+            attachments,
+            &[
+                upload("a[1].png", "a_1_.png"),
+                upload("log.txt", "log.txt"),
+                upload("b.png", "b.png")
+            ]
+        );
+    }
+
+    #[test]
+    fn update_sends_the_body_only_when_a_reference_is_added() {
+        for (file, form) in [
+            (
+                upload("same.png", "same (1).png"),
+                vec![("description", "本文\n\n![image][same (1).png]".to_string())],
+            ),
+            (upload("log.txt", "log.txt"), Vec::new()),
+        ] {
+            let mut state = open_update_form();
+            let name = file.path.file_name().unwrap().to_str().unwrap().to_string();
+            attach(&mut state, &[&name]);
+            let Effect::UpdateIssue {
+                form: sent,
+                attachments,
+                ..
+            } = send_comment(&mut state)
+            else {
+                panic!();
+            };
+            assert_eq!((sent, attachments), (form, vec![file]));
+        }
+    }
+
+    #[test]
+    fn comment_attachments_choose_the_request_by_body_and_changes() {
+        // 画像の記述だけの本文: コメントの追加。
+        let mut state = open_add_comment_form();
+        attach(&mut state, &["same.png"]);
+        let Effect::AddComment {
+            content,
+            attachments,
+            ..
+        } = send_comment(&mut state)
+        else {
+            panic!();
+        };
+        assert_eq!(content, "![image][same (1).png]");
+        assert_eq!(attachments, [upload("same.png", "same (1).png")]);
+
+        // 変更つき: 課題の更新の 1 回で、本文は comment。
+        let mut state = open_add_comment_form();
+        write_body(&mut state, "コメント");
+        go_to_field(&mut state, CreateField::Assignee);
+        state.update(char_key(' '));
+        attach(&mut state, &["a.png"]);
+        let Effect::UpdateIssue {
+            form, attachments, ..
+        } = send_comment(&mut state)
+        else {
+            panic!();
+        };
+        assert_eq!(
+            form,
+            [
+                ("comment", "コメント\n\n![image][a.png]".to_string()),
+                ("assigneeId", String::new())
+            ]
+        );
+        assert_eq!(attachments, [upload("a.png", "a.png")]);
+
+        // 本文も変更も足す記述もない: 課題の更新で添付だけ。
+        let mut state = open_add_comment_form();
+        attach(&mut state, &["log.txt"]);
+        let Effect::UpdateIssue {
+            form, attachments, ..
+        } = send_comment(&mut state)
+        else {
+            panic!();
+        };
+        assert_eq!(form, []);
+        assert_eq!(attachments, [upload("log.txt", "log.txt")]);
+    }
+
+    #[test]
+    fn backlog_notation_attaches_images_without_references() {
+        let mut state = open_add_comment_form();
+        state.create.as_mut().unwrap().attachments.markdown = false;
+        attach(&mut state, &["a.png"]);
+        assert_eq!(state.create.as_ref().unwrap().added_references(), [""; 0]);
+        let Effect::UpdateIssue { form, .. } = send_comment(&mut state) else {
+            panic!();
+        };
+        assert_eq!(form, []);
+    }
+
+    #[test]
+    fn attachments_stay_after_a_not_performed_failure_and_ask_before_discarding() {
+        let mut state = open_add_comment_form();
+        attach(&mut state, &["log.txt"]);
+        let Effect::UpdateIssue { generation, .. } = send_comment(&mut state) else {
+            panic!();
+        };
+        let effects = state.update(Msg::IssueUpdated {
+            generation,
+            result: Err(WriteFailure {
+                message: "通信エラー".to_string(),
+                write: Write::NotPerformed,
+            }),
+        });
+        assert!(effects.is_empty());
+        assert_eq!(attached_names(&state), ["log.txt"]);
+        state.update(key(KeyCode::Esc));
+        assert_eq!(
+            state.create.as_ref().unwrap().stage,
+            CreateStage::Discarding
+        );
+        // 全部外せば、変更なしとして閉じる。
+        state.update(char_key('n'));
+        state.update(char_key('d'));
+        state.update(key(KeyCode::Esc));
+        assert!(state.create.is_none());
     }
 }

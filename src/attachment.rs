@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::Error;
@@ -19,8 +20,18 @@ pub fn is_image(name: &str) -> bool {
 /// 送れるファイルの大きさの上限（Backlog の上限。50 MiB）。
 const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024;
 
-/// 付けるファイルを送信の前に確かめ、ファイル名を返す。通常のファイルでない、読めない、空、上限より大きいときは入力エラー。
-pub fn check_file(path: &Path) -> Result<String, Error> {
+/// 送信の前に確かめた、付けるファイル。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalFile {
+    pub path: PathBuf,
+    /// 手元の名前。
+    pub name: String,
+    /// 大きさ（バイト）。
+    pub size: u64,
+}
+
+/// 付けるファイルを送信の前に確かめる。通常のファイルでない、読めない、空、上限より大きいときは入力エラー。
+pub fn check_file(path: &Path) -> Result<LocalFile, Error> {
     let error =
         |reason: String| Error::input(format!("添付するファイル {} {reason}", path.display()));
     let unreadable = |e: std::io::Error| error(format!("を読めません: {e}"));
@@ -35,8 +46,59 @@ pub fn check_file(path: &Path) -> Result<String, Error> {
         size if size > MAX_FILE_SIZE => Err(error(format!(
             "は大きすぎます（{size} バイト。上限は {MAX_FILE_SIZE} バイト）"
         ))),
-        _ => Ok(name.to_string_lossy().into_owned()),
+        size => Ok(LocalFile {
+            path: path.to_path_buf(),
+            name: name.to_string_lossy().into_owned(),
+            size,
+        }),
     }
+}
+
+/// 添付の入力欄の `input`（手入力か、端末へのドロップの貼付け）が指すファイルのパス。`home` は先頭の `~/` の行き先。
+/// 全体がそのままファイルとしてあれば 1 件。なければ、シェルと同じ書き方（空白区切り、`'…'`、`"…"`、`\`）を解いて分ける。
+pub fn read_paths(input: &str, home: Option<&Path>) -> Vec<PathBuf> {
+    let expanded = |path: &str| match (path.strip_prefix("~/"), home) {
+        (Some(rest), Some(home)) => home.join(rest),
+        _ => PathBuf::from(path),
+    };
+    let whole = expanded(input);
+    if whole.is_file() {
+        return vec![whole];
+    }
+    let mut paths = Vec::new();
+    let mut path: Option<String> = None;
+    let mut quote = None;
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                path.get_or_insert_default();
+            }
+            (None, c) if c.is_ascii_whitespace() => paths.extend(path.take()),
+            // シェルと同じく、`'…'` の中の `\` はただの文字、`"…"` の中では `"` と `\` の前だけで効く。
+            (None, '\\') | (Some('"'), '\\')
+                if quote.is_none() || matches!(chars.peek(), Some('"' | '\\')) =>
+            {
+                path.get_or_insert_default().extend(chars.next());
+            }
+            (_, c) => path.get_or_insert_default().push(c),
+        }
+    }
+    paths.extend(path);
+    paths.iter().map(|path| expanded(path)).collect()
+}
+
+/// 課題の応答 `issue` の添付の名前。
+pub fn names_in_issue(issue: &Value) -> Vec<String> {
+    issue
+        .get("attachments")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| Some(a.get("name")?.as_str()?.to_string()))
+        .collect()
 }
 
 /// Backlog に送る名前。`files` は 1 回の送信で付けるファイルの名前、`existing` は課題の添付の名前。
@@ -311,6 +373,71 @@ mod tests {
     }
 
     #[test]
+    fn read_paths_keeps_an_existing_file_as_one_path_even_with_spaces_and_quotes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("it's a \\ \"b\".txt");
+        std::fs::write(&path, "x").unwrap();
+        assert_eq!(read_paths(path.to_str().unwrap(), None), [path]);
+    }
+
+    fn paths(input: &str) -> Vec<String> {
+        read_paths(input, Some(Path::new("/home/me")))
+            .iter()
+            .map(|p| p.to_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn read_paths_splits_unquoted_input_at_ascii_spaces() {
+        assert_eq!(paths(" /no/a.txt  /no/b.png\n"), ["/no/a.txt", "/no/b.png"]);
+        assert_eq!(paths("  "), [""; 0]);
+        // macOS のスクリーンショットの名前の狭い空白と、全角の空白では分けない。
+        assert_eq!(
+            paths("/no/1\u{202f}PM.png /no/a\u{3000}b.png"),
+            ["/no/1\u{202f}PM.png", "/no/a\u{3000}b.png"]
+        );
+    }
+
+    #[test]
+    fn read_paths_resolves_quotes_and_escapes() {
+        for (input, expected) in [
+            (
+                r"'/no/a b.png' '/no/c.txt'",
+                vec!["/no/a b.png", "/no/c.txt"],
+            ),
+            (r"'/no/it'\''s \ x.png'", vec![r"/no/it's \ x.png"]),
+            (r#""/no/a b.png""#, vec!["/no/a b.png"]),
+            (r#""/no/\"q\" \\ \n.png""#, vec![r#"/no/"q" \ \n.png"#]),
+            (
+                r"/no/a\ b\'\(1\).png /no/c.txt",
+                vec!["/no/a b'(1).png", "/no/c.txt"],
+            ),
+            // 閉じていない引用符は、入力の終わりまで。
+            (r"'/no/a b.png", vec!["/no/a b.png"]),
+        ] {
+            assert_eq!(paths(input), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn read_paths_expands_a_leading_home() {
+        assert_eq!(
+            paths("~/a.txt '~/b c.txt' /no/~/d.txt ~x/e.txt"),
+            [
+                "/home/me/a.txt",
+                "/home/me/b c.txt",
+                "/no/~/d.txt",
+                "~x/e.txt"
+            ]
+        );
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("a b.txt");
+        std::fs::write(&path, "x").unwrap();
+        assert_eq!(read_paths("~/a b.txt", Some(home.path())), [path]);
+        assert_eq!(read_paths("~/a.txt", None), [Path::new("~/a.txt")]);
+    }
+
+    #[test]
     fn check_file_accepts_regular_files_up_to_the_limit() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
@@ -319,7 +446,15 @@ mod tests {
             File::create(&path).unwrap().set_len(size).unwrap();
             path
         };
-        assert_eq!(check_file(&file("max.bin", 52_428_800)).unwrap(), "max.bin");
+        let max = file("max.bin", 52_428_800);
+        assert_eq!(
+            check_file(&max).unwrap(),
+            LocalFile {
+                path: max,
+                name: "max.bin".to_string(),
+                size: 52_428_800,
+            }
+        );
         let locked = file("locked.txt", 1);
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
         for (path, reason) in [
