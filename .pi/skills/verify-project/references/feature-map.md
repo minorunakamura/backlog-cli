@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
-- 対象外（まだ節がない）: 配布物。TUI の添付のタブの `a` とコメントの画像の表示（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#100）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（まだ節がない）: 配布物。TUI のコメントの画像の表示（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#101）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -3545,7 +3545,7 @@ n=$("$BL" issue list -p "$P" --status all --limit 100 --json | jq --arg k "$A" '
 i=0; while [ "$i" -lt "$n" ]; do hc keys "$TT" down; i=$((i+1)); done
 hc keys "$TT" enter; see l1-detail "詳細 $A" "作成者 " "$IMG"      # コメントのパネルに、付けたコメントが出る
 hc keys "$TT" l '['
-see l2-tab "リンク - 親子" "関連 - 添付" "$IMG" "$TXT" " ↑↓選択 []タブ dダウンロード x削除 Esc閉じる Ctrl+C終了"; same_rows l2-tab attached
+see l2-tab "リンク - 親子" "関連 - 添付" "$IMG" "$TXT" " ↑↓選択 []タブ a本文に追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"; same_rows l2-tab attached
 hc keys "$TT" enter; sleep 2; see l3-enter "$TXT" "x削除"; same_file "$EV/l2-tab.screen" "$EV/l3-enter.screen" l3-same
 pick d1-pick "$TXT"; hc keys "$TT" d; see d2-saved "│> $TXT" "保存しました: "
 same_file "$F/$TXT" "$T/home/Downloads/$TXT" d2-content
@@ -3612,3 +3612,110 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - `see` が NG になると、その後の `hc` は何も送らない。残りは実行せずに後始末をして、原因を直してから新しい run で最初から行う（書込みの上限に数える）。`pick` は一覧の順（API と同じ）で行を数える。
 - 結果不明・実施済み、未実施、別の要求の応答、送信中のキー、`取得中` と `取得できませんでした` は、実物で起こせないので自動テストが保証する: `src/tui/state.rs` の `attachment_delete_*` と `attachments_tab_*`、`src/tui/view.rs` の `attachments_tab_*` と `attachment_delete_popup_walks_through_confirm_sending_and_result`（長い名前、制御文字も）。
+
+## Work Item #101: `l` の添付のタブの `a`（課題の本文か新しいコメントに付ける）
+
+- 担当: U・K・N・Q は Agent（Worker か Root が実行し、Root が照合する）。V（行き先の案内と流れ）はユーザー。Agent の確認で代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで、100×25 で起動する。結果の照合は `bl-cli`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #100 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、有料プランのスペース、書式が Markdown のプロジェクト、件名が `[bl-verify] attach` で始まる、完了でない、添付が 10 個以下の課題が 1 件）。なければ BLOCKED（この節では作らない）。
+- 書込み: 1回の run で、課題の更新 1 回とコメントの追加 1 回、添付 2 個。対象は課題 A だけ。課題は作らず、削除もしない（添付とコメントは残る）。**`y` を送った後に失敗したら、再実行せずにその時点の結果を record に書いて止まる。**
+- 動作（設計書「添付ファイル」の追加の表）: 添付のタブの `a` は、`l` を押したときのフォーカスが詳細なら課題の更新、コメントならコメントの追加のフォームを、添付の欄を選んだ状態で開く。案内に行き先（`a本文に追加` / `aコメントで追加`）が出る。フォームを閉じると添付のタブに戻り、送った後は新しい添付が一覧に出る。添付が 0 件でも使える。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し（`P` と `work` の設定は下で作る）、Work Item #97 の節の「準備」の関数 `png` と `check` の定義、Work Item #99 の節の「準備」の関数 `mark`・`see`・`lacks`・`latest` の定義、Work Item #100 の節の「準備」の `P` と `A` の取得（`project-list` と `issue-list`）と関数 `list`・`same_rows` の定義を行う。続けて:
+
+```sh
+STAMP=$(date +%Y%m%d-%H%M%S); I1=wi101-$STAMP-body.png; I2=wi101-$STAMP-comment.png
+F=$T/files; mkdir -p "$F" "$T/work/.backlog"
+png "$F/$I1" 00ff00; png "$F/$I2" 0000ff
+jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+# 添付が 0 件の課題（読取りだけ）。完了でないものから探す。なければ N は未確認
+Z=$(jq -r '[.items[] | select(.status.id!=4 and (.attachments|length)==0)][0].issueKey // empty' "$EV/issue-list.stdout")
+echo "P=$P A=$A Z=$Z I1=$I1 I2=$I2" > "$EV/data.txt"
+view() { $R "$EV" "$1" "$BL" issue view "$A" --json; }
+# open_row <課題キー>: 課題一覧の先頭を選んだ状態から、その課題の詳細を開く（bl の一覧は「完了以外」の更新日時の降順）
+open_row() {
+  n=$("$BL" issue list -p "$P" --status all --limit 100 --json | jq --arg k "$1" '[.items[] | select(.status.id != 4) | .issueKey] | index($k)')
+  i=0; while [ "$i" -lt "$n" ]; do hc keys "$TT" down; i=$((i+1)); done
+  hc keys "$TT" enter
+}
+view before; list before-list; latest before-latest
+hc send "$TT" "stty size"; sleep 1; "$S" "$EV" stty "$TT"   # 元の大きさを record に書く
+hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"
+see start "課題 $P  ページ 1/" "?ヘルプ"
+```
+
+### N. 添付が 0 件の課題（送らない）
+
+`Z` が空なら実行せず、record に「未確認（添付が 0 件の課題がない）」と書く。A を開き直せるように、終わりに `bl` を起動し直す。
+
+```sh
+if [ -n "$Z" ]; then
+  open_row "$Z"; see n1-detail "詳細 $Z" "Tab切替" "作成者 "
+  hc keys "$TT" l '['; see n2-empty "ありません" " ↑↓選択 []タブ a本文に追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"
+  hc keys "$TT" a; see n3-form "課題の更新 $Z" "添付 (F): なし" "[x] " "a 追加"
+  hc keys "$TT" esc; see n4-back "ありません" "a本文に追加"; lacks n4-back "課題の更新 $Z"
+  hc keys "$TT" esc q; sleep 1; hc send "$TT" "clear; $BLT"
+  see n5-restart "課題 $P  ページ 1/" "?ヘルプ"
+fi
+```
+
+### U. 詳細のフォーカスから（課題の本文に付ける）
+
+```sh
+open_row "$A"; see u1-detail "詳細 $A" "Tab切替" "作成者 "
+hc keys "$TT" l '['; see u2-tab " ↑↓選択 []タブ a本文に追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"; same_rows u2-tab before-list
+hc keys "$TT" a; see u3-form "課題の更新 $A" "添付 (F): なし" "[x] " "a 追加"       # 案内の「a 追加」は添付の欄を選んでいるときだけ出る
+hc keys "$TT" esc; see u4-canceled "a本文に追加"; same_rows u4-canceled before-list
+hc keys "$TT" a; see u5-form "課題の更新 $A" "添付 (F): なし" "[x] " "a 追加"
+hc keys "$TT" a; hc send "$TT" "$F/$I1"; see u6-added "添付 (F): 1件" "> ${I1}（"
+hc keys "$TT" enter; see u7-confirm "課題の更新の確認 $A" "本文の末尾に足す行:" "![image][$I1]" "添付: ${I1}（" "y で送信"
+hc keys "$TT" y; see u8-result "更新しました: $A"
+hc keys "$TT" esc; see u9-back "│  $I1 " "a本文に追加"
+view u-view; list u-list; same_rows u9-back u-list
+check u-view '.description==$old.description+"\n\n![image]["+$i+"]" and ([.,$old]|map(del(.description,.attachments,.updated,.updatedUser))|.[0]==.[1]) and ([.attachments[].name]-[$old.attachments[].name])==[$i]' \
+  --argjson old "$(cat "$EV/before.stdout")" --arg i "$I1"
+sleep 5
+```
+
+### K. コメントのフォーカスから（新しいコメントに付ける）
+
+```sh
+hc keys "$TT" esc tab l; see k1-tab " ↑↓選択 []タブ aコメントで追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"; same_rows k1-tab u-list
+hc keys "$TT" a; see k2-form "コメントの追加 $A" "添付 (F): なし" "[x] " "a 追加"
+hc keys "$TT" a; hc send "$TT" "$F/$I2"; see k3-added "添付 (F): 1件" "> ${I2}（"
+hc keys "$TT" enter; see k4-confirm "コメントの追加の確認 $A" "![image][$I2]" "添付: ${I2}（" "y で送信"
+hc keys "$TT" y; see k5-result "コメントを追加しました: $A"
+hc keys "$TT" esc; see k6-back "│  $I2 " "aコメントで追加"
+view k-view; list k-list; same_rows k6-back k-list
+latest k-latest; check k-latest '.items[0].content=="![image]["+$i+"]" and .items[0].id!=$o.items[0].id' --arg i "$I2" --argjson o "$(cat "$EV/before-latest.stdout")"
+check k-view '.description==$old.description and ([.attachments[].name]-[$old.attachments[].name])==[$i]' --argjson old "$(cat "$EV/u-view.stdout")" --arg i "$I2"
+```
+
+### Q. 終了
+
+```sh
+hc keys "$TT" esc q; hc send "$TT" "echo \"bl exit=\$?\""; see q1-quit "bl exit=0"
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+`checks.txt` は 31 行（`Z` がなければ 25 行）で全部 `ok`。`u2-tab`・`u3-form`・`k1-tab`・`k2-form`・`k6-back` の画面は、列・枠・案内が崩れていないことも見る。
+
+### V. ユーザーの確認
+
+自分の端末で `bl` を起動し、`[bl-verify] attach` の課題で、詳細とコメントのそれぞれのフォーカスから `l` の添付のタブを開く。案内で `a` の行き先が分かること、`a` で開いたフォームを `Esc` で閉じると添付のタブに戻ることを見る（送らない）。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`*.expect`、`checks.txt`、`data.txt`、`before*`、`*-view.*`、`*-list.*`、`k-latest.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題 A のキー、端末の元の大きさ、書込みの数（更新、コメント、添付）、各ケースの成否、429 の有無、V の結果（未実施なら未確認）を書く。
+
+### 注意
+
+- フォームの候補が届くまで（`候補を取得中…`）は `Esc` のほかのキーと貼付けが無視されるので、フォームの `see` は `[x] `（届いた印）も待つ。
+- `see` が NG になると、その後の `hc` は何も送らない。`y` の前なら、原因を直してから新しい run で最初から行ってよい。`y` の後なら再実行しない（上の「書込み」）。
+- リンクや関連の行をたどる取得中の断りは、実物では間に合わないので自動テストが保証する: `src/tui/state.rs` の `attachment_add_and_delete_are_refused_while_following_an_issue`。候補が届いた後も添付の欄を選んだままであることと戻り先は `attachment_add_opens_the_form_of_the_focus_and_returns_to_the_refreshed_tab`、案内は `src/tui/view.rs` の `attachments_tab_lists_aligned_sanitized_rows_with_its_own_keys`。
