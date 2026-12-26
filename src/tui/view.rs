@@ -78,10 +78,15 @@ pub fn draw(frame: &mut Frame, state: &State, color: bool) -> ScrollLimits {
         let detail_share = if comments_focused { 2 } else { 5 };
         let [detail, comments] =
             Layout::vertical([Constraint::Fill(detail_share), Constraint::Fill(1)]).areas(body);
-        let (detail, detail_width, drawn_images) = draw_detail(frame, state, detail, &style, color);
+        let images = shown_images(state);
+        let (detail, detail_width, mut drawn_images) =
+            draw_detail(frame, state, detail, &style, color, &images);
+        let (comments, comment_images) =
+            draw_comments(frame, state, comments, &style, color, &images);
+        drawn_images.extend(comment_images);
         ScrollLimits {
             detail,
-            comments: draw_comments(frame, state, comments, &style, color),
+            comments,
             // 課題一覧を出していないので、今の値を保つ。
             issue_rows: state.issue_list_rows,
             issue_width: state.issue_list_width,
@@ -1867,6 +1872,74 @@ fn draw_issues(frame: &mut Frame, state: &State, area: Rect, style: &Styles, col
     frame.render_stateful_widget(table, area, &mut table_state);
 }
 
+/// 本文の中に出す変換済みの画像（添付の名前、添付の id、画像）。課題の本文と表示中のコメントの本文で共有する。
+type ShownImage<'a> = (&'a str, u64, &'a ReadyImage);
+
+/// 今の画面で本文の中に出す画像。ポップアップ・ダイアログ・フォームの間は、まだ描いていない画像を文字のまま出す
+/// （kitty graphics は初めて描くときに画像のデータを 1 回だけ送るので、隠れた位置で送ると出ないままになる）。
+fn shown_images(state: &State) -> Vec<ShownImage<'_>> {
+    let overlay = state.focus == Focus::Projects
+        || state.links.is_some()
+        || state.checklist.is_some()
+        || state.help.is_some()
+        || state.search.is_some()
+        || state.create.is_some();
+    state
+        .body_images()
+        .into_iter()
+        .filter_map(|a| Some((a.name.as_str(), a.id, state.images.ready.get(&a.id)?)))
+        .filter(|(_, _, r)| r.drawn || !overlay)
+        .collect()
+}
+
+/// 画像の名前と高さ（`body_text_with_images` の `images`）。
+fn image_heights<'a>(images: &[ShownImage<'a>]) -> Vec<(&'a str, u16)> {
+    images.iter().map(|(n, _, r)| (*n, r.height())).collect()
+}
+
+/// 本文 `text` を `scroll` の行から `area` に描き、画像を `positions`（名前と `text` の開始行）に重ねる。
+/// 返り値はスクロールの上限と、描いた画像の添付の id。
+fn draw_body(
+    frame: &mut Frame,
+    text: Text<'_>,
+    positions: &[(String, usize)],
+    images: &[ShownImage<'_>],
+    scroll: u16,
+    area: Rect,
+) -> (u16, Vec<u64>) {
+    // 画像の開始行を、スクロールと同じく折り返し後の行で数える。
+    let wrapped_rows = |lines: &[Line<'_>]| {
+        Paragraph::new(Text::from(lines.to_vec()))
+            .wrap(Wrap { trim: false })
+            .line_count(area.width)
+    };
+    let starts: Vec<(&ReadyImage, u64, usize)> = positions
+        .iter()
+        .filter_map(|(name, line)| {
+            let (_, id, ready) = images.iter().find(|(n, _, _)| n == name)?;
+            Some((*ready, *id, wrapped_rows(&text.lines[..*line])))
+        })
+        .collect();
+    let body = Paragraph::new(text).wrap(Wrap { trim: false });
+    let lines = u16::try_from(body.line_count(area.width)).unwrap_or(u16::MAX);
+    let max_scroll = lines.saturating_sub(area.height);
+    let scroll = scroll.min(max_scroll);
+    frame.render_widget(body.scroll((scroll, 0)), area);
+    let mut drawn = Vec::new();
+    for (ready, id, start) in starts {
+        let top = i64::try_from(start).unwrap_or(i64::MAX) - i64::from(scroll);
+        let bottom = top + i64::from(ready.height());
+        // 見える行にかからない画像は描かない（`SlicedImage` も描かない）。
+        if bottom <= 0 || top >= i64::from(area.height) {
+            continue;
+        }
+        let position = SignedPosition::from((0, i16::try_from(top).unwrap_or(i16::MIN)));
+        frame.render_widget(SlicedImage::new(&ready.image.0, position), area);
+        drawn.push(id);
+    }
+    (max_scroll, drawn)
+}
+
 /// 開いている課題の詳細と本文。返り値は本文のスクロールの上限、本文の幅、描いた本文の画像の添付の id。
 fn draw_detail(
     frame: &mut Frame,
@@ -1874,6 +1947,7 @@ fn draw_detail(
     area: Rect,
     style: &Styles,
     color: bool,
+    images: &[ShownImage<'_>],
 ) -> (u16, u16, Vec<u64>) {
     let focused = state.focus == Focus::Detail;
     let panel_state = &state.detail;
@@ -1919,21 +1993,6 @@ fn draw_detail(
     let description = sanitize(&detail.description);
     let markdown = state.opened_is_markdown();
     let keys = state.project_keys();
-    // 変換済みの画像。ポップアップ・ダイアログ・フォームの間は、まだ描いていない画像を文字のまま出す
-    // （kitty graphics は初めて描くときに画像のデータを 1 回だけ送るので、隠れた位置で送ると出ないままになる）。
-    let overlay = state.focus == Focus::Projects
-        || state.links.is_some()
-        || state.checklist.is_some()
-        || state.help.is_some()
-        || state.search.is_some()
-        || state.create.is_some();
-    let ready: Vec<(&str, u64, &ReadyImage)> = state
-        .body_images()
-        .into_iter()
-        .filter_map(|a| Some((a.name.as_str(), a.id, state.images.ready.get(&a.id)?)))
-        .filter(|(_, _, r)| r.drawn || !overlay)
-        .collect();
-    let heights: Vec<(&str, u16)> = ready.iter().map(|(n, _, r)| (*n, r.height())).collect();
     let (text, positions) = body_text_with_images(
         &description,
         markdown,
@@ -1941,44 +2000,28 @@ fn draw_detail(
         body_area.width,
         color,
         &keys,
-        &heights,
+        &image_heights(images),
     );
-    // 画像の開始行を、スクロールと同じく折り返し後の行で数える。
-    let wrapped_rows = |lines: &[Line<'_>]| {
-        Paragraph::new(Text::from(lines.to_vec()))
-            .wrap(Wrap { trim: false })
-            .line_count(body_area.width)
-    };
-    let starts: Vec<(&ReadyImage, u64, usize)> = positions
-        .iter()
-        .filter_map(|(name, line)| {
-            let (_, id, ready) = ready.iter().find(|(n, _, _)| n == name)?;
-            Some((*ready, *id, wrapped_rows(&text.lines[..*line])))
-        })
-        .collect();
-    let body = Paragraph::new(text).wrap(Wrap { trim: false });
-    let lines = u16::try_from(body.line_count(body_area.width)).unwrap_or(u16::MAX);
-    let max_scroll = lines.saturating_sub(body_area.height);
-    let scroll = panel_state.scroll.min(max_scroll);
-    let body = body.scroll((scroll, 0));
-    frame.render_widget(body, body_area);
-    let mut drawn = Vec::new();
-    for (ready, id, start) in starts {
-        let top = i64::try_from(start).unwrap_or(i64::MAX) - i64::from(scroll);
-        let bottom = top + i64::from(ready.height());
-        // 見える行にかからない画像は描かない（`SlicedImage` も描かない）。
-        if bottom <= 0 || top >= i64::from(body_area.height) {
-            continue;
-        }
-        let position = SignedPosition::from((0, i16::try_from(top).unwrap_or(i16::MIN)));
-        frame.render_widget(SlicedImage::new(&ready.image.0, position), body_area);
-        drawn.push(id);
-    }
+    let (max_scroll, drawn) = draw_body(
+        frame,
+        text,
+        &positions,
+        images,
+        panel_state.scroll,
+        body_area,
+    );
     (max_scroll, body_area.width, drawn)
 }
 
-/// 開いている課題のコメントを1件。返り値はスクロールの上限。
-fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, color: bool) -> u16 {
+/// 開いている課題のコメントを1件。返り値はスクロールの上限と、描いた本文の画像の添付の id。
+fn draw_comments(
+    frame: &mut Frame,
+    state: &State,
+    area: Rect,
+    style: &Styles,
+    color: bool,
+    images: &[ShownImage<'_>],
+) -> (u16, Vec<u64>) {
     let focused = state.focus == Focus::Comments;
     let panel_state = &state.comments;
     let loading = if panel_state.pending.is_some() {
@@ -1994,12 +2037,12 @@ fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, c
             ""
         };
         frame.render_widget(Paragraph::new(text).block(block), area);
-        return 0;
+        return (0, Vec::new());
     };
     let Some(comment) = window.current() else {
         let block = panel(format!(" コメント{loading} "), focused, style);
         frame.render_widget(Paragraph::new("コメントはありません").block(block), area);
-        return 0;
+        return (0, Vec::new());
     };
     let (position, total) = window.position();
     let block = panel(
@@ -2011,23 +2054,20 @@ fn draw_comments(frame: &mut Frame, state: &State, area: Rect, style: &Styles, c
     frame.render_widget(block, area);
     let content = sanitize(&comment.content);
     let keys = state.project_keys();
-    let text = comment_text(
+    let (text, positions) = comment_text(
         comment,
         &content,
         state.opened_is_markdown(),
         inner.width,
         color,
         &keys,
+        &image_heights(images),
     );
-    let body = Paragraph::new(text).wrap(Wrap { trim: false });
-    let lines = u16::try_from(body.line_count(inner.width)).unwrap_or(u16::MAX);
-    let max_scroll = lines.saturating_sub(inner.height);
-    let body = body.scroll((panel_state.scroll.min(max_scroll), 0));
-    frame.render_widget(body, inner);
-    max_scroll
+    draw_body(frame, text, &positions, images, panel_state.scroll, inner)
 }
 
-/// コメント1件の表示: 見出し、変更履歴、本文。`content` は無害化済みの本文。
+/// コメント1件の表示: 見出し、変更履歴、本文。`content` は無害化済みの本文。返り値の 2 つめは画像の名前と、
+/// 見出しからの開始行。
 fn comment_text<'a>(
     comment: &Comment,
     content: &'a str,
@@ -2035,7 +2075,8 @@ fn comment_text<'a>(
     width: u16,
     color: bool,
     keys: &[&str],
-) -> Text<'a> {
+    images: &[(&str, u16)],
+) -> (Text<'a>, Vec<(String, usize)>) {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut lines = vec![Line::styled(
         format!("{}  {}", one_line(&comment.author), jst(&comment.created)),
@@ -2080,16 +2121,17 @@ fn comment_text<'a>(
         }
     }
     let mut text = Text::from(lines);
+    let mut positions = Vec::new();
     if !content.is_empty() {
         text.lines.push(Line::raw(""));
+        let before = text.lines.len();
         // コメントの本文はチェック項目を描かない（文字のまま）。
-        text.lines.extend(
-            body_text_with_images(content, markdown, false, width, color, keys, &[])
-                .0
-                .lines,
-        );
+        let (body, body_positions) =
+            body_text_with_images(content, markdown, false, width, color, keys, images);
+        text.lines.extend(body.lines);
+        positions.extend(body_positions.into_iter().map(|(n, row)| (n, before + row)));
     }
-    text
+    (text, positions)
 }
 
 /// 変更履歴の項目名（API の `changeLog[].field`）の表示名。表にない項目は API の名前のまま。
@@ -2109,6 +2151,7 @@ fn change_field_name(field: &str) -> String {
         "resolution" => "完了理由",
         "estimatedHours" => "予定時間",
         "actualHours" => "実績時間",
+        "attachment" => "添付ファイル",
         _ => return one_line(field),
     };
     name.to_string()
@@ -2629,6 +2672,7 @@ mod tests {
             ("resolution", "完了理由"),
             ("estimatedHours", "予定時間"),
             ("actualHours", "実績時間"),
+            ("attachment", "添付ファイル"),
             ("customField", "customField"),
         ];
         for (field, name) in cases {
@@ -3748,8 +3792,12 @@ mod tests {
     }
 
     #[test]
-    fn detail_body_keeps_an_undrawn_image_as_text_while_a_popup_is_open() {
-        let mut state = state_with_body_image("![image][a.png]\n後の文", 2);
+    fn body_and_comment_keep_an_undrawn_image_as_text_while_a_popup_is_open() {
+        // 課題の本文とコメントの両方に同じ画像がある。
+        let mut state = with_comments(
+            state_with_body_image("![image][a.png]\n後の文", 2),
+            vec![comment(1, "![image][a.png]", Vec::new())],
+        );
         state.links = Some(LinkPopup {
             tab: LinkTab::Links,
             links: vec![BodyLink {
@@ -3774,15 +3822,65 @@ mod tests {
         assert!(image_rows(&draw_buffer(&state, 100, 40, true)).is_empty());
         state.checklist = None;
         state.links = links;
-        assert!(buffer_text(&buffer).contains("![image][a.png]"));
+        assert_eq!(buffer_text(&buffer).matches("![image][a.png]").count(), 2);
         // 一度描いた画像は、ポップアップの間も描き続ける。
         state.images.ready.get_mut(&21).unwrap().drawn = true;
         let buffer = draw_buffer(&state, 100, 60, true);
-        assert_eq!(image_rows(&buffer).len(), 2);
+        assert_eq!(image_rows(&buffer).len(), 4);
         // 閉じたら、まだ描いていない画像も描く。
         state.images.ready.get_mut(&21).unwrap().drawn = false;
         state.links = None;
-        assert_eq!(image_rows(&draw_buffer(&state, 100, 40, true)).len(), 2);
+        assert_eq!(image_rows(&draw_buffer(&state, 100, 40, true)).len(), 4);
+    }
+
+    #[test]
+    fn comment_image_is_drawn_after_the_heading_and_changes_and_scrolls_with_the_body() {
+        // 課題の本文と同じ画像を参照するコメント。変更履歴（1 行目は幅で折り返す）と空行の後に本文が始まる。
+        let long = "長い変更後の値が続いて幅で折り返す".repeat(8);
+        let changes = vec![
+            field("customField", "", &long),
+            field("attachment", "", "a.png"),
+        ];
+        let mut state = with_comments(
+            state_with_body_image("![image][a.png]", 3),
+            vec![comment(1, "前の文\n![image][a.png]\n後の文", changes)],
+        );
+        state.focus = Focus::Comments;
+        let buffer = draw_buffer(&state, 100, 60, true);
+        let heading = row_of(&buffer, "書いた人");
+        let changed = row_of(&buffer, "添付ファイル  未設定 → a.png");
+        assert!(changed > heading + 2, "{}", buffer_text(&buffer));
+        let before = row_of(&buffer, "前の文");
+        assert_eq!(before, changed + 2);
+        // 同じ画像が、課題の本文とコメントの両方に出る。
+        let rows = image_rows(&buffer);
+        assert_eq!(rows.len(), 6, "{rows:?}");
+        assert!(rows[2] < heading);
+        assert_eq!(rows[3..], [before + 2, before + 3, before + 4]);
+        assert_eq!(row_of(&buffer, "後の文"), before + 6);
+
+        // スクロールの上限は画像の高さを含み、一番下で最後の行が出る。上の端にかかった画像は見える行だけ出す。
+        state.detail.shown.as_mut().unwrap().description = "本文".to_string();
+        state.comments.scroll = u16::MAX;
+        let mut terminal = Terminal::new(TestBackend::new(100, 25)).unwrap();
+        let mut limits = ScrollLimits::default();
+        terminal
+            .draw(|frame| limits = draw(frame, &state, true))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        // 画面の下から、フッター、罫線、後の文。
+        assert_eq!(row_of(buffer, "後の文"), 22);
+        assert_eq!(image_rows(buffer), [18, 19, 20]);
+        assert_eq!(limits.drawn_images, [21]);
+        // コメントの枠の中は 6 行（17〜22 行目）。
+        let total = (before - heading) + 7;
+        assert_eq!(limits.comments, total - 6);
+        // 前の文から上に戻しただけでは、画像の下が切れる。
+        state.comments.scroll = limits.comments - 2;
+        let buffer = draw_buffer(&state, 100, 25, true);
+        assert_eq!(image_rows(&buffer), [20, 21, 22]);
+        state.comments.scroll = limits.comments - 3;
+        assert_eq!(image_rows(&draw_buffer(&state, 100, 25, true)), [21, 22]);
     }
 
     #[test]
