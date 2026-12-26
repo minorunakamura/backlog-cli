@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use backlog_cli::api::{self, Client};
-use backlog_cli::attachment::save_new_file;
+use backlog_cli::attachment::{self, LocalFile, save_new_file};
 use backlog_cli::config::{ImagesSetting, IssueCreateSettings};
 use backlog_cli::resolve::resolve_id;
 use backlog_cli::search::IssueQuery;
@@ -17,7 +17,7 @@ use backlog_cli::tui::state::{
     BODY_IMAGE_CACHE_LIMIT, BodyImage, COMMENTS_PAGE_SIZE, Candidates, CommentFetch, CommentPage,
     CreateCandidates, CreateOptions, Effect, FamilyFetch, FamilyIssues, Fetched, IssueDetail,
     IssuePage, IssueRelations, IssueRow, Msg, NewIssue, PAGE_SIZE, RELATED_SEARCH_COUNT,
-    RelatedLookup, Resolved, Startup, State, UpdateOptions, WriteFailure, create_options,
+    RelatedLookup, Resolved, Startup, State, UpdateOptions, Upload, WriteFailure, create_options,
     parents_of_grandchildren, parse_candidates, parse_comments, parse_issue_detail,
     parse_issue_values, parse_issues, parse_project, parse_projects, startup_project,
 };
@@ -492,9 +492,17 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
             generation,
             result: fetch_create_options(client, project_id, &defaults).map_err(|e| describe(&e)),
         },
-        Effect::CreateIssue { generation, issue } => Msg::IssueCreated {
+        Effect::CheckAttachments { generation, input } => Msg::AttachmentsChecked {
             generation,
-            result: create_issue(client, &issue),
+            result: check_attachments(&input).map_err(|e| describe(&e)),
+        },
+        Effect::CreateIssue {
+            generation,
+            issue,
+            attachments,
+        } => Msg::IssueCreated {
+            generation,
+            result: create_issue(client, &issue, &attachments),
         },
         Effect::FetchUpdateOptions { generation, key } => Msg::UpdateOptionsLoaded {
             generation,
@@ -504,23 +512,19 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
             generation,
             key,
             form,
+            attachments,
         } => Msg::IssueUpdated {
             generation,
-            result: update_issue(client, &key, &form),
+            result: update_issue(client, &key, form, &attachments),
         },
         Effect::AddComment {
             generation,
             key,
             content,
+            attachments,
         } => Msg::CommentWritten {
             generation,
-            result: comment_written(
-                client.post_form(
-                    &format!("/issues/{}/comments", api::path_segment(&key)),
-                    &[("content", content)],
-                ),
-                key,
-            ),
+            result: comment_written(add_comment(client, &key, content, &attachments), key),
         },
         Effect::UpdateComment {
             generation,
@@ -600,12 +604,14 @@ fn fetch_create_options(
     )
 }
 
-/// 更新のフォームの、課題の現在の値と、その課題のプロジェクトの候補。課題の検索 API は使わない。
+/// 更新のフォームの、課題の現在の値と添付の名前、その課題のプロジェクトの候補と書式。課題の検索 API は使わない。
 fn fetch_update_options(client: &Client, key: &str) -> Result<UpdateOptions, Error> {
     let issue = client.get(&format!("/issues/{}", api::path_segment(key)))?;
     let current = parse_issue_values(&issue)
         .ok_or_else(|| Error::network("Backlog の課題の応答の形が違います"))?;
     let project_id = current.project_id;
+    let project = parse_project(&client.get(&format!("/projects/{project_id}"))?)
+        .ok_or_else(|| Error::network("Backlog のプロジェクトの応答の形が違います"))?;
     let list = |path: &str, what: &str| {
         parse_candidates(&client.get(path)?)
             .ok_or_else(|| Error::network(format!("Backlog の{what}一覧の応答の形が違います")))
@@ -625,18 +631,59 @@ fn fetch_update_options(client: &Client, key: &str) -> Result<UpdateOptions, Err
     Ok(UpdateOptions {
         candidates,
         current,
+        markdown: project.markdown,
+        attachment_names: attachment::names_in_issue(&issue),
     })
 }
 
-/// `PATCH /issues/:key` を1回送る。自動で再送しない。
+/// 添付の入力欄の `input` が指すファイルを確かめる。1 件でも使えなければ、その理由で失敗する。
+fn check_attachments(input: &str) -> Result<Vec<LocalFile>, Error> {
+    let home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from);
+    attachment::read_paths(input, home.as_deref())
+        .iter()
+        .map(|path| attachment::check_file(path))
+        .collect()
+}
+
+/// 添付のファイルを順に送り、ID を form に足す。1 つでも失敗したら残りを送らない。
+fn upload(
+    client: &Client,
+    attachments: &[Upload],
+    form: &mut Vec<(&'static str, String)>,
+) -> Result<(), Error> {
+    for Upload { path, name } in attachments {
+        let id = client.upload_attachment(path, name)?;
+        form.push(("attachmentId[]", id.to_string()));
+    }
+    Ok(())
+}
+
+/// 添付を送ってから `PATCH /issues/:key` を1回送る。自動で再送しない。
 fn update_issue(
     client: &Client,
     key: &str,
-    form: &[(&'static str, String)],
+    mut form: Vec<(&'static str, String)>,
+    attachments: &[Upload],
 ) -> Result<String, WriteFailure> {
-    written_key(
-        client.patch_form(&format!("/issues/{}", api::path_segment(key)), form),
-        "更新",
+    let written = upload(client, attachments, &mut form)
+        .and_then(|()| client.patch_form(&format!("/issues/{}", api::path_segment(key)), &form));
+    written_key(written, "更新")
+}
+
+/// 添付を送ってから `POST /issues/:key/comments` を1回送る。自動で再送しない。
+fn add_comment(
+    client: &Client,
+    key: &str,
+    content: String,
+    attachments: &[Upload],
+) -> Result<Value, Error> {
+    let mut form = vec![("content", content)];
+    upload(client, attachments, &mut form)?;
+    client.post_form(
+        &format!("/issues/{}/comments", api::path_segment(key)),
+        &form,
     )
 }
 
@@ -676,8 +723,12 @@ fn myself_id(client: &Client) -> Result<u64, Error> {
         .ok_or_else(|| Error::network("Backlog の認証ユーザーの応答に id がありません"))
 }
 
-/// `POST /issues` を1回送る。自動で再送しない。空の本文と日付は送らない。
-fn create_issue(client: &Client, issue: &NewIssue) -> Result<String, WriteFailure> {
+/// 添付を送ってから `POST /issues` を1回送る。自動で再送しない。空の本文と日付は送らない。
+fn create_issue(
+    client: &Client,
+    issue: &NewIssue,
+    attachments: &[Upload],
+) -> Result<String, WriteFailure> {
     let (Some(issue_type_id), Some(priority_id)) = (issue.issue_type_id, issue.priority_id) else {
         return Err(WriteFailure {
             message: "入力エラー: 種別と優先度は必須です".to_string(),
@@ -708,7 +759,9 @@ fn create_issue(client: &Client, issue: &NewIssue) -> Result<String, WriteFailur
     if let Some(id) = issue.parent_issue_id {
         form.push(("parentIssueId", id.to_string()));
     }
-    written_key(client.post_form("/issues", &form), "作成")
+    let written =
+        upload(client, attachments, &mut form).and_then(|()| client.post_form("/issues", &form));
+    written_key(written, "作成")
 }
 
 /// 検索のダイアログの候補。課題の検索 API は使わない。

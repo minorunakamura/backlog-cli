@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
-- 対象外（まだ節がない）: 配布物。TUI の添付のタブ（一覧・保存・削除）と、TUI のフォームからの添付（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97、#98）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（まだ節がない）: 配布物。TUI の添付のタブ（一覧・保存・削除）とコメントの画像の表示（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#99）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -765,7 +765,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）と、`nvim` がある。先頭のプロジェクトに種別が1つ以上、マイルストーンが2つ以上、優先度が2つ以上ある。
 - 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ。作成の後に課題一覧の取り直し（検索 API 2回）が出るので、E8、E9 の送信どうしは5秒以上あける。フォームを開くたびに候補（種別、優先度、ユーザー、マイルストーン、自分）を取得するが、これは検索 API ではない。
 - editor の隔離: 検証用の設定は `"editor": ["nvim"]`（Work Item の指定どおり。`--clean` は付けない）。nvim は設定を `$XDG_CONFIG_HOME/nvim`、plugin（`site/pack`）を `$XDG_DATA_HOME/nvim/site`、shada と swap を `$XDG_STATE_HOME/nvim` から読み書きするので、pane のシェルで `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_STATE_HOME`、`XDG_CACHE_HOME` をすべて `$T` の下へ向ける。`XDG_CONFIG_HOME` だけでは、利用者の `~/.local/share/nvim/site/pack` の plugin と shada が読まれる（2026-12-03 に `nvim --headless` の `stdpath()` と `packpath` で確認）。開発機の `/etc/xdg/nvim`、`/opt/homebrew/etc/xdg/nvim`、`/opt/homebrew/share/nvim/site` などは存在しない（あれば record に書く）。
-- フォーム: 課題一覧を出した後に `c`。項目は 件名 → 種別 → 優先度 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 の順に `Tab`。候補は `↑↓`/`jk` と `Space`、本文は `e` で editor、`Enter` で確認画面、確認画面の `y` で送信、`n`/`Esc` で戻る。`Esc` の取消は、変更があれば破棄の確認（`y` 破棄、`n` 戻る）。
+- フォーム: 課題一覧を出した後に `c`。項目は 件名 → 種別 → 優先度 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 → 添付 の順に `Tab`。候補は `↑↓`/`jk` と `Space`、本文は `e` で editor、`Enter` で確認画面、確認画面の `y` で送信、`n`/`Esc` で戻る。`Esc` の取消は、変更があれば破棄の確認（`y` 破棄、`n` 戻る）。
 - `hc` の制約: `hc send` は貼付けの後に Enter を押す（フォームでは確認画面へ進む。送信はしない）。`hc keys` に `:` のキー名はない。nvim の保存して終了は `hc keys "$TT" shift+z shift+z`（`ZZ`）、異常終了は `hc keys "$TT" g shift+q`（`gQ` で Ex mode）の後に `hc send "$TT" cq`。normal mode の nvim に `hc send` で `:wq` を貼り付けると、コマンドではなく本文の挿入になる（`u` で戻す）。
 - 端末の大きさ: `HA do pane.resize` は、その pane が画面に出ていない（利用者が別の space を見ている）と `that pane isn't on screen` で失敗する。そのときは bl を起動する前に pane のシェルで `stty rows 25 cols 100` として大きさを変え、終了後に `stty rows <元の行> cols <元の桁>` で戻す（record にどちらで行ったか書く）。
 
@@ -806,7 +806,7 @@ hc send "$TT" "export XDG_CONFIG_HOME=$T/xdg XDG_DATA_HOME=$T/data XDG_STATE_HOM
 | E12 終了後の端末 | `hc keys "$TT" q`、`hc send "$TT" "clear; stty rows <元> cols <元>; echo \"bl exit=\$?\"; echo SHELL_OK; stty -a \| grep -oE -- '-?(icanon\|echo\|isig) ' \| tr -d '\n'; echo"`、`e12-after-q` | `bl exit=0`、`SHELL_OK`、`icanon isig echo` | 画面の最後の数行 |
 | E13 自分の nvim 設定と日本語 IME（ユーザー） | ユーザーが自分の端末で、自分の共通設定に `"editor": ["nvim"]` を足して `bl` を起動し、`c` でフォームを開く。件名を日本語 IME で入れ（確定の Enter で確認画面へ進まないこと）、本文を自分の nvim 設定で日本語で書いて保存終了し、確認画面から作成する | 確定の Enter で確認画面へ進まず、確定した文字が件名に入る。nvim から戻った後、追加のキーなしで画面が正しく出る。作成した課題の件名と本文が入力どおり | ユーザーの目視。結果は Root がユーザーに確かめて、基本設計の「確認済みの事実」に書く |
 | E14 利用者の端末（ユーザー） | ユーザーが自分の端末で、変更ありの取消、`:cq` での異常終了、小さい端末を試す | 入力が残り、画面が崩れない | ユーザーの目視 |
-| E15 改行を含む貼付け | E7 の後、E8 の前（nvim から戻った後。bracketed paste の再有効化の確認を兼ねる）、`tab`（件名へ）、`backspace` を2回（件名の末尾 `件名` を消す）、`e15a-before-paste`。`hc send "$TT" "$(printf '貼付け\ny\r\nn\ry')"`、1秒後に `e15b-after-paste`。`hc keys "$TT" n`、`e15c-back-to-form`。件名の末尾の `貼付け y n y` を `backspace` で消して `件名` を入れ直す（`hc send "$TT" "件名"` で確認画面へ進む。E8 はそこから始める） | e15b: 件名が `…日本語の貼付け y n y`（改行が空白になった1行）。改行は Enter として届かず、確認画面へは `hc send` の最後の Enter（貼付けの外）で1回だけ進む。`y` で送信していない（`送信中…` も `作成しました` も出ない）。e15c: 入力へ戻り、件名が残る | 画面のテキスト。`hc send` は bracketed paste が有効な相手には `ESC[200~ … ESC[201~` で包んで送り、その後に Enter（`\r`）を送る（2026-12-03 に `stty raw` と `od -c` で確認）。送信しないことは最後の件数（E8 の1件だけ）でも確かめる。端末の切替の順（bl の開始、editor の前後、終了での `ESC[?2004h`/`ESC[?2004l`）は `script -q <file> $BLT` で記録して `grep -aoE` で見てよい。検索のキーワードへの貼付けは Work Item #9 の Q2 と、改行を含む文字列の `hc send` で確かめる |
+| E15 改行を含む貼付け | E7 の後、E8 の前（nvim から戻った後。bracketed paste の再有効化の確認を兼ねる）、`shift+t`（件名へ）、`backspace` を2回（件名の末尾 `件名` を消す）、`e15a-before-paste`。`hc send "$TT" "$(printf '貼付け\ny\r\nn\ry')"`、1秒後に `e15b-after-paste`。`hc keys "$TT" n`、`e15c-back-to-form`。件名の末尾の `貼付け y n y` を `backspace` で消して `件名` を入れ直す（`hc send "$TT" "件名"` で確認画面へ進む。E8 はそこから始める） | e15b: 件名が `…日本語の貼付け y n y`（改行が空白になった1行）。改行は Enter として届かず、確認画面へは `hc send` の最後の Enter（貼付けの外）で1回だけ進む。`y` で送信していない（`送信中…` も `作成しました` も出ない）。e15c: 入力へ戻り、件名が残る | 画面のテキスト。`hc send` は bracketed paste が有効な相手には `ESC[200~ … ESC[201~` で包んで送り、その後に Enter（`\r`）を送る（2026-12-03 に `stty raw` と `od -c` で確認）。送信しないことは最後の件数（E8 の1件だけ）でも確かめる。端末の切替の順（bl の開始、editor の前後、終了での `ESC[?2004h`/`ESC[?2004l`）は `script -q <file> $BLT` で記録して `grep -aoE` で見てよい。検索のキーワードへの貼付けは Work Item #9 の Q2 と、改行を含む文字列の `hc send` で確かめる |
 
 終了: `hc keys "$TT" q`。最後に `"$BL" issue list -p "$P" --status all --limit 1 --json | jq .total > "$EV/total-after.txt"` が `total-before.txt` + 1。
 
@@ -830,7 +830,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: 準備で `bl-cli issue create` で課題 A を1件だけ作る（件名の先頭 `[bl-verify] wi11 <日時>`）。`bl` の更新は U3、U4、U5 の3回だけ、A に対して行う。U6 は Backlog が 400 で拒否する。他の課題とコメントは変更しない。削除はできないので課題は残る。
 - 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに種別、優先度、状態が2つ以上、マイルストーンが2つ以上、完了理由が2つ以上ある。
 - 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`）、端末の大きさは Work Item #6 と #10 の節と同じ。更新の成功の後に課題一覧の取り直し（検索 API 2回）が出る（詳細の画面にいれば詳細・コメントも）ので、送信どうしは5秒以上あける。429 はそのケースだけ60秒待ってやり直す。フォームを開くたびに課題（`GET /issues/:key`）と候補を取得するが、検索 API ではない。
-- フォーム: 課題一覧の画面（対象は選択中の課題）か詳細の画面（対象は開いている課題）で `u`。この節は課題一覧の画面から行う。項目は 件名 → 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 の順に `Tab`。候補の選択位置は開くたびに先頭に戻る。
+- フォーム: 課題一覧の画面（対象は選択中の課題）か詳細の画面（対象は開いている課題）で `u`。この節は課題一覧の画面から行う。項目は 件名 → 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン → 開始日 → 期限日 → 本文 → 添付 の順に `Tab`。候補の選択位置は開くたびに先頭に戻る。
 
 ### 準備
 
@@ -892,7 +892,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上、完了理由が2つ以上ある。
 - 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`、`gQ` の Ex mode）、端末の大きさは Work Item #6 と #10 の節と同じ。書込みの成功の後に課題一覧の取り直し（検索 API 2回）が出る（詳細の画面にいれば詳細・コメントも）ので、送信どうしは5秒以上あける。429 はそのケースだけ60秒待ってやり直す。コメントの追加のフォームを開くたびに課題（`GET /issues/:key`）と候補を取得するが、検索 API ではない。
 - 他人のコメントの編集の拒否は実 Backlog では確かめない（Plan の対象外。開発用スペースに他人のコメントを作らない）。自動テストが保証する（「注意」）。
-- 操作: 課題一覧の画面（選択中の課題）か詳細の画面（開いている課題）で `a` がコメントの追加。詳細の画面は課題一覧の `Enter` で開き、`Tab` で詳細とコメントを切り替える。項目は 本文 → 状態 → 完了理由 → 担当者 の順に `Tab`、本文は `e` で editor。コメントのパネルで `e` が表示中のコメントの本文の編集。フォームとダイアログを開いていないときの `s` が設定ファイルを editor で開く。候補の選択位置は開くたびに先頭に戻る。
+- 操作: 課題一覧の画面（選択中の課題）か詳細の画面（開いている課題）で `a` がコメントの追加。詳細の画面は課題一覧の `Enter` で開き、`Tab` で詳細とコメントを切り替える。項目は 本文 → 状態 → 完了理由 → 担当者 → 添付 の順に `Tab`、本文は `e` で editor。コメントのパネルで `e` が表示中のコメントの本文の編集。フォームとダイアログを開いていないときの `s` が設定ファイルを editor で開く。候補の選択位置は開くたびに先頭に戻る。
 
 ### 準備
 
@@ -927,7 +927,7 @@ $R "$EV" k7-before "$BLT" --profile verify2   # 設定の編集の前: 終了 1�
 | K3 変更履歴だけの追加と、その項目の編集の拒否 | 5秒あけて `a`、3秒後に `tab space`（状態を候補の先頭 `$ST1N` に）、`enter`、`k3a-confirm`、`y`、3秒後に `k3b-result`、`esc`。`n3=$(cl l3)`。`hc keys "$TT" enter tab`（詳細の画面を開いてコメントのパネルへ）、2秒後に `k3c-comments`。`hc keys "$TT" e`、`k3d-refused` | k3a: `本文: なし` と `状態: $ST2N -> $ST1N` の2行。件数が `n2+1`、最新1件は本文が空（null か `""`）で `status` の変更履歴1つ。k3c: コメントのパネルに最新の1件（`状態  … → …` の行だけ、`（最新）`）。k3d: フォームを開かず、最下行に `入力エラー: 本文のない変更履歴だけの項目は編集できません` | 画面。`[ $n3 = $((n2+1)) ]`、`jq -e '.items[-1]\|((.content//"")=="") and ([.changeLog[].field]==["status"])' l3.stdout` |
 | K4 自分のコメントの本文の編集 | コメントのパネルで `left left`（`$C1` の本文 `wi12 本文だけのコメント 日本語` を出す。パネルに ID は出ない）、`k4a-c1`。`e`、`k4b-form`。`enter`、`k4c-no-change`。`e`、2秒後に `shift+g o`、`hc send "$TT" "三行目 編集で追加"`、`esc`、`d d`、`shift+z shift+z`、1秒後に `k4d-form-edited`。`enter`、`k4e-confirm`。`y`、すぐに `y enter y`、3秒後に `k4f-result`、`esc`。`$R "$EV" c1-after "$BL" issue comment view "$I" "$C1" --json`、`n4=$(cl l4)` | k4b: 「コメントの編集 $I ID $C1」、`本文: 2行 wi12 本文だけのコメント 日本語`、一覧なし。k4c: 確認画面へ進まず `入力エラー: 変更がありません（送信しません）`。k4e: `本文: 2行 … -> 3行 …`。k4f: `コメントを編集しました: $I`。c1-after の本文が K1 の2行に `三行目 編集で追加\n` を足した3行。件数は `n3` のまま（編集で増えない） | 画面。`cmp <(jq -j .content c1-after.stdout) <(printf 'wi12 本文だけのコメント 日本語\n二行目 か\343\202\233と絵文字 👍\n三行目 編集で追加\n')`、`[ $n4 = $n3 ]` |
 | K5 空の本文の拒否 | コメントのパネルで `left left`（`$C1` の本文を出す）、`e`、`e`、2秒後に `g g d shift+g`、`shift+z shift+z`、`k5a-empty-form`。`enter`、`k5b-refused`。`esc`、`k5c-discard`、`y`。`$R "$EV" c1-after-k5 "$BL" issue comment view "$I" "$C1" --json` | k5a: `本文: なし`。k5b: 確認画面へ進まず `入力エラー: 本文が空です（送信しません）`。k5c: 破棄の確認。c1-after-k5 の `content` と `updated` が c1-after と同じ | 画面、`diff <(jq -S '{content,updated}' c1-after.stdout) <(jq -S '{content,updated}' c1-after-k5.stdout)` |
-| K6 本文も変更もない追加の拒否 | `view i5`。`a`、3秒後に `enter`、`k6a-refused`。`esc`、`k6b-closed`。`view i6`、`n6=$(cl l6)` | k6a: 確認画面へ進まず `入力エラー: 本文も変更もありません（送信しません）`。k6b: 破棄の確認なしで閉じる。件数は `n4` のまま、i6 の `updated` が i5 と同じ | 画面、`[ $n6 = $n4 ]`、`[ "$(jq -r .updated "$EV/i5.stdout")" = "$(jq -r .updated "$EV/i6.stdout")" ]` |
+| K6 本文も変更もない追加の拒否 | `view i5`。`a`、3秒後に `enter`、`k6a-refused`。`esc`、`k6b-closed`。`view i6`、`n6=$(cl l6)` | k6a: 確認画面へ進まず `入力エラー: 本文も変更も添付もありません（送信しません）`。k6b: 破棄の確認なしで閉じる。件数は `n4` のまま、i6 の `updated` が i5 と同じ | 画面、`[ $n6 = $n4 ]`、`[ "$(jq -r .updated "$EV/i5.stdout")" = "$(jq -r .updated "$EV/i6.stdout")" ]` |
 | K7 設定ファイルの編集（次回の起動から反映） | `k7-before`（準備）が終了 1。bl の主画面（フォームなし）で `hc keys "$TT" s`、2秒後に `k7a-nvim` と `pgrep -fl 'nvim /'`。`hc keys "$TT" g shift+q`（Ex mode）、`hc send "$TT" "%!$JQ '.profiles.verify2 = .profiles.default'"`、`hc send "$TT" "wq"`、1秒後に `k7b-after-nvim`。`jq -e '.profiles.verify2 == .profiles.default' "$T/xdg/backlog/config.json"`。`hc keys "$TT" r`、2秒後に `k7c-still-running`。`q`、`hc send "$TT" "clear; $BLT --profile verify2"`、4秒後に `k7d-next-start`、`q` | k7-before: 標準エラーに `設定エラー:` と `verify2`。k7a: nvim が `$T/xdg/backlog/config.json` を直接開く（pgrep の引数がそのパスだけ。一時ファイルではない）。k7b: 追加のキーなしで画面が正しく出て、最下行に `設定ファイルの変更は次回の起動から反映します`。k7c: 起動中の bl はそのまま動く（取得し直してもエラーなし）。k7d: 編集前は起動できなかった `--profile verify2` で起動し、スペース名とプロジェクト一覧が出る | `.exit`、`.stderr`、画面、pgrep、`jq -e` |
 | K8 設定ファイルの editor の異常終了 | `hc send "$TT" "clear; cd $T/work && $BLT"`、4秒後に `s`、2秒後に `hc keys "$TT" o`、`hc send "$TT" "壊す行"`、`esc`、`g shift+q`、`hc send "$TT" cq`、1秒後に `k8-after-cq`。`jq -e . "$T/xdg/backlog/config.json"` | 最下行に `editor（nvim）が失敗しました（exit status: 1）`。設定ファイルは JSON のまま（`壊す行` を含まない） | 画面、`jq -e`、`grep -c 壊す行` が 0 |
 | K9 小さい端末 | `q` で終了し、`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `a`、3秒後に `k9a-small-form`。`tab j space enter`、`k9b-small-confirm`。`n esc`、`k9c-small-discard`、`y`。`enter tab`（詳細の画面を開いてコメントへ）、`left`（K2 のコメント）、`e`、`k9d-small-edit-form`、`esc` | 25行。1行目の左に `<名前> ($P)`、枠のタイトル、`本文:` の行、3つの一覧（名前は切れてよい）、最下行の案内。k9b: `状態: … -> …` と `y で送信`、最下行 `y 送信`。k9c: 破棄の確認。k9d: 「コメントの編集 $I ID …」と `本文: 1行 wi12 変更つき`。送信しない | 画面（行数が25）。最後に `n9=$(cl l9)` が `n6` のまま |
@@ -1156,7 +1156,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上、マイルストーンが1つ以上ある。
 - 準備、pane、FIFO、`HA`、`$S`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ（書込みの成功の後に一覧の取り直しで検索 API 2回。送信どうしは5秒以上あける）。
 - 端末の大きさ: pane のシェルで `stty rows 25 cols 100` としてから `bl` を起動し、100 列 x 25 行で操作する（`hc read` は pane の実際の行数を返すので、先頭の25行を見る）。終了後に `stty rows <元> cols <元>` で戻す。
-- 配置（設計書の「ダイアログとフォーム」）: ダイアログとフォームは本文の領域の幅近くまで広がる。検索は上から キーワード、全プロジェクト、状態・担当者・マイルストーンの3列。作成と更新は上から 件名、候補の 3列×2段（更新は 上段 種別・優先度・状態 / 下段 完了理由・担当者・マイルストーン、作成は 上段 種別・優先度・担当者 / 下段 マイルストーン1つ）、開始日・期限日、本文。`Tab` は見た目の順（上から下、左から右）に移る。
+- 配置（設計書の「ダイアログとフォーム」）: ダイアログとフォームは本文の領域の幅近くまで広がる。検索は上から キーワード、全プロジェクト、状態・担当者・マイルストーンの3列。作成と更新は上から 件名、候補の 3列×2段（更新は 上段 種別・優先度・状態 / 下段 完了理由・担当者・マイルストーン、作成は 上段 種別・優先度・担当者 / 下段 マイルストーン1つ）、開始日・期限日、本文、添付。`Tab` は見た目の順（上から下、左から右）に移る。
 - フォーカスの見分け方: 候補の一覧はフォーカスがあると選択位置の行の先頭に `>` が出る（フォーカスのない一覧には `>` が出ない）。文字入力の項目は最下行の案内が `文字を入力`、本文は `e editor で編集`、候補は `↑↓/jk 候補`。全プロジェクトは `Space` で `[x]` に切り替わることで見る（`hc read` は太字を返さない）。
 
 ### 準備
@@ -1538,7 +1538,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: なし。課題を作らず、更新も送らない（`Enter` で確認画面へ進まない）。フォームは `Esc` で閉じ、破棄の確認が出たら `y`。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに課題が1件以上、状態が2つ以上、マイルストーンが1つ以上ある。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。端末の大きさ（`stty rows 25 cols 100`）、フォーカスの見分け方（`>` の位置と最下行）は Work Item #32 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ（`u` と `c` は課題の検索 API を使わない）。
-- 動作（README の「検索のダイアログのキー」「作成、更新、コメントの追加と編集のフォームのキー」）: 候補の一覧で `j`/`k` は端で反対の端へ回る。`l`/`h`（`→`/`←`）は `Tab` の順の隣の候補の一覧へ移り、端で回る。候補の一覧・全プロジェクト・本文で Shift+英字（`K` キーワード、`P` 全プロジェクト/優先度、`T` 件名、`I` 種別、`S` 状態、`R` 完了理由、`A` 担当者、`M` マイルストーン、`B` 開始日、`D` 期限日、`E` 本文）でその項目へ移る。その画面にない項目のキーは何もしない。文字を入れる項目では大文字の入力になる。項目名の後ろに `(S)` の形でキーが出る。最下行の候補の案内は ` ↑↓/jk 候補  ←→/hl 列  Space 選択  Tab/Shift+Tab/Shift+英字 項目  …`。
+- 動作（README の「検索のダイアログのキー」「作成、更新、コメントの追加と編集のフォームのキー」）: 候補の一覧で `j`/`k` は端で反対の端へ回る。`l`/`h`（`→`/`←`）は `Tab` の順の隣の候補の一覧へ移り、端で回る。候補の一覧・全プロジェクト・本文で Shift+英字（`K` キーワード、`P` 全プロジェクト/優先度、`T` 件名、`I` 種別、`S` 状態、`R` 完了理由、`A` 担当者、`M` マイルストーン、`B` 開始日、`D` 期限日、`E` 本文、`F` 添付）でその項目へ移る。その画面にない項目のキーは何もしない。文字を入れる項目では大文字の入力になる。項目名の後ろに `(S)` の形でキーが出る。最下行の候補の案内は ` ↑↓/jk 候補  ←→/hl 列  Space 選択  Tab/Shift+Tab/Shift+英字 項目  …`。
 
 ### 準備
 
@@ -3293,3 +3293,176 @@ ok g2-content cmp "$F/large.bin" "$T/out/large.bin"
 - A・D・E は読取りだけなので、同じ課題 `$A` で繰り返せる。保存先が空であることを前提とするので、繰り返すときは `$T/cwd` と `$T/out` を作り直す。課題と添付は作り直さない（書込みの上限に数える）。
 - 保存の細かい規則（名前の最後の部分だけを使う、空・`.`・`..` を断る、失敗したら書きかけを消す）は `src/attachment.rs` の自動テスト（`download_file_name_*`、`save_new_file_*`）が保証する。時間切れの長さそのものは、`src/api.rs` の `with_file_timeouts` のコードで確かめる。
 - `bl` のリンクのタブの `d` は同じ保存の処理を使う。画面の動作は Work Item #68 の節で確かめる。
+
+## Work Item #99: `bl` のフォームの添付の欄
+
+- 担当: C・U・K・E・Q は Agent（Worker か Root が実行し、Root が照合する）。V（Finder からのドロップと、確認画面の読みやすさ）はユーザー。Agent の確認で代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで、100×25 で起動する。結果の照合は `bl-cli`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #6 の節の前提（`HC_TERMINAL_ID`、`herdr-app`、`hc`）と、Work Item #97 の節の前提（有料プランのスペース、書式が Markdown のプロジェクト）。なければ BLOCKED。状態が 2 つ以上ある。
+- 書込み: 1回の run で、課題の作成 1 件（A）、更新とコメント 4 回、添付 7 個。件名は `[bl-verify] attach` で始める。他の課題とプロジェクトの設定は変更しない。課題は残る。上限を超えそうなら止まって確認する。
+- 動作（設計書「添付ファイル」、README の「作成、更新、コメントの追加と編集のフォームのキー」）: 添付の項目（`F`）で、`a` か貼付けでパスの入力欄が開き、`Enter` でファイルを確かめて一覧に加える。`Esc` は入力だけをやめる。`d` で外す。確認画面に、本文の末尾に足す行と `元の名前 → 送る名前（大きさ）` を出す。
+- `hc send` は、相手が bracketed paste を有効にしていれば貼付けとして包んで送り、その後に Enter を送る（Work Item #10 の E15）。添付の項目では、貼付けで入力欄が開いて文字が入り、Enter で一覧に加わる。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し（`P` と `work` の設定は下で作る）、Work Item #97 の節の「準備」の関数 `png` と `check` の定義を行う。続けて:
+
+```sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.textFormattingRule=="markdown" and (.archived|not))][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json
+$R "$EV" priority-json "$BL" priority list --json
+$R "$EV" status-json "$BL" status list -p "$P" --json
+ST2=$(jq -r '.items[1].id' "$EV/status-json.stdout")
+F=$T/files; mkdir -p "$F" "$T/work/.backlog"
+png "$F/a b[1].png" 00ff00; png "$F/ref.png" ff00ff; png "$F/st.png" ff8800
+echo "blverify log" > "$F/log.txt"; echo typed > "$T/work/t.txt"; echo removed > "$F/gone.txt"
+jq -n --arg p "$P" --arg t "$(jq -r '.items[0].name' "$EV/issue-type-json.stdout")" --arg r "$(jq -r '.items[0].name' "$EV/priority-json.stdout")" \
+  '{project:$p, issue:{create:{issueType:$t, priority:$r}}}' > "$T/work/.backlog/settings.json"
+# 本文の editor の代わり: $T/body.md の内容を書くだけ
+printf '#!/bin/sh\ncat "%s" > "$1"\n' "$T/body.md" > "$T/ed.sh"; chmod +x "$T/ed.sh"
+jq --arg e "$T/ed.sh" '. + {editor:[$e]}' "$T/xdg/backlog/config.json" > "$T/c.json" && mv "$T/c.json" "$T/xdg/backlog/config.json"
+mark() { echo "$1 $2" | tee -a "$EV/checks.txt"; }
+# see <ケース名> <文字>...: 全部の文字が画面に出るまで（最大 15 秒）待って画面を保存する。出れば ok
+see() {
+  n=$1; shift
+  for i in $(seq 30); do
+    sleep 0.5; "$S" "$EV" "$n" "$TT" > /dev/null; miss=""
+    for w in "$@"; do grep -qF -- "$w" "$EV/$n.screen" || miss=$w; done
+    [ -z "$miss" ] && break
+  done
+  if [ -z "$miss" ]; then mark ok "$n"; return; fi
+  mark "NG（${miss}）" "$n"
+  hc() { echo "NG があるので送らない" >&2; return 1; }   # 続きのキーが別の画面に届いて、別の課題を書き換えるのを防ぐ
+}
+# lacks <ケース名> <文字>: see で保存した画面に文字がなければ ok
+lacks() { if grep -qF -- "$2" "$EV/$1.screen"; then mark "NG（${2}）" "$1-lacks"; else mark ok "$1-lacks"; fi; }
+latest() { $R "$EV" "$1" "$BL" issue comment list "$A" --limit 1 --json; }
+TAG="[bl-verify] attach $(date +%Y%m%d-%H%M%S) wi99"
+hc send "$TT" "stty size"   # 元の大きさを record に書く
+hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"
+see start "課題 $P  ページ 1/" "?ヘルプ"   # 「取得中」の間は c が無視されるので、件数が出るまで待つ
+```
+
+送信どうしは 5 秒以上あける（書込みの後に課題一覧を取り直す。検索 API の回数の制限は Work Item #6 の節と同じ）。
+
+### C. 作成（手入力、引用符つきの貼付け、外す、ないファイル、長い本文）
+
+```sh
+{ echo "先頭の行"; for i in $(seq 40); do echo "本文 $i"; done; } > "$T/body.md"
+cp "$T/body.md" "$EV/c-body.md"
+hc keys "$TT" c; see c1-form "課題の作成 $P" "添付 (F): なし"
+hc send "$TT" "$TAG A"; sleep 1; hc keys "$TT" esc          # 件名（Enter で確認画面へ進むので戻る）
+hc keys "$TT" tab shift+e e; see c2-body "本文 (E): 41行 先頭の行"
+hc keys "$TT" shift+f a t . t x t; see c3-typed "パス: t.txt" "Enter 一覧に加える" "Esc 入力をやめる"
+hc keys "$TT" enter; see c4-added "添付 (F): 1件" "> t.txt（6 B）" "a 追加  d 外す"
+hc send "$TT" "'$F/a b[1].png' '$F/log.txt'"; see c5-pasted "添付 (F): 3件" "  a b[1].png（" "> log.txt（13 B）"
+hc send "$TT" "$F/log.txt $F/no-such.txt"; see c6-missing "添付 (F): 3件" "no-such.txt" "を読めません" "パス: "
+hc keys "$TT" enter; hc keys "$TT" tab; see c7-still-open "添付 (F): 3件" "no-such.txt" "を読めません" "パス: "
+hc keys "$TT" esc up up; see c8-first "> t.txt（6 B）"; lacks c8-first "パス: "
+hc keys "$TT" d; see c9-removed "添付 (F): 2件" "> a b[1].png（"; lacks c9-removed "t.txt（6 B）"
+hc keys "$TT" enter
+see c10-confirm "課題の作成の確認 $P" "先頭の行" "入りきらない行は省略" "本文の末尾に足す行:" "![image][a b_1_.png]" "添付: a b[1].png → a b_1_.png（" "添付: log.txt（13 B）" "y で送信"
+hc keys "$TT" y; see c11-result "作成しました: "
+A=$(sed -n 's/.*作成しました: \([A-Z0-9_]*-[0-9]*\).*/\1/p' "$EV/c11-result.screen")   # 空なら止まる（同じ作成を繰り返さない）
+echo "P=$P A=$A" > "$EV/data.txt"
+hc keys "$TT" esc
+$R "$EV" c-view "$BL" issue view "$A" --json
+check c-view '.description==$b+"\n![image][a b_1_.png]" and ([.attachments[].name]|sort)==["a b_1_.png","log.txt"]' --rawfile b "$EV/c-body.md"
+sleep 5
+```
+
+### U. 更新（課題に同名があるとき）
+
+```sh
+see u1-list "> " "$A"; hc keys "$TT" enter; see u2-detail "詳細 $A" "先頭の行"
+hc keys "$TT" u; see u3-form "課題の更新 $A" "本文 (E): 43行" "添付 (F): なし"
+hc keys "$TT" tab shift+f; hc send "$TT" "'$F/a b[1].png' $F/log.txt"; see u4-added "添付 (F): 2件"
+hc keys "$TT" enter
+see u5-confirm "課題の更新の確認 $A" "本文: 43行 先頭の行 -> 45行" "本文の末尾に足す行:" "![image][a b_1_ (1).png]" "添付: a b[1].png → a b_1_ (1).png（" "添付: log.txt → log (1).txt（13 B）"
+hc keys "$TT" y; see u6-result "更新しました: $A"; hc keys "$TT" esc
+$R "$EV" u-view "$BL" issue view "$A" --json
+check u-view '.description==$old.description+"\n\n![image][a b_1_ (1).png]" and .summary==$old.summary and .status==$old.status and ([.attachments[].name]|sort)==["a b_1_ (1).png","a b_1_.png","log (1).txt","log.txt"]' \
+  --argjson old "$(cat "$EV/c-view.stdout")"
+sleep 5
+```
+
+### K. コメント（本文つき、画像以外だけ、状態の変更つき、未実施）
+
+```sh
+echo "コメントの本文" > "$T/body.md"
+hc keys "$TT" a; see k1-form "コメントの追加 $A" "本文 (E): なし" "添付 (F): なし" "[x] "
+hc keys "$TT" e; see k2-body "本文 (E): 1行 コメントの本文"
+hc keys "$TT" shift+f; hc send "$TT" "$F/ref.png"; see k3-added "> ref.png（"
+hc keys "$TT" enter; see k4-confirm "コメントの追加の確認 $A" "本文: 3行 コメントの本文" "本文の末尾に足す行:" "![image][ref.png]" "添付: ref.png（"
+hc keys "$TT" y; see k5-result "コメントを追加しました: $A"; hc keys "$TT" esc
+latest k1-latest; check k1-latest '.items[0].content=="コメントの本文\n\n![image][ref.png]"'
+sleep 5
+
+# 一覧に加えた後に消したファイル: 送れずに未実施。一覧が残り、外して別のファイルを送れる
+hc keys "$TT" a; see k6-form "コメントの追加 $A" "[x] "
+hc keys "$TT" shift+f; hc send "$TT" "$F/gone.txt"; see k7-added "> gone.txt（8 B）"
+rm "$F/gone.txt"
+hc keys "$TT" enter; see k8-confirm "本文: なし" "添付: gone.txt（8 B）"; lacks k8-confirm "本文の末尾に足す行"
+hc keys "$TT" y; see k9-not-performed "コメントの追加 $A" "を読めません" "書込み: 未実施" "> gone.txt（8 B）"
+latest k2-unchanged; check k2-unchanged '.items[0].id==$o.items[0].id' --argjson o "$(cat "$EV/k1-latest.stdout")"
+hc keys "$TT" d; hc send "$TT" "$F/log.txt"; see k10-replaced "添付 (F): 1件" "> log.txt（13 B）"
+hc keys "$TT" enter; see k11-confirm "本文: なし" "添付: log.txt → log (2).txt（13 B）"
+hc keys "$TT" y; see k12-result "コメントを追加しました: $A"; hc keys "$TT" esc
+latest k2-latest; check k2-latest '.items[0] | (.content // "")=="" and [.changeLog[].field]==["attachment"]'
+sleep 5
+
+hc keys "$TT" a; see k13-form "コメントの追加 $A" "[x] "
+hc keys "$TT" shift+s j space shift+f; hc send "$TT" "$F/st.png"; see k14-added "> st.png（"
+hc keys "$TT" enter; see k15-confirm "本文: 1行 ![image][st.png]" "状態: " " -> " "添付: st.png（"
+hc keys "$TT" y; see k16-result "コメントを追加しました: $A"; hc keys "$TT" esc
+latest k3-latest; check k3-latest '.items[0] | .content=="![image][st.png]" and ([.changeLog[].field]|sort)==["attachment","status"]'
+$R "$EV" k-view "$BL" issue view "$A" --json
+check k-view '.status.id==$s and .description==$old.description and (.attachments|length)==7 and ([.attachments[].name]|contains(["ref.png","log (2).txt","st.png"]))' \
+  --argjson s "$ST2" --argjson old "$(cat "$EV/u-view.stdout")"
+```
+
+### E・Q. 破棄の確認、編集のフォーム、終了（送らない）
+
+```sh
+sleep 5
+hc keys "$TT" u; see e1-form "課題の更新 $A" "本文 (E): 45行"
+hc keys "$TT" tab shift+f; hc send "$TT" "$F/log.txt"; see e2-added "添付 (F): 1件"
+hc keys "$TT" esc; see e3-discard "入力を破棄しますか？"; hc keys "$TT" y
+hc keys "$TT" tab left left; see e4-comment "コメントの本文"      # 状態つき → 画像以外だけ → 本文つきのコメント
+hc keys "$TT" e; see e5-edit "コメントの編集 $A" "本文 (E): 3行 コメントの本文"; lacks e5-edit "添付"
+hc keys "$TT" esc
+$R "$EV" e-view "$BL" issue view "$A" --json
+if cmp "$EV/k-view.stdout" "$EV/e-view.stdout"; then mark ok e-unchanged; else mark NG e-unchanged; fi
+hc keys "$TT" q; hc send "$TT" "echo \"bl exit=\$?\"; stty rows <元の行> cols <元の桁>"; see q1-quit "bl exit=0"
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+| ケース | 確かめること |
+| --- | --- |
+| C | 手入力の相対パスと、`'…'` を含む 2 件の貼付けで加わる。1 件でもないファイルがあれば何も加わらず、理由と入力が残り、`Tab` でも移らない。`d` で外せる。41 行の本文でも、足す行と名前の変わる添付が確認画面に出る。作成した課題の本文と添付の名前が確認画面と同じ |
+| U | 課題に同名があると、画像も画像以外も番号の付いた名前になる。本文の末尾に新しい名前の記述だけが足され、他の項目は変わらない |
+| K1〜K5 | 本文と画像。本文に記述が足された 1 件のコメントになる |
+| K6〜K12 | 画像以外だけ。本文のない変更履歴の 1 件になる。送る前にファイルが消えていたら「未実施」で、一覧が残り、コメントは増えない |
+| K13〜K16 | 状態の変更つき。本文（記述だけ）・状態・添付が 1 件にまとまる |
+| E・Q | 添付だけでも取消で破棄を確認する。コメントの編集のフォームに添付の欄がない。どれも課題を変えない |
+
+`checks.txt` は 52 行で全部 `ok`。各 `.screen` の先頭の 25 行で、枠・項目・最下行の案内が崩れたり切れたりしていないことも見る。
+
+### V. ユーザーの確認
+
+自分の端末で `bl` を起動し、`[bl-verify] attach` の課題の更新かコメントの追加のフォームの添付の項目へ、Finder からファイルをドロップして `Enter` で加える（空白を含む名前と、複数のファイルを一度に）。一覧に加わること、確認画面の本文・足す行・添付の行が読みやすいことを見る。送らないときは `n`、`Esc`、`y` で閉じる。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`checks.txt`、`data.txt`、`*-view.*`、`*-latest.*`、`k2-unchanged.*`、`*-json.*`、`project-list.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題 A のキー、端末の元の大きさ、書込みと添付の数、各ケースの成否、429 の有無、V の結果（未実施なら未確認）を書く。
+
+### 注意
+
+- `see` が NG になると、その後の `hc` は何も送らない。残りは実行せずに後始末をして（pane は `HA` で閉じる）、原因を直してから新しい run で最初から行う。
+- U と K は前のケースの添付の名前に依存する。途中で失敗したら、直した後に新しい run で最初から実行する（書込みの上限に数える）。
+- 自動テストが担う保証: パスの読み方（`src/attachment.rs` の `read_paths_*`）、古い検査の結果を捨てる・検査中の入力を変えない・送信の分け方・Backlog 記法で記述を足さない・未実施の後の一覧（`src/tui/state.rs` の `attach` を含む名前と `the_path_input_keeps_every_key_until_it_is_added_or_canceled`、`paste_goes_to_the_path_input_and_opens_it`、`backlog_notation_attaches_images_without_references`）、入りきらない添付の件数と長いパスのエラー（`src/tui/view.rs` の `confirm_screens_*`、`attachment_field_and_its_keys_fit_the_smallest_terminal`）。Backlog の拒否と通信の失敗での「未実施」は、ここでは起こさない（`src/api.rs` の `upload_attachment_failures_are_always_not_performed`）。

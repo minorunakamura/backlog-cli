@@ -5,12 +5,14 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
-    Block, Borders, Cell, Clear, List, ListItem, ListState, Paragraph, Row, Table, TableState, Wrap,
+    Block, Borders, Cell, Clear, HighlightSpacing, List, ListItem, ListState, Paragraph, Row,
+    Table, TableState, Wrap,
 };
 use ratatui_image::sliced::{SignedPosition, SlicedImage};
 use time::OffsetDateTime;
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
+use unicode_normalization::UnicodeNormalization;
 
 use super::markdown::{DONE_TEXT, check_span, markdown_text};
 use super::state::{
@@ -327,14 +329,21 @@ fn draw_create_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &St
     ) {
         return draw_comment_form(frame, form, area, style);
     }
-    // 見た目の順は `Tab` の順（件名 → 候補の 3列×2段 → 日付 → 本文）。
-    // 下の行は、エラーと書込みの結果の文が切れないよう2行で折り返す。
-    let [summary, lists, dates, description, message] = Layout::vertical([
+    // 見た目の順は `Tab` の順（件名 → 候補の 3列×2段 → 日付 → 本文 → 添付）。
+    let update = matches!(form.target, FormTarget::Update(_));
+    let hint = if update {
+        "* は必須。変更した項目だけを送る。Enter で確認画面へ"
+    } else {
+        "* は必須。Enter で確認画面へ"
+    };
+    let message_text = form_message(form, "候補を取得中…", hint, style);
+    let [summary, lists, dates, description, attachments, message] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(6),
         Constraint::Length(1),
         Constraint::Length(1),
-        Constraint::Length(2),
+        Constraint::Length(attachment_field_rows(form)),
+        Constraint::Length(message_rows(&message_text, area.width)),
     ])
     .areas(area);
     let label = |field: CreateField, name: &str| form_label(form, field, name, style);
@@ -358,8 +367,8 @@ fn draw_create_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &St
         ]),
         description,
     );
+    draw_attachment_field(frame, form, attachments, style);
 
-    let update = matches!(form.target, FormTarget::Update(_));
     let [upper, lower] = Layout::vertical([Constraint::Fill(1); 2]).areas(lists);
     if update {
         let upper_titles = [
@@ -386,18 +395,100 @@ fn draw_create_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &St
         draw_form_lists(frame, form, &lower_titles, lower, style);
     }
 
+    frame.render_widget(message_text, message);
+}
+
+/// フォームの下の行: 破棄の確認、エラー、取得中・検査中、なければ `hint`。
+fn form_message(
+    form: &CreateForm,
+    loading: &'static str,
+    hint: &'static str,
+    style: &Styles,
+) -> Paragraph<'static> {
     let line = if form.stage == CreateStage::Discarding {
         Line::styled("入力を破棄しますか？ y 破棄して閉じる  n 戻る", style.error)
     } else if let Some(error) = &form.error {
         Line::styled(one_line(error), style.error)
     } else if form.pending.is_some() {
-        Line::raw("候補を取得中…")
-    } else if update {
-        Line::raw("* は必須。変更した項目だけを送る。Enter で確認画面へ")
+        Line::raw(loading)
+    } else if form.attachments.checking.is_some() {
+        Line::raw("ファイルを確かめています…")
+    } else if form.attachments.path.is_some() {
+        Line::raw("複数のファイルは空白で区切る。空白を含むパスは '…' で囲む")
     } else {
-        Line::raw("* は必須。Enter で確認画面へ")
+        Line::raw(hint)
     };
-    frame.render_widget(Paragraph::new(line).wrap(Wrap { trim: false }), message);
+    Paragraph::new(line).wrap(Wrap { trim: false })
+}
+
+/// フォームの下の行の高さ。エラーは長いパスを含みうるので、理由と書込みの結果の文が切れないように広げる。
+fn message_rows(message: &Paragraph, width: u16) -> u16 {
+    u16::try_from(message.line_count(width))
+        .unwrap_or(u16::MAX)
+        .clamp(2, 5)
+}
+
+/// フォームに一度に出す添付の行数。
+const ATTACHMENT_ROWS: usize = 3;
+
+/// 添付の項目の高さ: 件数の行、添付の一覧、開いていればパスの入力欄。
+fn attachment_field_rows(form: &CreateForm) -> u16 {
+    let field = &form.attachments;
+    let rows = 1 + field.files.len().min(ATTACHMENT_ROWS) + usize::from(field.path.is_some());
+    u16::try_from(rows).unwrap_or(u16::MAX)
+}
+
+fn draw_attachment_field(frame: &mut Frame, form: &CreateForm, area: Rect, style: &Styles) {
+    let field = &form.attachments;
+    let focused = form.field == CreateField::Attachments;
+    let [summary, list, path] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(0),
+        Constraint::Length(u16::from(field.path.is_some())),
+    ])
+    .areas(area);
+    let count = match field.files.len() {
+        0 => "なし".to_string(),
+        n => format!("{n}件"),
+    };
+    frame.render_widget(
+        Line::from(vec![
+            form_label(form, CreateField::Attachments, "添付", style),
+            Span::raw(count),
+        ]),
+        summary,
+    );
+    let rows = field
+        .files
+        .iter()
+        .map(|f| ListItem::new(format!("{}（{}）", one_line(&f.name), file_size(f.size))));
+    // 入力欄を開いている間は、一覧の選択は動かない。
+    let selected = (focused && field.path.is_none()).then_some(field.cursor);
+    let mut list_state = ListState::default().with_selected(selected);
+    frame.render_stateful_widget(
+        List::new(rows)
+            .highlight_symbol("> ")
+            .highlight_spacing(HighlightSpacing::Always)
+            .highlight_style(style.selected),
+        list,
+        &mut list_state,
+    );
+    if let Some(input) = &field.path {
+        draw_input(frame, Span::raw("  パス: "), input, focused, path);
+    }
+}
+
+/// ファイルの大きさ（`12 B`、`3.4 KB`、`5.6 MB`）。
+fn file_size(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    let size = bytes as f64;
+    if size < KB {
+        format!("{bytes} B")
+    } else if size < KB * KB {
+        format!("{:.1} KB", size / KB)
+    } else {
+        format!("{:.1} MB", size / (KB * KB))
+    }
 }
 
 /// フォームの入力と本文の項目名 `名前 (キー): `。フォーカスがあれば強調する。
@@ -491,13 +582,20 @@ fn body_summary(body: &str) -> String {
     format!("{}行 {}", body.lines().count(), one_line(first))
 }
 
-/// コメントの追加と編集のフォーム。本文と、追加では状態・完了理由・担当者の候補。
+/// コメントの追加と編集のフォーム。本文と、追加では状態・完了理由・担当者の候補と添付。
 fn draw_comment_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &Styles) {
     let add = matches!(form.target, FormTarget::AddComment(_));
-    let [description, lists, message] = Layout::vertical([
+    let hint = if add {
+        "変えた項目だけを変更として送る。Enter で確認画面へ"
+    } else {
+        "自分のコメントの本文を編集する。Enter で確認画面へ"
+    };
+    let message_text = form_message(form, "課題の値と候補を取得中…", hint, style);
+    let [description, lists, attachments, message] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(if add { 3 } else { 0 }),
-        Constraint::Length(2),
+        Constraint::Length(if add { attachment_field_rows(form) } else { 0 }),
+        Constraint::Length(message_rows(&message_text, area.width)),
     ])
     .areas(area);
     frame.render_widget(
@@ -514,19 +612,9 @@ fn draw_comment_form(frame: &mut Frame, form: &CreateForm, area: Rect, style: &S
             (CreateField::Assignee, "担当者"),
         ];
         draw_form_lists(frame, form, &titles, lists, style);
+        draw_attachment_field(frame, form, attachments, style);
     }
-    let line = if form.stage == CreateStage::Discarding {
-        Line::styled("入力を破棄しますか？ y 破棄して閉じる  n 戻る", style.error)
-    } else if let Some(error) = &form.error {
-        Line::styled(one_line(error), style.error)
-    } else if form.pending.is_some() {
-        Line::raw("課題の値と候補を取得中…")
-    } else if add {
-        Line::raw("変えた項目だけを変更として送る。Enter で確認画面へ")
-    } else {
-        Line::raw("自分のコメントの本文を編集する。Enter で確認画面へ")
-    };
-    frame.render_widget(Paragraph::new(line).wrap(Wrap { trim: false }), message);
+    frame.render_widget(message_text, message);
 }
 
 /// コメントの追加と編集の確認画面と、送信中・送信の結果。本文の行数と先頭の行と、変更を `項目名: 変更前 -> 変更後` で出す。
@@ -545,7 +633,7 @@ fn draw_comment_confirm(frame: &mut Frame, form: &CreateForm, area: Rect, style:
             };
             ("編集", format!("{before} -> {after}{note}"))
         }
-        _ => ("追加", body_summary(&form.description)),
+        _ => ("追加", body_summary(&form.draft().description)),
     };
     let mut lines = vec![Line::from(vec![
         Span::styled("本文: ", bold),
@@ -653,7 +741,7 @@ fn draw_create_confirm(frame: &mut Frame, form: &CreateForm, area: Rect, style: 
             Line::raw("y で送信、n で入力へ戻る"),
         ),
     };
-    frame.render_widget(Paragraph::new(rest_text).wrap(Wrap { trim: false }), rest);
+    draw_confirm_content(frame, form, rest_text, CREATE_BODY_ROWS, rest);
     frame.render_widget(message_line, message);
 }
 
@@ -718,8 +806,109 @@ fn draw_write_confirm(
         _ => Line::raw("y で送信、n で入力へ戻る"),
     };
     let [rest, message] = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(area);
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), rest);
+    draw_confirm_content(frame, form, lines.into(), CHANGE_ROWS, rest);
     frame.render_widget(message_line, message);
+}
+
+/// 作成の確認画面で、添付があっても残す本文の行数（見出しを含む）。
+const CREATE_BODY_ROWS: usize = 3;
+/// 更新とコメントの確認画面で、添付があっても残す行数（フォームの項目の全部を変えた数）。
+const CHANGE_ROWS: usize = 10;
+
+/// 確認画面の `content` の下に、本文の末尾に足す画像の記述と添付を続ける。全部は入らないとき、足す記述が隠れないよう
+/// `content` を `keep` 行まで縮め、次に添付、最後に記述を件数にまとめる。送信の結果と添付がないときは `content` だけ。
+fn draw_confirm_content(
+    frame: &mut Frame,
+    form: &CreateForm,
+    content: Text,
+    keep: usize,
+    area: Rect,
+) {
+    let content = Paragraph::new(content).wrap(Wrap { trim: false });
+    if matches!(form.stage, CreateStage::Done(_)) || form.attachments.files.is_empty() {
+        frame.render_widget(content, area);
+        return;
+    }
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let references: Vec<Line> = form
+        .added_references()
+        .iter()
+        .map(|line| Line::raw(one_line(line)))
+        .collect();
+    let attachments: Vec<Line> = form
+        .attachments
+        .files
+        .iter()
+        .zip(form.attachments.send_names())
+        .map(|(file, sent)| {
+            let mut name = one_line(&file.name);
+            // 分解形（NFD）の名前は、NFC にしても見た目が同じなので矢印を出さない。
+            if !file.name.nfc().eq(sent.chars()) {
+                name = format!("{name} → {}", one_line(&sent));
+            }
+            Line::from(vec![
+                Span::styled("添付: ", bold),
+                Span::raw(format!("{name}（{}）", file_size(file.size))),
+            ])
+        })
+        .collect();
+
+    let rows = |lines: &[Line]| wrapped_rows(lines, area.width);
+    let content_rows = content.line_count(area.width);
+    let heading = usize::from(!references.is_empty());
+    let tail_rows =
+        (usize::from(area.height).saturating_sub(content_rows.min(keep))).saturating_sub(heading);
+    // 添付は、件数の行だけなら 1 行で済む。
+    let references = limited(references, "", tail_rows.saturating_sub(1), area.width);
+    let attachments = limited(
+        attachments,
+        "添付: ",
+        tail_rows.saturating_sub(rows(&references)),
+        area.width,
+    );
+    let mut tail = Vec::new();
+    if heading == 1 {
+        tail.push(Line::styled("本文の末尾に足す行:", bold));
+    }
+    tail.extend(references);
+    tail.extend(attachments);
+
+    let tail_rows = u16::try_from(rows(&tail)).unwrap_or(u16::MAX);
+    let content_rows = u16::try_from(content_rows).unwrap_or(u16::MAX);
+    let [content_area, tail_area] =
+        Layout::vertical([Constraint::Length(content_rows), Constraint::Min(tail_rows)])
+            .areas(area);
+    frame.render_widget(content, content_area);
+    if content_area.height < content_rows
+        && let Some(last) = content_area.rows().next_back()
+    {
+        frame.render_widget(Clear, last);
+        frame.render_widget(Line::raw("…（入りきらない行は省略）"), last);
+    }
+    frame.render_widget(Paragraph::new(tail).wrap(Wrap { trim: false }), tail_area);
+}
+
+/// `width` で折り返した行数。
+fn wrapped_rows(lines: &[Line], width: u16) -> usize {
+    Paragraph::new(lines.to_vec())
+        .wrap(Wrap { trim: false })
+        .line_count(width)
+}
+
+/// 折り返して `max` 行に入るだけの `items`。入らない分は、最後の 1 行に `label` と件数で出す。
+fn limited<'a>(mut items: Vec<Line<'a>>, label: &str, max: usize, width: u16) -> Vec<Line<'a>> {
+    let total = items.len();
+    if wrapped_rows(&items, width) <= max {
+        return items;
+    }
+    while !items.is_empty() && wrapped_rows(&items, width) + 1 > max {
+        items.pop();
+    }
+    items.push(Line::raw(format!(
+        "{label}…ほか {} 件（全 {total} 件）",
+        total - items.len()
+    )));
+    items
 }
 
 /// 本文の要約が同じでも本文が違うときの注記。
@@ -841,7 +1030,9 @@ fn description_preview(form: &CreateForm) -> Text<'static> {
         Style::new().add_modifier(Modifier::BOLD),
     ));
     if form.description.is_empty() {
-        text.lines.push(Line::raw("なし"));
+        if form.added_references().is_empty() {
+            text.lines.push(Line::raw("なし"));
+        }
     } else {
         text.lines
             .extend(Text::raw(sanitize(&form.description).replace('\t', TAB)).lines);
@@ -2272,6 +2463,15 @@ fn create_keys(form: &CreateForm) -> &'static str {
             CreateField::Summary | CreateField::StartDate | CreateField::DueDate => {
                 " 文字を入力  Tab/Shift+Tab 項目  Enter 確認へ  Esc 取消  Ctrl+C 終了"
             }
+            CreateField::Attachments if form.attachments.checking.is_some() => {
+                " 確認中…  Esc 入力をやめる  Ctrl+C 終了"
+            }
+            CreateField::Attachments if form.attachments.path.is_some() => {
+                " パスを入力（貼付け可）  Enter 一覧に加える  Esc 入力をやめる  Ctrl+C 終了"
+            }
+            CreateField::Attachments => {
+                " a 追加  d 外す  ↑↓/jk 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 確認へ  Esc 取消  Ctrl+C 終了"
+            }
             CreateField::Description => {
                 " e editor で編集  Tab/Shift+Tab/Shift+英字 項目  Enter 確認へ  Esc 取消  Ctrl+C 終了"
             }
@@ -2294,6 +2494,7 @@ mod tests {
     /// テストのスペースの URL（架空の host）。
     const SPACE_URL: &str = "https://space.example.com";
     use crate::Write;
+    use crate::attachment::LocalFile;
     use crate::config::IssueCreateSettings;
     use crate::tui::state::{
         Attachment, Candidate, ChildIssueSummary, CommentPage, CreateCandidates, CreateOptions,
@@ -5950,6 +6151,8 @@ mod tests {
                     milestone_ids: vec![31],
                     ..NewIssue::default()
                 },
+                markdown: true,
+                attachment_names: vec!["same.png".to_string()],
             }),
         });
         state
@@ -6075,6 +6278,8 @@ mod tests {
                     milestone_ids: vec![31],
                     ..NewIssue::default()
                 },
+                markdown: true,
+                attachment_names: vec!["same.png".to_string()],
             }),
         });
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
@@ -6165,6 +6370,8 @@ mod tests {
                     assignee_id: Some(21),
                     ..NewIssue::default()
                 },
+                markdown: true,
+                attachment_names: vec!["same.png".to_string()],
             }),
         });
         let screen = sized_screen(&state, 100, 40);
@@ -6289,5 +6496,172 @@ mod tests {
         assert!(footer.contains("e editor で編集"), "{screen}");
         assert!(footer.contains("Shift+英字 項目"), "{screen}");
         assert!(footer.contains("Ctrl+C 終了"), "{screen}");
+    }
+
+    /// 開いているフォームの添付の項目で、（名前、大きさ）のファイルを加える。
+    fn attach(state: &mut State, files: &[(&str, u64)]) {
+        while state.create.as_ref().unwrap().field != CreateField::Attachments {
+            press(state, KeyCode::Tab);
+        }
+        state.update(Msg::Paste("x".to_string()));
+        let effects = press(state, KeyCode::Enter);
+        let [Effect::CheckAttachments { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::AttachmentsChecked {
+            generation: *generation,
+            result: Ok(files
+                .iter()
+                .map(|(name, size)| LocalFile {
+                    path: name.into(),
+                    name: name.to_string(),
+                    size: *size,
+                })
+                .collect()),
+        });
+    }
+
+    /// 更新のフォームをコメントの追加のフォームとして開いた状態。
+    fn with_comment_form() -> State {
+        let mut state = with_update_form();
+        let form = state.create.as_ref().unwrap();
+        let options = UpdateOptions {
+            candidates: form.candidates.clone().unwrap(),
+            current: form.initial.clone(),
+            markdown: true,
+            attachment_names: vec!["same.png".to_string()],
+        };
+        press(&mut state, KeyCode::Esc);
+        let effects = press(&mut state, KeyCode::Char('a'));
+        let [Effect::FetchUpdateOptions { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(Msg::UpdateOptionsLoaded {
+            generation: *generation,
+            result: Ok(options),
+        });
+        state
+    }
+
+    fn smallest(state: &State) -> String {
+        sized_screen(state, MIN_WIDTH, MIN_HEIGHT)
+    }
+
+    #[test]
+    fn attachment_field_and_its_keys_fit_the_smallest_terminal() {
+        for mut state in [with_create_form(), with_update_form(), with_comment_form()] {
+            assert!(smallest(&state).contains("添付 (F): なし"));
+            attach(
+                &mut state,
+                &[
+                    ("1.txt", 12),
+                    ("2.txt", 1536),
+                    ("3.txt", 1),
+                    ("4\u{1b}.txt", 3 << 20),
+                ],
+            );
+            let screen = smallest(&state);
+            // 選んだ行（最後に加えたファイル）まで一覧が送られる。
+            assert!(screen.contains("添付 (F): 4件"), "{screen}");
+            assert!(screen.contains("> 4\\u{1b}.txt（3.0 MB）"), "{screen}");
+            assert!(screen.contains("  2.txt（1.5 KB）"), "{screen}");
+            assert!(!screen.contains("1.txt（12 B）"), "{screen}");
+            let footer = footer_line(&screen);
+            for hint in ["a 追加", "d 外す", "Enter 確認へ", "Ctrl+C 終了"] {
+                assert!(footer.contains(hint), "{hint} {screen}");
+            }
+            press(&mut state, KeyCode::Up);
+            press(&mut state, KeyCode::Up);
+            press(&mut state, KeyCode::Up);
+            assert!(smallest(&state).contains("> 1.txt（12 B）"));
+
+            state.update(Msg::Paste("/tmp/パス.txt".to_string()));
+            let screen = smallest(&state);
+            assert!(screen.contains("パス: /tmp/パス.txt"), "{screen}");
+            assert!(screen.contains("'…' で囲む"), "{screen}");
+            let footer = footer_line(&screen);
+            for hint in ["Enter 一覧に加える", "Esc 入力をやめる", "Ctrl+C 終了"] {
+                assert!(footer.contains(hint), "{hint} {screen}");
+            }
+            // 長いパスのエラーも、最後にある理由まで読める。
+            let effects = press(&mut state, KeyCode::Enter);
+            let [Effect::CheckAttachments { generation, .. }] = effects.as_slice() else {
+                panic!("{effects:?}");
+            };
+            assert!(smallest(&state).contains("ファイルを確かめています…"));
+            state.update(Msg::AttachmentsChecked {
+                generation: *generation,
+                result: Err(format!("入力エラー: {} は空です", "長い".repeat(60))),
+            });
+            let screen = smallest(&state);
+            assert!(screen.contains("は空です"), "{screen}");
+            assert!(screen.contains("パス: /tmp/パス.txt"), "{screen}");
+        }
+    }
+
+    #[test]
+    fn comment_edit_form_has_no_attachment_field() {
+        let mut state = with_comment_form();
+        let form = state.create.as_mut().unwrap();
+        form.target = FormTarget::EditComment {
+            key: "AAA-1".to_string(),
+            comment_id: 1,
+        };
+        assert!(!form.fields().contains(&CreateField::Attachments));
+        assert!(!smallest(&state).contains("添付"));
+    }
+
+    #[test]
+    fn confirm_screens_show_added_references_and_attachments_below_a_long_body() {
+        let body = "長い行".repeat(40) + &"\n行".repeat(60);
+        for mut state in [with_create_form(), with_update_form(), with_comment_form()] {
+            state.update(Msg::EditorClosed {
+                result: Ok(body.clone()),
+            });
+            attach(
+                &mut state,
+                &[
+                    ("新 [1].png", 2048),
+                    ("log.txt", 3),
+                    ("ハ\u{3099}ク\u{3099}.txt", 4),
+                ],
+            );
+            press(&mut state, KeyCode::Enter);
+            let screen = smallest(&state);
+            for text in [
+                "本文の末尾に足す行:",
+                "![image][新 _1_.png]",
+                "添付: 新 [1].png → 新 _1_.png（2.0 KB）",
+                "添付: log.txt（3 B）",
+                "添付: ハ\u{3099}ク\u{3099}.txt（4 B）",
+                "y で送信",
+            ] {
+                assert!(screen.contains(text), "{text} {screen}");
+            }
+        }
+    }
+
+    #[test]
+    fn confirm_screens_say_how_many_attachments_do_not_fit() {
+        let names: Vec<String> = (0..30).map(|n| format!("{n}.png")).collect();
+        let files: Vec<(&str, u64)> = names.iter().map(|n| (n.as_str(), 1)).collect();
+        for mut state in [with_create_form(), with_update_form(), with_comment_form()] {
+            attach(&mut state, &files);
+            press(&mut state, KeyCode::Enter);
+            let screen = smallest(&state);
+            assert!(screen.contains("![image][0.png]"), "{screen}");
+            assert_eq!(screen.matches("（全 30 件）").count(), 2, "{screen}");
+            assert!(screen.contains("添付: …ほか 30 件（全 30 件）"), "{screen}");
+            assert!(screen.contains("y で送信"), "{screen}");
+        }
+        // 添付だけが多いとき、入るだけ出す。
+        let names: Vec<String> = (0..30).map(|n| format!("{n}.txt")).collect();
+        let files: Vec<(&str, u64)> = names.iter().map(|n| (n.as_str(), 1)).collect();
+        let mut state = with_comment_form();
+        attach(&mut state, &files);
+        press(&mut state, KeyCode::Enter);
+        let screen = smallest(&state);
+        assert!(screen.contains("添付: 16.txt（1 B）"), "{screen}");
+        assert!(screen.contains("…ほか 13 件（全 30 件）"), "{screen}");
     }
 }
