@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
-- 対象外（まだ節がない）: 配布物。TUI のコメントの画像の表示（未実装）。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#101）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（まだ節がない）: 配布物。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -2066,7 +2066,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: Backlog への書込みはなし（読取りだけ。課題・コメント・添付は作らない。Agent は添付をアップロードできない）。共通設定の `images` と `editor` は隔離設定（`$T/xdg/backlog/config.json`）だけを `jq` で書き換える。
 - 前提: Work Item #67 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`perl`、API key、先頭のプロジェクトが `markdown`。なければ BLOCKED。tmux で代用しない）。新しい 100 件に「本文の一番外の行に画像だけがあり（`![…][名前]` か `![…](名前)` だけの行）、その名前が添付の `name` と一致し、拡張子が `png`・`jpg`・`jpeg`・`gif`（大文字小文字を問わない）、`size` が 10 MiB（10485760 バイト）以下の課題」がある（なければ、ユーザーに画像を貼った課題の用意を頼んで BLOCKED）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、`$BLT`、`downs`、後始末は Work Item #6・#67 の節と同じ（`work-bad`、`$SHIM` は要らない）。端末の大きさは `stty rows 25 cols 100` で固定する（本文の幅は 98 桁）。
-- 観測: `hc read` は kitty graphics の画像の行を、kitty の Unicode placeholder（U+10EEEE）の並びで返す（画像の幅のセル数だけ並び、先頭のセルに結合文字で画像の中の行・列・id の上位が付く）。`scripts/image-rows.sh <screen>` でその行を `<画面の行番号> IMG cells=<個数> row=U+<画像の中の行> id=U+<id>` に要約する。画像の中身（ピクセル）と、端末が実際に描いたかは見えない。`off`・`auto` で添付の本体を取得しないこと、幅の変更で通信しないことは画面では観測できない（「注意」の自動テスト）。
+- 観測: `hc read` は kitty graphics の画像の行を、kitty の Unicode placeholder（U+10EEEE）の並びで返す（画像の幅のセル数だけ並び、先頭のセルに結合文字で画像の中の行・列・id の上位が付く）。最新のコメントに画像があれば、コメントの枠の中にも画像の行が出うる（Work Item #102 以降）ので、V の期待は「詳細」の枠の中の行だけで見る。`scripts/image-rows.sh <screen>` でその行を `<画面の行番号> IMG cells=<個数> row=U+<画像の中の行> id=U+<id>` に要約する。画像の中身（ピクセル）と、端末が実際に描いたかは見えない。`off`・`auto` で添付の本体を取得しないこと、幅の変更で通信しないことは画面では観測できない（「注意」の自動テスト）。
 - 動作（設計書「TUI」>「本文の画像」）: 共通設定の `images` が `kitty`（か `auto` で画像を出せる端末）のとき、Markdown の課題の本文の一番外の段落で行に画像だけがある添付の画像を、取得・変換が済んだら、その行を画像の高さ分の空行に置き換えて重ねる。`off` と、画像を出せない端末の `auto`（herdr の pane の中）は今の文字のまま。`NO_COLOR` でも出す。ほかの値は設定エラー。
 
 ### 準備
@@ -2119,7 +2119,8 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 ### 注意
 
 - Backlog への書込みはしない。課題キーと添付の id、本文の行はこの節に書かない。
-- 画面では観測できない保証は自動テストが担う: 対象の画像と要求（`tui::state::tests::body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown`、`body_images_are_not_requested_when_disabled_or_in_backlog_notation`、`body_images_wait_for_the_body_width_before_requesting`）、古い応答と違う幅の応答（`body_image_responses_for_another_issue_or_width_are_discarded`）、editor からの戻り（`returning_from_the_editor_discards_and_rebuilds_the_shown_body_images`）、保持の上限（`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、本文の中の位置と行数（`tui::markdown::tests::markdown_text_puts_blank_rows_for_an_image_alone_on_a_top_level_paragraph_line`、`markdown_text_separates_consecutive_images_and_other_blocks_by_one_blank_line`、`markdown_text_keeps_other_images_as_text`）、描画（`tui::view::tests::detail_body_draws_a_ready_image_over_blank_rows_at_its_position`、`detail_body_image_start_counts_wrapped_rows_and_is_clipped_by_scroll`、`detail_body_keeps_an_undrawn_image_as_text_while_a_popup_is_open`）、decode と縮小（`src/bin/bl.rs` の `decode_image_reads_by_content_and_fails_on_broken_data`、`body_image_shrinks_to_the_width_keeping_the_ratio_and_does_not_enlarge`）、設定（`config::tests::images_defaults_to_auto_and_takes_the_three_values`、`images_rejects_other_values`）。
+- V3・V5・V6 の `cells=98`・`cells=118`・「98 セルのまま」は、画像の元の大きさ（セル数。セルの大きさは端末が起動時に答える値で変わる）が本文の幅以上のときの値で、画像は拡大しないので、元の大きさが本文の幅より小さい環境では全ケースで同じ元のセル数になり、V6 は `id` の変化だけを見て、幅への追従は未確認と record に書く。
+- 画面では観測できない保証は自動テストが担う: 対象の画像と要求（`tui::state::tests::body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown`、`body_images_are_not_requested_when_disabled_or_in_backlog_notation`、`body_images_wait_for_the_body_width_before_requesting`）、古い応答と違う幅の応答（`body_image_responses_for_another_issue_or_width_are_discarded`）、editor からの戻り（`returning_from_the_editor_discards_and_rebuilds_the_shown_body_images`）、保持の上限（`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、本文の中の位置と行数（`tui::markdown::tests::markdown_text_puts_blank_rows_for_an_image_alone_on_a_top_level_paragraph_line`、`markdown_text_separates_consecutive_images_and_other_blocks_by_one_blank_line`、`markdown_text_keeps_other_images_as_text`）、描画（`tui::view::tests::detail_body_draws_a_ready_image_over_blank_rows_at_its_position`、`detail_body_image_start_counts_wrapped_rows_and_is_clipped_by_scroll`、`body_and_comment_keep_an_undrawn_image_as_text_while_a_popup_is_open`）、decode と縮小（`src/bin/bl.rs` の `decode_image_reads_by_content_and_fails_on_broken_data`、`body_image_shrinks_to_the_width_keeping_the_ratio_and_does_not_enlarge`）、設定（`config::tests::images_defaults_to_auto_and_takes_the_three_values`、`images_rejects_other_values`）。
 
 ## Work Item #73: 本文のチェック項目を `☐` / `☑` で描く
 
@@ -3719,3 +3720,134 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - フォームの候補が届くまで（`候補を取得中…`）は `Esc` のほかのキーと貼付けが無視されるので、フォームの `see` は `[x] `（届いた印）も待つ。
 - `see` が NG になると、その後の `hc` は何も送らない。`y` の前なら、原因を直してから新しい run で最初から行ってよい。`y` の後なら再実行しない（上の「書込み」）。
 - リンクや関連の行をたどる取得中の断りは、実物では間に合わないので自動テストが保証する: `src/tui/state.rs` の `attachment_add_and_delete_are_refused_while_following_an_issue`。候補が届いた後も添付の欄を選んだままであることと戻り先は `attachment_add_opens_the_form_of_the_focus_and_returns_to_the_refreshed_tab`、案内は `src/tui/view.rs` の `attachments_tab_lists_aligned_sanitized_rows_with_its_own_keys`。
+
+## Work Item #102: コメントの本文の中の画像
+
+- 担当: O・C・W・Q は Agent（Worker か Root が実行し、Root が照合する）。V（端末が実際に画像を描くこと）はユーザー。Agent の確認で代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで、100×25 で起動する。データの選択は `bl-cli`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #100 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、有料プランのスペース、書式が Markdown のプロジェクト）に加えて `perl`。件名が `[bl-verify] attach` で始まる、完了でない課題の中に、下の準備が選ぶデータがある。なければ BLOCKED（この節では作らない）。
+- 書込み: なし（読取りだけ）。共通設定の `images` と `editor` は隔離設定だけを書き換える。
+- 動作（設計書「本文の画像」、「添付ファイル」のコメントの画像の表示）: 表示中のコメントの本文の画像を、課題の本文と同じ規則で、見出しと変更履歴の後の本文の位置に出す。コメントを移ると切り替わる。課題の本文と同じ画像は両方に出る。変更履歴の `attachment` は「添付ファイル」と出す。
+- 観測: Work Item #69 の節と同じ（`scripts/image-rows.sh`。画像の中身と、端末が実際に描いたかは見えない）。`id` は kitty の画像の id の上位の 8 ビットだけなので、別の画像でも 256 回に 1 回は同じになる。そのときは起動し直してやり直す。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し（`P` と `work` の設定は下で作る）、Work Item #69 の節の「準備」の `IR`・`CFG`・`setcfg` の定義、Work Item #99 の節の「準備」の関数 `mark`・`see`・`lacks` の定義、Work Item #101 の節の「準備」の関数 `open_row` の定義を行う。続けて:
+
+```sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.textFormattingRule=="markdown" and (.archived|not))][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+"$BL" issue list -p "$P" --status all --limit 100 --json > "$T/list.json"
+# 課題ごとに、コメントを古い順に並べて、本文の一番外の行に画像だけがある対象の添付（imgs）と、画像の前の行数（top。見出し、変更履歴、空行を含む）を付ける
+for k in $(jq -r '.items[] | select((.summary|startswith("[bl-verify] attach")) and .status.id!=4) | .issueKey' "$T/list.json"); do
+  "$BL" issue comment list "$k" --limit 100 --json | jq -c --arg k "$k" --slurpfile l "$T/list.json" '
+    def imgs($a): [(. // "") | split("\n")[] | capture("^!\\[[^\\]]*\\](\\[(?<r>[^\\]]+)\\]|\\((?<u>[^)\\s]+)\\))\\s*$") | (.r // .u)
+      | select(. as $n | any($a[]; .name==$n and .size<=10485760 and (.name|test("\\.(png|jpe?g|gif)$"; "i"))))];
+    ($l[0].items[] | select(.issueKey==$k)) as $i
+    | {key: $k, body: ($i.description | imgs($i.attachments)),
+       comments: (.items | sort_by(.id) | map({imgs: (.content | imgs($i.attachments)),
+         text: ((.content // "") | test("!\\[") | not),
+         top: (2 + (.changeLog | length) + ((.content // "") | split("\n") | map(startswith("![")) | index(true) // 0)),
+         attach: any(.changeLog[]?; .field=="attachment")}))}'
+done > "$T/comments.jsonl"
+# A: 課題の本文の画像と同じ画像のコメント X、本文にない画像のコメント Y、画像のないコメント N（どれも古い方からの位置）
+DATA=$(jq -c 'select(.comments|length<=20) | .body as $b | .comments as $c
+  | first(range($c|length) | select($c[.].imgs|length==1 and .[0]==$b[0])) as $x
+  | first(range(1; $c|length) | select($c[.].attach and $c[.].top<=5 and ($c[.].imgs|length==1 and (.[0] as $n | $b|index($n)|not)))) as $y
+  | first(range($c|length) | select($c[.].text)) as $n
+  | {key, total: ($c|length), x: ($x+1), y: ($y+1), n: ($n+1), ximg: $c[$x].imgs[0], yimg: $c[$y].imgs[0]}' "$T/comments.jsonl" | head -1)
+# B: 最新のコメントに画像がある課題
+B=$(jq -r 'select(.comments[-1] | .top<=5 and (.imgs|length==1)) | .key' "$T/comments.jsonl" | head -1)
+[ -n "$DATA" ] && [ -n "$B" ] || echo BLOCKED
+get() { printf '%s' "$DATA" | jq -r ".$1"; }
+A=$(get key); N=$(get total); X=$(get x); Y=$(get y); NO=$(get n); XIMG=$(get ximg); YIMG=$(get yimg)
+echo "A=$DATA B=$B" > "$EV/data.txt"
+# img <画面> body|comment: 画像の行（image-rows.sh）のうち、コメントの枠より上（課題の本文）か下（コメント）の行
+img() {
+  c=$(grep -nE ' コメント [0-9]+/[0-9]+' "$EV/$1.screen" | tail -1 | cut -d: -f1)
+  "$IR" "$EV/$1.screen" | awk -v c="$c" -v w="$2" '(w=="body") == ($1+0 < c)'
+}
+ids() { img "$1" "$2" | sed 's/.*id=//' | sort -u; }
+first_row() { img "$1" comment | head -1 | cut -d' ' -f1; }
+# wait_img <画面> body|comment: 画像の行が出るまで（最大 15 秒）待って画面を保存する
+wait_img() { for i in $(seq 30); do sleep 0.5; "$S" "$EV" "$1" "$TT" > /dev/null; [ -n "$(img "$1" "$2")" ] && return; done; return 1; }
+ok() { n=$1; shift; if "$@"; then mark ok "$n"; else mark NG "$n"; fi; }
+# go_comment <位置>: コメントのフォーカスで、最古へ移ってから n で古い方から <位置> 件目へ移る
+go_comment() { hc keys "$TT" home; i=1; while [ "$i" -lt "$1" ]; do hc keys "$TT" n; i=$((i+1)); done; }
+start() { setcfg ".images=\"$1\" | .editor=[\"true\"]"; hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"; see "$2" "課題 $P  ページ 1/" "?ヘルプ"; }
+quit() { hc keys "$TT" q; sleep 1; hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a | grep -oE -- '-?(icanon|echo|isig) ' | tr -d '\n'; echo"; see "$1" "bl exit=0" "SHELL_OK" "icanon isig echo"; }
+```
+
+### O. `off`（文字のまま）
+
+```sh
+start off o0-start; open_row "$A"; see o1-detail "詳細 $A" "作成者 " " コメント $N/$N"
+hc keys "$TT" tab; go_comment "$Y"; see o2-other " コメント $Y/$N" "添付ファイル  未設定 → " "![image][$YIMG]"
+sleep 3; "$S" "$EV" o3-later "$TT" > /dev/null
+ok o3-text-only test -z "$("$IR" "$EV/o3-later.screen")"
+quit o4-quit; sleep 5
+```
+
+### C. `kitty`（位置、切替、スクロール、ポップアップ、editor）
+
+```sh
+start kitty c0-start; open_row "$A"; see c1-detail "詳細 $A" "作成者 " " コメント $N/$N"
+hc keys "$TT" tab; go_comment "$Y"; see c2-other " コメント $Y/$N" "添付ファイル  未設定 → "
+ok c2-image wait_img c2-other comment; lacks c2-other "![image][$YIMG]"
+# 見出し・変更履歴・本文の後の、文字の行と同じ行から始まり、枠の下端（23 行目）で切れる
+ok c2-position test "$(first_row c2-other)" = "$(grep -nF "![image][$YIMG]" "$EV/o2-other.screen" | cut -d: -f1)"
+hc keys "$TT" pagedown pagedown; sleep 1; "$S" "$EV" c3-end "$TT" > /dev/null
+# スクロールの端: 画像の先頭（U+0305）から最後の行までが続けて出て、枠の最下行で終わる
+ok c3-whole test "$(img c3-end comment | head -1 | grep -c 'row=U+0305')" = 1
+ok c3-bottom test "$(img c3-end comment | tail -1 | cut -d' ' -f1)" = 23
+ok c3-taller test "$(img c3-end comment | wc -l)" -gt "$(img c2-other comment | wc -l)"
+hc keys "$TT" pageup pageup; sleep 1; "$S" "$EV" c4-top "$TT" > /dev/null; ok c4-same cmp "$EV/c2-other.screen" "$EV/c4-top.screen"
+# 課題の本文と同じ画像のコメント: 両方に同じ id で出て、Y の画像とは id が違う
+go_comment "$X"; see c5-same " コメント $X/$N"; ok c5-image wait_img c5-same comment; ok c5-body wait_img c5-same body
+ok c5-both test "$(ids c5-same comment)" = "$(ids c5-same body)"
+ok c5-switched test "$(ids c5-same comment)" != "$(ids c2-other comment)"
+hc keys "$TT" l; see c6-popup "[]タブ" "Esc閉じる"
+hc keys "$TT" esc; sleep 1; "$S" "$EV" c7-closed "$TT" > /dev/null; ok c7-same cmp "$EV/c5-same.screen" "$EV/c7-closed.screen"
+hc keys "$TT" s; see c8-editor "設定ファイルの変更は次回の起動から反映します"
+ok c8-image wait_img c8-editor comment; ok c8-body wait_img c8-editor body
+ok c8-rows test "$(img c8-editor comment | cut -d' ' -f1-4)" = "$(img c5-same comment | cut -d' ' -f1-4)"
+ok c8-resent test "$(ids c8-editor comment)" != "$(ids c5-same comment)"
+# 画像のないコメントでは消え、課題の本文の画像は残る。p と n で 1 件ずつ動かしても同じ
+go_comment "$NO"; see c9-none " コメント $NO/$N"; ok c9-gone test -z "$(img c9-none comment)"; ok c9-body test -n "$(img c9-none body)"
+go_comment "$Y"; see c10-back " コメント $Y/$N"; ok c10-image wait_img c10-back comment
+hc keys "$TT" p; sleep 1; see c11-older " コメント $((Y-1))/$N"; ok c11-switched test "$(ids c11-older comment)" != "$(ids c10-back comment)"
+hc keys "$TT" n; sleep 1; see c12-newer " コメント $Y/$N"; ok c12-same cmp "$EV/c10-back.screen" "$EV/c12-newer.screen"
+quit c13-quit; sleep 5
+```
+
+### W・Q. 開いたときの最新のコメントの画像と終了
+
+コメントを移らなくても、窓が届いたときに取得する。`Tab` は取得のきっかけではない。
+
+```sh
+start kitty w0-start; open_row "$B"; see w1-detail "詳細 $B" "作成者 " " コメント "
+hc keys "$TT" tab; ok w2-image wait_img w2-newest comment
+quit q1-quit
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+`checks.txt` は 41 行で全部 `ok`。`c2-other`・`c3-end`・`c5-same`・`c6-popup` の画面は、枠・見出し・案内が崩れていないことも見る。
+
+### V. ユーザーの確認
+
+画像を出せる端末（herdr の中では `images` を `kitty`）で、A の課題のコメントのパネルを開く。画像がコメントの本文の位置に出ること、`n`・`p` で切り替わって残像がないこと、課題の本文と同じ画像が両方に出ること、スクロールと `l` の開閉で崩れないことを見る。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5（`$T` を消すので、隔離設定の書き換えと `list.json`・`comments.jsonl` も消える）。
+
+### 証拠
+
+`*.screen`、`checks.txt`、`data.txt`、`project-list.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、選んだ課題とコメントの位置、`c2`・`c3`・`c5` の画像の行（`"$IR"` の出力）、各ケースの成否、429 の有無、V の結果（未実施なら未確認）を書く。
+
+### 注意
+
+- 小さい画像のセル数と行数は、端末が起動時に答えるセルの大きさによって run ごとに変わりうる。`checks.txt` の条件は特定の大きさを期待しないが、`c3-whole` は画像の全部がコメントの枠（6 行）に入ることを前提とする。入らなければ `c3-whole` だけを画面で見て判断し、record に書く。
+- `see` が NG になると、その後の `hc` は何も送らない。読取りだけなので、原因を直してから新しい run で最初から行ってよい。
+- 画面では観測できない保証は自動テストが担う: 取得の対象ときっかけ、詳細とコメントの届く順、失敗した課題の本文の画像を取り直さないこと（`src/tui/state.rs` の `comment_images_*`）、保持の上限（`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、変更履歴の折り返しを含む位置とスクロールの上限（`src/tui/view.rs` の `comment_image_is_drawn_after_the_heading_and_changes_and_scrolls_with_the_body`）、ポップアップの間の未描画の画像（`body_and_comment_keep_an_undrawn_image_as_text_while_a_popup_is_open`）。

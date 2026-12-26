@@ -272,7 +272,7 @@ fn run(
         while let Ok(msg) = rx.try_recv() {
             let loaded = matches!(msg, Msg::BodyImageLoaded { .. });
             dispatch(terminal, state.update(msg))?;
-            // decode 済みの画像も、上限を超えたら表示中の本文が参照していない画像を全部捨てる。
+            // decode 済みの画像も、上限を超えたら表示中の本文とコメントが参照していない画像を全部捨てる。
             if loaded && let Some((_, decoded)) = &images {
                 let mut decoded = decoded.lock().unwrap_or_else(|e| e.into_inner());
                 if decoded.len() > BODY_IMAGE_CACHE_LIMIT {

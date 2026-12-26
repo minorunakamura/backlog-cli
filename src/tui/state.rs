@@ -1196,7 +1196,7 @@ pub struct Attachment {
 /// （基準の決まりがないので、上限として緩い方）。
 const BODY_IMAGE_MAX_SIZE: u64 = 10 * 1024 * 1024;
 
-/// 変換済みの画像を持つ件数の上限。超えたら表示中の本文が参照していない画像を全部捨てる
+/// 変換済みの画像を持つ件数の上限。超えたら表示中の課題の本文とコメントが参照していない画像を全部捨てる
 /// （`bin/bl.rs` の decode 済みの画像も同じ規則）。
 pub const BODY_IMAGE_CACHE_LIMIT: usize = 16;
 
@@ -2635,7 +2635,10 @@ impl State {
                     return Vec::new();
                 };
                 match result {
-                    Ok(page) => self.comments.apply(pending, page),
+                    Ok(page) => {
+                        self.comments.apply(pending, page);
+                        return self.load_comment_images();
+                    }
                     // 失敗なら元の表示を保つ。
                     Err(message) => self.error = Some(message),
                 }
@@ -3735,7 +3738,7 @@ impl State {
             window.index = index;
         }
         self.comments.scroll = 0;
-        Vec::new()
+        self.load_comment_images()
     }
 
     /// ひとつ古いコメントへ。窓の端を越えるときは、窓の最古より古いページを取得する。
@@ -3884,12 +3887,7 @@ impl State {
         let attachments = detail.map_or(&[][..], |d| d.attachments.as_slice());
         let body = match self.focus {
             Focus::Detail => detail.map(|d| d.description.as_str()),
-            Focus::Comments => self
-                .comments
-                .shown
-                .as_ref()
-                .filter(|w| w.key == opened)
-                .map(|w| w.current().map_or("", |c| c.content.as_str())),
+            Focus::Comments => self.shown_comment_body(),
             Focus::Projects | Focus::Issues => None,
         };
         let Some(body) = body else {
@@ -4710,9 +4708,24 @@ impl State {
         effects
     }
 
-    /// 表示中の本文の中に出す画像の添付（本文の順、同じ添付は 1 件）。対象は、画像が有効なときの Markdown の
-    /// 課題の本文で、一番外の段落の行に画像だけがある、対象の形式と大きさの添付の画像。
+    /// 課題の本文と表示中のコメントの本文の中に出す画像の添付（課題の本文、コメントの順。同じ添付は 1 件）。
     pub fn body_images(&self) -> Vec<&Attachment> {
+        let description = self.detail.shown.as_ref().map(|d| d.description.as_str());
+        self.images_in(description.into_iter().chain(self.shown_comment_body()))
+    }
+
+    /// 開いている課題の、表示中のコメントの本文。コメントが 0 件なら空文字、コメントが届く前は `None`。
+    fn shown_comment_body(&self) -> Option<&str> {
+        self.comments
+            .shown
+            .as_ref()
+            .filter(|w| self.opened.as_ref() == Some(&w.key))
+            .map(|w| w.current().map_or("", |c| c.content.as_str()))
+    }
+
+    /// `bodies` の中に出す画像の添付（本文の順、同じ添付は 1 件）。対象は、画像が有効なときの Markdown の
+    /// 課題の本文とコメントの本文で、一番外の段落の行に画像だけがある、対象の形式と大きさの添付の画像。
+    fn images_in<'a>(&self, bodies: impl IntoIterator<Item = &'a str>) -> Vec<&Attachment> {
         if !self.images.enabled || !self.opened_is_markdown() {
             return Vec::new();
         }
@@ -4732,19 +4745,38 @@ impl State {
         let names: Vec<&str> = candidates.iter().map(|a| a.name.as_str()).collect();
         // 描画と同じく、無害化した本文で位置を決める。
         let mut found: Vec<&Attachment> = Vec::new();
-        for name in standalone_images(&sanitize(&detail.description), &names) {
-            if let Some(attachment) = candidates.iter().find(|a| a.name == name)
-                && !found.iter().any(|f| f.id == attachment.id)
-            {
-                found.push(attachment);
+        for body in bodies {
+            for name in standalone_images(&sanitize(body), &names) {
+                if let Some(attachment) = candidates.iter().find(|a| a.name == name)
+                    && !found.iter().any(|f| f.id == attachment.id)
+                {
+                    found.push(attachment);
+                }
             }
         }
         found
     }
 
-    /// 表示中の本文の画像のうち、要求中でなく、今の幅の変換済みがないものを要求する。`missing` が偽なら、
-    /// 変換済みで幅が違うもの（本文の幅の変更）だけ。幅が分からないうちは要求しない（幅が分かったときに要求する）。
+    /// 課題の本文と表示中のコメントの画像を要求する（`load_images`）。
     fn load_body_images(&mut self, missing: bool) -> Vec<Effect> {
+        let ids = self.body_images().iter().map(|a| a.id).collect();
+        self.load_images(ids, missing)
+    }
+
+    /// 表示中のコメントの画像だけを要求する（コメントの窓が届いた、コメントを移った）。課題の本文の画像を
+    /// 含めると、失敗した画像をコメントを移るたびに取り直してしまう。
+    fn load_comment_images(&mut self) -> Vec<Effect> {
+        let ids = self
+            .images_in(self.shown_comment_body())
+            .iter()
+            .map(|a| a.id)
+            .collect();
+        self.load_images(ids, true)
+    }
+
+    /// 添付 `ids` の画像のうち、要求中でなく、今の幅の変換済みがないものを要求する。`missing` が偽なら、
+    /// 変換済みで幅が違うもの（本文の幅の変更）だけ。幅が分からないうちは要求しない（幅が分かったときに要求する）。
+    fn load_images(&mut self, ids: Vec<u64>, missing: bool) -> Vec<Effect> {
         // 課題一覧の画面では本文を出さないので要求しない（詳細の画面に戻ったときに要求する）。
         if !self.images.enabled || !self.detail_screen_shown() {
             return Vec::new();
@@ -4756,7 +4788,6 @@ impl State {
             return Vec::new();
         };
         let width = self.images.width;
-        let ids: Vec<u64> = self.body_images().iter().map(|a| a.id).collect();
         let mut effects = Vec::new();
         for id in ids {
             let wanted = match self.images.ready.get(&id) {
@@ -4813,7 +4844,7 @@ impl State {
         Vec::new()
     }
 
-    /// editor から戻ると画面を消すので、変換済みの画像を捨てて表示中の本文の画像を作り直す
+    /// editor から戻ると画面を消すので、変換済みの画像を捨てて表示中の本文とコメントの画像を作り直す
     /// （kitty graphics の画像のデータを送り直すため）。
     fn rebuild_body_images(&mut self) -> Vec<Effect> {
         self.images.ready.clear();
@@ -8054,6 +8085,22 @@ mod tests {
         state.update(char_key('l'));
         assert!(state.links.as_ref().is_some_and(|p| p.links.is_empty()));
         assert_eq!(state.notice, None);
+
+        // コメントのフォーカスでは、コメントが届く前は何もせず、0 件で届いたら開く。
+        let mut state = with_three_issues();
+        let effects = state.update(key(KeyCode::Enter));
+        state.update(key(KeyCode::Tab));
+        state.update(char_key('l'));
+        assert!(state.links.is_none());
+        state.update(Msg::CommentsLoaded {
+            target: comments_request_of(&effects).0,
+            result: Ok(CommentPage {
+                comments: Vec::new(),
+                total: Some(0),
+            }),
+        });
+        state.update(char_key('l'));
+        assert!(state.links.as_ref().is_some_and(|p| p.links.is_empty()));
 
         // 本文が未取得（取得中）なら何もしない。
         let mut state = with_three_issues();
@@ -12395,6 +12442,8 @@ mod tests {
             result: Ok(shown),
         });
         assert_eq!(image_requests(&effects), []);
+        let comments = || vec![comment_with(1, "![a][a.png]")];
+        assert_eq!(receive_comments(&mut state, comments()), []);
         assert_eq!(image_requests(&refresh_and_reload(&mut state)), []);
         assert_eq!(
             image_requests(&state.update(Msg::DetailBodyWidth { width: 30 })),
@@ -12420,6 +12469,7 @@ mod tests {
             .markdown = false;
         state.projects.iter_mut().for_each(|p| p.markdown = false);
         state.detail.shown.as_mut().unwrap().description = "![a][a.png]".to_string();
+        assert_eq!(receive_comments(&mut state, comments()), []);
         assert_eq!(image_requests(&refresh_and_reload(&mut state)), []);
     }
 
@@ -12510,9 +12560,16 @@ mod tests {
         }
         assert_eq!(state.images.ready.len(), count as usize);
 
-        // 他の課題の画像で上限を超えたら、表示中の本文が使っていない画像を全部捨てる。
-        let (mut state, _) =
-            with_body_images("![a][a.png]", vec![image_attachment(21, "a.png", 10)]);
+        // 他の課題の画像で上限を超えたら、表示中の本文とコメントが使っていない画像を全部捨てる。
+        let (mut state, _) = with_body_images(
+            "![a][a.png]",
+            vec![
+                image_attachment(21, "a.png", 10),
+                image_attachment(22, "b.png", 10),
+            ],
+        );
+        receive_comments(&mut state, vec![comment_with(1, "![b][b.png]")]);
+        state.update(loaded(22, 40, Ok(body_image(1))));
         for id in 100..100 + BODY_IMAGE_CACHE_LIMIT as u64 {
             state.images.ready.insert(
                 id,
@@ -12524,7 +12581,103 @@ mod tests {
             );
         }
         state.update(loaded(21, 40, Ok(body_image(1))));
-        assert_eq!(state.images.ready.keys().copied().collect::<Vec<_>>(), [21]);
+        assert_eq!(
+            state.images.ready.keys().copied().collect::<Vec<_>>(),
+            [21, 22]
+        );
+    }
+
+    /// `content` の本文のコメント。
+    fn comment_with(id: u64, content: &str) -> Comment {
+        Comment {
+            content: content.to_string(),
+            ..comment(id)
+        }
+    }
+
+    /// 送信中のコメントの要求に、最新のページ（降順）が届いたときの要求。
+    fn receive_comments(state: &mut State, newest_first: Vec<Comment>) -> Vec<Effect> {
+        let target = state.comments.pending.clone().unwrap().target;
+        state.update(Msg::CommentsLoaded {
+            target,
+            result: Ok(CommentPage {
+                total: Some(newest_first.len() as u64),
+                comments: newest_first,
+            }),
+        })
+    }
+
+    #[test]
+    fn comment_images_are_requested_only_for_the_shown_comment_when_the_window_arrives_or_moves() {
+        let request = |id: u64| ("AAA-1".to_string(), id, 40);
+        let attachments = [21, 22, 23, 24]
+            .map(|id| image_attachment(id, &format!("{id}.png"), 10))
+            .to_vec();
+        // 詳細が先に届く。課題の本文の画像を要求し、コメントが届いたら表示中（最新）のコメントの分だけを要求する。
+        let (mut state, effects) = with_body_images("![a][21.png]", attachments);
+        assert_eq!(image_requests(&effects), [request(21)]);
+        let comments = vec![
+            comment_with(4, "![b][22.png]\n![a][21.png]\n文の途中 ![d][24.png]"),
+            comment(3),
+            comment_with(2, "![a][21.png]\n![b][22.png]"),
+            comment_with(1, "![c][23.png]"),
+        ];
+        // 課題の本文と同じ画像は要求中なので、もう要求しない。
+        let effects = receive_comments(&mut state, comments);
+        assert_eq!(image_requests(&effects), [request(22)]);
+        // 課題の本文の画像は失敗、コメントの画像は変換済み。
+        state.update(loaded(21, 40, Err("壊れた画像".into())));
+        state.update(loaded(22, 40, Ok(body_image(2))));
+        state.update(key(KeyCode::Tab));
+        // 画像のないコメントへ移っても、失敗した課題の本文の画像を取り直さない。
+        assert_eq!(state.update(char_key('p')), []);
+        // コメントが参照していれば取り直す。変換済みのものは要求しない。
+        assert_eq!(image_requests(&state.update(char_key('p'))), [request(21)]);
+        // 最古、最新へ移ったときも同じ。
+        assert_eq!(
+            image_requests(&state.update(key(KeyCode::Home))),
+            [request(23)]
+        );
+        assert_eq!(image_requests(&state.update(key(KeyCode::End))), []);
+        // 詳細の取り直しと editor からの戻りは、課題の本文と表示中のコメントの両方を対象にする。
+        for id in [21, 23] {
+            state.update(loaded(id, 40, Err("壊れた画像".into())));
+        }
+        state.update(key(KeyCode::Tab));
+        assert_eq!(
+            image_requests(&refresh_and_reload(&mut state)),
+            [request(21)]
+        );
+        assert_eq!(
+            image_requests(&state.update(Msg::ConfigEditorClosed { result: Ok(()) })),
+            [request(22)]
+        );
+    }
+
+    #[test]
+    fn comment_images_are_requested_when_the_detail_arrives_after_the_comments() {
+        let mut state = with_three_issues();
+        state.images.enabled = true;
+        state.update(Msg::DetailBodyWidth { width: 40 });
+        let effects = state.update(key(KeyCode::Enter));
+        let target = detail_target_of(&effects);
+        // 添付は詳細の応答にあるので、コメントが先に届いても要求できない。
+        let effects = receive_comments(&mut state, vec![comment_with(1, "![b][b.png]")]);
+        assert_eq!(effects, []);
+        let mut shown = detail("AAA-0");
+        shown.description = "![a][a.png]".to_string();
+        shown.attachments = vec![
+            image_attachment(21, "a.png", 10),
+            image_attachment(22, "b.png", 10),
+        ];
+        let effects = state.update(Msg::IssueDetailLoaded {
+            target,
+            result: Ok(shown),
+        });
+        assert_eq!(
+            image_requests(&effects),
+            [("AAA-0".to_string(), 21, 40), ("AAA-0".to_string(), 22, 40)]
+        );
     }
 
     fn paste(text: &str) -> Msg {
