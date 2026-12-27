@@ -9,6 +9,8 @@ use pulldown_cmark::{
     BrokenLink, CodeBlockKind, CowStr, Event, LinkType, Options as ParseOptions, Parser, Tag,
     TagEnd,
 };
+use ratatui::buffer::CellWidth;
+use ratatui::layout::Size;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span, Text};
 use syntect::easy::HighlightLines;
@@ -24,9 +26,10 @@ use crate::sanitize::sanitize;
 
 /// Markdown の本文を整形する。`color` が偽なら既定の `StyleSheet`（見出しの `#` が残る）を使う。
 /// 色の除去と制御文字の再無害化は呼び出し元で行う。`keys` は課題キーの色付けに使う取得済みのプロジェクトのキー。
-/// `images` は本文の中に出せる画像（添付の名前と高さの行数）。一番外の段落で行にその画像だけがある行を
-/// 高さ分の空行に置き換え、画像の名前と開始行（返す `Text` の行の位置。折り返し前）を本文の順に返す。
-/// それ以外の画像は文字のまま。`tasks` が真なら（課題の本文）箇条書きのチェック項目を `☐` / `☑` で描く
+/// `images` は本文の中に出せる画像（添付の名前と、桁数・行数）。一番外の段落と見出し（太字などの飾りの中を含む）にある
+/// その画像の場所を行の中に空け、本文の順に、画像の名前、開始行（返す `Text` の行の位置。画像のない行は折り返し前）、
+/// 桁を返す。画像のある行は幅 `width` 以下に折り返す。それ以外の場所の画像と、`width` より広い画像は文字のまま。
+/// `tasks` が真なら（課題の本文）箇条書きのチェック項目を `☐` / `☑` で描く
 /// （一番外のリストとその入れ子は `list_lines`、引用の中は `mark_quote_tasks` と `draw_quote_tasks`）。
 pub(super) fn markdown_text(
     src: &str,
@@ -34,30 +37,43 @@ pub(super) fn markdown_text(
     width: u16,
     color: bool,
     keys: &[&str],
-    images: &[(&str, u16)],
-) -> (Text<'static>, Vec<(String, usize)>) {
-    let mut positions = Vec::new();
-    let mut src = unresolve_reference_definitions(src);
-    if tasks {
-        src = mark_quote_tasks(&src);
+    images: &[(&str, Size)],
+) -> (Text<'static>, Vec<(String, usize, u16)>) {
+    let src = unresolve_reference_definitions(src);
+    let names: Vec<&str> = images.iter().map(|(name, _)| *name).collect();
+    let mut found: Vec<SizedImage> = inline_images(&src, &names)
+        .into_iter()
+        .filter_map(|(range, name)| {
+            let (_, size) = images.iter().find(|(n, _)| *n == name)?;
+            (size.width <= width).then_some((range, name, *size))
+        })
+        .collect();
+    // 印にすると別の構文に読まれる画像（表、リンク、参照リンクの定義など）は、元の記述のまま出す。
+    // 1 つを戻すと他の印の読み方も変わりうるので、全部の印が残るまで繰り返す。
+    let mut marked = mark_images(&src, &found);
+    while !found.is_empty() {
+        let mut kept = marks_in_line(&marked, found.len()).into_iter();
+        let count = found.len();
+        found.retain(|_| kept.next() == Some(true));
+        if found.len() == count {
+            break;
+        }
+        marked = mark_images(&src, &found);
     }
-    let lines = blocks_text(
-        &src,
-        tasks,
-        width,
-        color,
-        keys,
-        0,
-        &[],
-        images,
-        &mut positions,
-    );
+    if tasks {
+        marked = mark_quote_tasks(&marked);
+    }
+    let mut lines = Vec::new();
+    let mut positions = Vec::new();
+    for line in blocks_text(&marked, tasks, width, color, keys, 0, &[]) {
+        expand_image_line(line, &found, width, &mut lines, &mut positions);
+    }
     (Text::from(lines), positions)
 }
 
-/// 本文の中に出せる位置（`markdown_text` と同じ規則）にある画像の、`names` の中の名前（本文の順、重複あり）。
-pub(super) fn standalone_images(src: &str, names: &[&str]) -> Vec<String> {
-    image_lines(&unresolve_reference_definitions(src), names)
+/// 本文の中に出せる場所（`markdown_text` と同じ規則）にある画像の、`names` の中の名前（本文の順、重複あり）。
+pub(super) fn inline_image_names(src: &str, names: &[&str]) -> Vec<String> {
+    inline_images(&unresolve_reference_definitions(src), names)
         .into_iter()
         .map(|(_, name)| name)
         .collect()
@@ -88,68 +104,229 @@ fn image_reference<'s>(
     }
 }
 
-/// 一番外の段落で、行に `names` の画像（`![..](名前)`、定義のない `![..][名前]`）だけがある行の範囲と、`names` の中の名前。
-/// 範囲は、前の行との改行から、次の行との改行と次の行頭の空白まで（段落の端なら段落の端まで）。
-/// 改行を含めるのは、前後の片の段落の端に `scan` の改行の `\` を残さないため。連続する画像の範囲は改行で重なる。
-fn image_lines(src: &str, names: &[&str]) -> Vec<(Range<usize>, String)> {
+/// `parents` の中が、一番外の段落か見出しの行の中（太字などの飾りの中を含む）か。
+fn is_in_line(parents: &[Tag]) -> bool {
+    matches!(
+        parents.split_first(),
+        Some((Tag::Paragraph | Tag::Heading { .. }, decorations))
+            if decorations.iter().all(|t| matches!(
+                t,
+                Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Superscript | Tag::Subscript
+            ))
+    )
+}
+
+/// 一番外の段落と見出し（太字などの飾りの中を含む）にある `names` の画像（`![..](名前)`、定義のない
+/// `![..][名前]`）の範囲と、`names` の中の名前。画像の alt の中の画像は含まない。
+fn inline_images(src: &str, names: &[&str]) -> Vec<(Range<usize>, String)> {
     if names.is_empty() {
         return Vec::new();
     }
     let shown = |name: &str| find_named(names, |n| n, name);
     let callback = image_reference(src, |name| shown(name).is_some());
     let mut found = Vec::new();
-    let mut depth = 0usize;
-    // 一番外の段落の中の今の行: 行の範囲の始まり、画像の名前（画像が 1 つだけのとき）、画像と空白以外があるか。
-    let mut line: Option<(usize, Option<String>, bool)> = None;
-    let mut finish = |line: &mut Option<(usize, Option<String>, bool)>, end: usize| {
-        if let Some((start, Some(name), false)) = line.take()
-            && let Some(name) = shown(&name)
-        {
-            found.push((start..end, name.to_string()));
-        }
-    };
+    let mut parents: Vec<Tag> = Vec::new();
     let parser = Parser::new_with_broken_link_callback(src, parse_options(), Some(callback));
     for (event, range) in parser.into_offset_iter() {
-        let step = match &event {
-            Event::Start(_) => 1,
-            Event::End(_) => -1,
-            _ => 0,
-        };
         match event {
-            Event::Start(Tag::Paragraph) if depth == 0 => line = Some((range.start, None, false)),
-            Event::End(TagEnd::Paragraph) if depth == 1 => finish(&mut line, range.end),
-            Event::SoftBreak | Event::HardBreak if depth == 1 && line.is_some() => {
-                let spaces = src[range.end..]
-                    .bytes()
-                    .take_while(|b| matches!(b, b' ' | b'\t'))
-                    .count();
-                finish(&mut line, range.end + spaces);
-                line = Some((range.start, None, false));
-            }
-            Event::Start(Tag::Image { dest_url, .. }) if depth == 1 => {
-                if let Some((_, name, other)) = &mut line {
-                    *other |= name.is_some();
-                    *name = Some(dest_url.to_string());
+            Event::Start(tag) => {
+                if let Tag::Image { dest_url, .. } = &tag
+                    && is_in_line(&parents)
+                    && let Some(name) = shown(dest_url)
+                {
+                    found.push((range, name.to_string()));
                 }
+                parents.push(tag);
             }
-            Event::Text(text) if depth == 1 && text.trim().is_empty() => {}
-            _ if depth == 1 => {
-                if let Some((_, _, other)) = &mut line {
-                    *other = true;
+            Event::End(_) => {
+                parents.pop();
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// 原文の中の画像の範囲、名前、大きさ。
+type SizedImage = (Range<usize>, String, Size);
+
+/// 画像の印に使う私用領域の文字。印は `⁅` + この文字 + `found` の中の位置（10 進数）+ `⁆`。
+/// 記号の `⁅` `⁆`（U+2045、U+2046）で囲まないと、`**「太字」**` の直後の印で太字が崩れる。
+const IMAGE_MARK: char = '\u{e002}';
+
+/// 原文の画像の記述 `found`（`inline_images`）を印に置き換える。整形の後に `expand_image_line` が画像の場所に替える。
+/// 本文に元からある `IMAGE_MARK` は U+FFFD にして、印と取り違えない（置き換える画像がなければ何も変えない）。
+fn mark_images(src: &str, found: &[SizedImage]) -> String {
+    if found.is_empty() {
+        return src.to_string();
+    }
+    let body = |range: Range<usize>| src[range].replace(IMAGE_MARK, "\u{fffd}");
+    let mut out = String::with_capacity(src.len());
+    let mut copied = 0;
+    for (i, (range, ..)) in found.iter().enumerate() {
+        out.push_str(&body(copied..range.start));
+        out.push_str(&format!("\u{2045}{IMAGE_MARK}{i}\u{2046}"));
+        copied = range.end;
+    }
+    out.push_str(&body(copied..src.len()));
+    out
+}
+
+/// `mark_images` の結果 `marked` を読み、`count` 個の印がそれぞれ、画像を出せる場所（`is_in_line`）の文字のままか。
+fn marks_in_line(marked: &str, count: usize) -> Vec<bool> {
+    let mut kept = vec![false; count];
+    let mut parents: Vec<Tag> = Vec::new();
+    for event in Parser::new_ext(marked, parse_options()) {
+        match event {
+            Event::Start(tag) => parents.push(tag),
+            Event::End(_) => {
+                parents.pop();
+            }
+            Event::Text(text) if is_in_line(&parents) => {
+                let mut rest = text.as_ref();
+                while let Some((_, index, after)) = split_at_image_mark(rest, count) {
+                    kept[index] = true;
+                    rest = after;
                 }
             }
             _ => {}
         }
-        depth = depth.saturating_add_signed(step);
     }
-    found
+    kept
+}
+
+/// 画像のある行の折り返しの単位（1 文字か 1 つの画像）。
+struct Cell {
+    /// 文字（画像なら幅だけの空白）。
+    symbol: String,
+    style: Style,
+    width: u16,
+    /// 画像なら `found` の中の位置。
+    image: Option<usize>,
+}
+
+/// 整形した行を `lines` に足す。画像の印があれば、幅 `width` 以下に折り返し、画像のある行を一番高い画像の高さに
+/// 広げて（文字は一番下の行、画像は下端を揃える）、画像の位置を `positions` に足す。
+fn expand_image_line(
+    line: Line<'static>,
+    found: &[SizedImage],
+    width: u16,
+    lines: &mut Vec<Line<'static>>,
+    positions: &mut Vec<(String, usize, u16)>,
+) {
+    let marked = |span: &Span| split_at_image_mark(&span.content, found.len()).is_some();
+    if !line.spans.iter().any(marked) {
+        lines.push(line);
+        return;
+    }
+    for row in wrap_cells(image_line_cells(&line, found), width) {
+        let height = |cell: &Cell| cell.image.map_or(1, |i| usize::from(found[i].2.height));
+        let last = lines.len() + row.iter().map(height).max().unwrap_or(1) - 1;
+        lines.resize(last, Line::default());
+        let mut spans: Vec<Span<'static>> = Vec::new();
+        let mut column = 0;
+        for cell in row {
+            if let Some(i) = cell.image {
+                positions.push((found[i].1.clone(), last + 1 - height(&cell), column));
+            }
+            column += cell.width;
+            match spans.last_mut() {
+                Some(last) if last.style == cell.style => {
+                    last.content.to_mut().push_str(&cell.symbol);
+                }
+                _ => spans.push(Span::styled(cell.symbol, cell.style)),
+            }
+        }
+        lines.push(Line::from(spans));
+    }
+}
+
+/// 整形した行を、画像の印を画像に替えて `Cell` に分ける。文字は描画（`Paragraph`）と同じ書記素の単位と
+/// 幅（`CellWidth`）で数え、描画が捨てる幅 0 の文字は除く（行が再び折り返されて位置がずれないように）。行の style は文字に移し、画像の場所には掛けない。
+fn image_line_cells(line: &Line<'static>, found: &[SizedImage]) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    for span in &line.spans {
+        let text_cells = |text: &str| -> Vec<Cell> {
+            // 折り返しの前に、描画の前の置き換え（`body_text_with_images`）を済ませて幅を揃える。
+            let text = sanitize(text).replace('\t', TAB);
+            Span::styled(text, span.style)
+                .styled_graphemes(line.style)
+                .filter(|g| g.symbol.cell_width() > 0)
+                .map(|g| Cell {
+                    symbol: g.symbol.to_string(),
+                    style: g.style,
+                    width: g.symbol.cell_width(),
+                    image: None,
+                })
+                .collect()
+        };
+        let mut rest = span.content.as_ref();
+        while let Some((before, index, after)) = split_at_image_mark(rest, found.len()) {
+            cells.extend(text_cells(before));
+            let width = found[index].2.width;
+            cells.push(Cell {
+                symbol: " ".repeat(usize::from(width)),
+                style: Style::new(),
+                width,
+                image: Some(index),
+            });
+            rest = after;
+        }
+        cells.extend(text_cells(rest));
+    }
+    cells
+}
+
+/// `cells` を幅 `width` 以下の行に折り返す。入らない画像はその前で切る。入らない文字は、行の最後の画像より
+/// 後ろにある空白の後ろで切り、なければその文字の前で切る（入っていた画像を次の行へ送らない）。
+fn wrap_cells(cells: Vec<Cell>, width: u16) -> Vec<Vec<Cell>> {
+    let is_space = |c: &Cell| c.image.is_none() && c.symbol.trim().is_empty();
+    let mut rows = Vec::new();
+    let mut row: Vec<Cell> = Vec::new();
+    for cell in cells {
+        // 行の幅の和は `width` 以下か 1 文字分。1 つの書記素の幅には上限がない（ハングルの字母の連続など）ので、足し算だけ飽和させる。
+        while !row.is_empty()
+            && row
+                .iter()
+                .map(|c| c.width)
+                .sum::<u16>()
+                .saturating_add(cell.width)
+                > width
+        {
+            let after_image = row
+                .iter()
+                .rposition(|c| c.image.is_some())
+                .map_or(0, |i| i + 1);
+            let space = row[after_image..].iter().rposition(is_space);
+            let rest = match space {
+                Some(at) if cell.image.is_none() => row.split_off(after_image + at + 1),
+                _ => Vec::new(),
+            };
+            rows.push(std::mem::replace(&mut row, rest));
+        }
+        row.push(cell);
+    }
+    rows.push(row);
+    // 幅いっぱいの画像の前後の空白だけの行は出さない。
+    rows.retain(|row| !row.iter().all(is_space));
+    rows
+}
+
+/// `text` を最初の画像の印（番号が `count` より小さいもの）の前、番号、後ろに分ける。
+/// shortcut: 文字参照（`&#xe002;` など）で書いた印は本物と見分けず、同じ画像を重ねて出す。実害が出たら印を原文と重ならない文字にする。
+fn split_at_image_mark(text: &str, count: usize) -> Option<(&str, usize, &str)> {
+    let start = format!("\u{2045}{IMAGE_MARK}");
+    text.match_indices(&start).find_map(|(at, _)| {
+        let (index, after) = text[at + start.len()..].split_once('\u{2046}')?;
+        let index = index.parse().ok().filter(|i| *i < count)?;
+        Some((&text[..at], index, after))
+    })
 }
 
 /// 原文を一番外の区切り線（`depth` が 0 のときだけ）とリストで片に分けて整形する。
 /// `depth` はリストの入れ子の深さ（リストの項目の中身を再帰で整形するときに 1 ずつ増える）。
 /// `outer_footnotes` は、この原文の外（項目を囲む原文）で定義された脚注の label。
-/// `images` と `positions` は `markdown_text` の画像（`depth` が 0 のときだけ使う）。`tasks` は `markdown_text` と同じ。
-#[allow(clippy::too_many_arguments)]
+/// `tasks` は `markdown_text` と同じ。
 fn blocks_text(
     src: &str,
     tasks: bool,
@@ -158,8 +335,6 @@ fn blocks_text(
     keys: &[&str],
     depth: usize,
     outer_footnotes: &[String],
-    images: &[(&str, u16)],
-    positions: &mut Vec<(String, usize)>,
 ) -> Vec<Line<'static>> {
     // 外の定義の空の定義を足して読む（定義のない `[^1]` は参照にならないため）。足した定義は原文の終わりより後ろなので、
     // どの片にも入らず「片の外の定義」になる。
@@ -183,12 +358,6 @@ fn blocks_text(
     // コードブロックは色ありのときだけ（`NO_COLOR` では `tui-markdown` の ``` で囲む表示）。
     let rules = scanned.rules.iter().filter(|_| depth == 0);
     let code_blocks = scanned.code_blocks.iter().filter(|_| depth == 0 && color);
-    let image_lines = if depth == 0 {
-        let names: Vec<&str> = images.iter().map(|(name, _)| *name).collect();
-        image_lines(src, &names)
-    } else {
-        Vec::new()
-    };
     let mut stops: Vec<(Range<usize>, Stop)> = rules
         .map(|rule| (rule.clone(), Stop::Rule))
         .chain(
@@ -198,11 +367,6 @@ fn blocks_text(
                 .map(|list| (list.range.clone(), Stop::List(list))),
         )
         .chain(code_blocks.map(|code| (code.range.clone(), Stop::Code(code))))
-        .chain(
-            image_lines
-                .iter()
-                .map(|(range, name)| (range.clone(), Stop::Image(name))),
-        )
         .collect();
     stops.sort_by_key(|(range, _)| range.start);
     stops.push((src.len()..src.len(), Stop::End));
@@ -210,12 +374,11 @@ fn blocks_text(
     // リストの項目の外で定義された脚注（外の原文とこの原文）。
     let mut list_footnotes = outer_footnotes.to_vec();
     list_footnotes.extend(scanned.footnote_definitions.iter().map(|(_, l)| l.clone()));
-    // 片・区切り線・リスト・コードブロック・画像を原文の順に並べる（真はリスト。名前は画像）。
-    let mut blocks: Vec<(bool, Option<&str>, Vec<Line<'static>>)> = Vec::new();
+    // 片・区切り線・リスト・コードブロックを原文の順に並べる（真はリスト）。
+    let mut blocks: Vec<(bool, Vec<Line<'static>>)> = Vec::new();
     let mut start = 0;
     for (stop, kind) in &stops {
-        // 連続する画像の範囲は改行で重なる（`image_lines`）。
-        let piece = start..stop.start.max(start);
+        let piece = start..stop.start;
         let stubs = footnote_stubs(&scanned, &piece);
         let source = piece_source(src, piece.clone(), &scanned, &stubs);
         let mut lines = render_piece(&source, width, color);
@@ -235,37 +398,28 @@ fn blocks_text(
                 draw_quote_tasks(line, color);
             }
         }
-        blocks.push((false, None, lines));
+        blocks.push((false, lines));
         match kind {
             Stop::List(list) => blocks.push((
                 true,
-                None,
                 list_lines(src, list, tasks, width, color, keys, depth, &list_footnotes),
             )),
             Stop::Rule => {
                 let rule = vec![Line::raw("─".repeat(usize::from(width)))];
-                blocks.push((false, None, rule));
+                blocks.push((false, rule));
             }
-            Stop::Code(code) => blocks.push((false, None, code_block_lines(code, width))),
-            Stop::Image(name) => {
-                let height = images.iter().find(|(n, _)| n == name).map_or(0, |i| i.1);
-                let rows = vec![Line::default(); usize::from(height)];
-                blocks.push((false, Some(name.as_str()), rows));
-            }
+            Stop::Code(code) => blocks.push((false, code_block_lines(code, width))),
             Stop::End => {}
         }
-        start = stop.end.max(start);
+        start = stop.end;
     }
 
     // ブロックの間に空行を1行置く（`tui-markdown` のブロックの間と同じ）。空の片は飛ばす。
     // 項目の中では入れ子のリストの前に空行を置かない（`tui-markdown` と同じ）。
     let mut lines = Vec::new();
-    for (is_list, image, block) in blocks.into_iter().filter(|(_, _, b)| !b.is_empty()) {
+    for (is_list, block) in blocks.into_iter().filter(|(_, b)| !b.is_empty()) {
         if !lines.is_empty() && !(is_list && depth > 0) {
             lines.push(Line::default());
-        }
-        if let Some(name) = image {
-            positions.push((name.to_string(), lines.len()));
         }
         lines.extend(block);
     }
@@ -277,8 +431,6 @@ enum Stop<'a> {
     Rule,
     List(&'a ListScan),
     Code(&'a CodeScan),
-    /// 行に画像だけがある行（添付の名前）。
-    Image(&'a String),
     /// 原文の終わり。
     End,
 }
@@ -537,8 +689,6 @@ fn list_lines(
             keys,
             depth + 1,
             footnotes,
-            &[],
-            &mut Vec::new(),
         );
         if item_lines.is_empty() {
             item_lines.push(Line::default());
@@ -1571,53 +1721,222 @@ mod tests {
         }
     }
 
-    /// `markdown_text` の行の文字（色なし）と画像の位置。
-    fn image_layout(src: &str, images: &[(&str, u16)]) -> (Vec<String>, Vec<(String, usize)>) {
-        let (text, positions) = markdown_text(src, true, 40, false, &[], images);
+    /// 幅 40 桁の `markdown_text` の行の文字（色なし）と画像の位置（名前、行、桁）。画像の大きさは (幅, 高さ)。
+    fn image_layout(
+        src: &str,
+        images: &[(&str, (u16, u16))],
+    ) -> (Vec<String>, Vec<(String, usize, u16)>) {
+        let images: Vec<(&str, Size)> = images.iter().map(|(n, s)| (*n, Size::from(*s))).collect();
+        let (text, positions) = markdown_text(src, true, 40, false, &[], &images);
         let lines = text.lines.iter().map(ToString::to_string).collect();
         (lines, positions)
     }
 
-    #[test]
-    fn markdown_text_puts_blank_rows_for_an_image_alone_on_a_top_level_paragraph_line() {
-        let (lines, positions) = image_layout("前の文\n![image][a.png]\n後の文", &[("a.png", 3)]);
-        assert_eq!(lines, ["前の文", "", "", "", "", "", "後の文"]);
-        assert_eq!(positions, [("a.png".to_string(), 2)]);
-        // `![..](名前)` も同じ。前後に空白があってもよい。本文の先頭と末尾では前後の空行を置かない。
-        let (lines, positions) = image_layout("  ![x](b.png) ", &[("b.png", 2)]);
-        assert_eq!(lines, ["", ""]);
-        assert_eq!(positions, [("b.png".to_string(), 0)]);
-        // 本文の名前が分解形でも、`images` の名前（添付の名前）を返す。
-        let (lines, positions) = image_layout(&format!("![x][{DECOMPOSED}]"), &[(COMPOSED, 2)]);
-        assert_eq!(lines, ["", ""]);
-        assert_eq!(positions, [(COMPOSED.to_string(), 0)]);
+    fn at(name: &str, row: usize, column: u16) -> (String, usize, u16) {
+        (name.to_string(), row, column)
     }
 
     #[test]
-    fn markdown_text_separates_consecutive_images_and_other_blocks_by_one_blank_line() {
-        let src = "# 見出し\n\n![a][a.png]\n![b][b.png]\n\n- 項目";
-        let (lines, positions) = image_layout(src, &[("a.png", 1), ("b.png", 2)]);
-        assert_eq!(lines, ["# 見出し", "", "", "", "", "", "", "● 項目"]);
+    fn markdown_text_puts_an_image_between_the_words_with_text_on_its_last_row() {
+        let (lines, positions) = image_layout("前 ![image][a.png] 後", &[("a.png", (4, 3))]);
+        assert_eq!(lines, ["", "", "前      後"]);
+        assert_eq!(positions, [at("a.png", 0, 3)]);
+        // 1 桁の画像。alt の中の画像は外側だけを出す。
+        let images = [("a.png", (1, 1)), ("b.png", (2, 1))];
+        let (lines, positions) = image_layout("前![x][a.png]![x ![y][a.png]][b.png]後", &images);
+        assert_eq!(lines, ["前   後"]);
+        assert_eq!(positions, [at("a.png", 0, 2), at("b.png", 0, 3)]);
+    }
+
+    #[test]
+    fn markdown_text_keeps_the_styles_of_the_words_around_an_image() {
+        let images = [("a.png", Size::new(4, 1))];
+        // 画像の直後の URL は、元の記述と同じく語の途中なのでリンクの色を付けない。
+        let src = "BLCLI-1![x][a.png]https://a.example";
+        let (text, _) = markdown_text(src, true, 40, true, &["BLCLI"], &images);
+        let link = ColorStyleSheet.link();
         assert_eq!(
-            positions,
-            [("a.png".to_string(), 2), ("b.png".to_string(), 4)]
+            text.lines,
+            [Line::from(vec![
+                Span::styled("BLCLI-1", link),
+                Span::raw("    https://a.example"),
+            ])]
+        );
+        // 見出しの色と太字は文字にだけ掛かり、画像の場所には掛からない。
+        let (text, _) = markdown_text("# 前![x][a.png]後", true, 40, true, &[], &images);
+        let heading = ColorStyleSheet.heading(1);
+        assert_eq!(
+            text.lines,
+            [Line::from(vec![
+                Span::styled("前", heading),
+                Span::raw("    "),
+                Span::styled("後", heading),
+            ])]
         );
     }
 
     #[test]
+    fn markdown_text_puts_images_in_headings_and_decorations() {
+        let images = [("a.png", (4, 2))];
+        for (src, last, column) in [
+            ("# 前 ![x][a.png] 後", "# 前      後", 5),
+            ("前 ![x][a.png]\n===", "# 前     ", 5),
+            ("前**太 ![x][a.png] 字**後", "前太      字後", 5),
+            ("~~*![x](a.png)*~~", "    ", 0),
+            // 印を記号として読ませないと、直前の太字の終わりが崩れる。
+            ("**「太字」**![x][a.png]", "「太字」    ", 8),
+        ] {
+            let (lines, positions) = image_layout(src, &images);
+            assert_eq!(lines, ["", last], "{src:?}");
+            assert_eq!(positions, [at("a.png", 0, column)], "{src:?}");
+        }
+    }
+
+    #[test]
+    fn markdown_text_sends_images_that_do_not_fit_to_the_next_row_and_aligns_their_bottoms() {
+        let images = [("a.png", (16, 1)), ("b.png", (22, 3)), ("c.png", (40, 2))];
+        // 幅 40 桁にちょうど入る 2 つは並び、下端が揃う。入らない画像は次の行へ。
+        let (lines, positions) = image_layout("![a][a.png]![b][b.png]字![a][a.png]", &images);
+        let pad = |n: usize| " ".repeat(n);
+        assert_eq!(
+            lines,
+            ["", "", &format!("{}字", pad(38)), &pad(16)].map(str::to_string)
+        );
+        assert_eq!(
+            positions,
+            [at("a.png", 2, 0), at("b.png", 0, 16), at("a.png", 3, 0)]
+        );
+        // 幅いっぱいの画像と間の空白で、空の行を作らない。
+        let (lines, positions) = image_layout("前 ![c][c.png] ![c][c.png] 後", &images);
+        assert_eq!(lines, ["前 ", "", &pad(40), "", &pad(40), " 後"]);
+        assert_eq!(positions, [at("c.png", 1, 0), at("c.png", 3, 0)]);
+    }
+
+    #[test]
+    fn markdown_text_wraps_the_words_of_an_image_row_after_a_space_behind_the_last_image() {
+        let images = [("a.png", (16, 1))];
+        let pad = " ".repeat(16);
+        for (src, expected) in [
+            // 画像より後ろの空白の後ろで切る。続きの行も同じ。
+            (
+                format!("![a][a.png]1234567890 1234567890 abc{} 後", "x".repeat(35)),
+                vec![
+                    format!("{pad}1234567890 1234567890 "),
+                    format!("abc{} ", "x".repeat(35)),
+                    "後".to_string(),
+                ],
+            ),
+            // 画像より後ろに空白がなければ文字で切る（画像より前の空白でも、画像の場所でも切らない）。
+            (
+                format!("前 ![a][a.png]{}", "全".repeat(12)),
+                vec![format!("前 {pad}{}", "全".repeat(10)), "全全".to_string()],
+            ),
+        ] {
+            let (lines, positions) = image_layout(&src, &images);
+            assert_eq!(lines, expected);
+            assert_eq!(positions.len(), 1);
+            assert_eq!(positions[0].1, 0);
+        }
+    }
+
+    #[test]
+    fn markdown_text_keeps_an_image_wider_than_the_body_as_text() {
+        let images = [("a.png", (41, 2)), ("b.png", (40, 1))];
+        let (lines, positions) = image_layout("前 ![x][a.png] 後\n![y][b.png]", &images);
+        assert_eq!(lines, ["前 ![x][a.png] 後", &" ".repeat(40)]);
+        assert_eq!(positions, [at("b.png", 1, 0)]);
+    }
+
+    #[test]
+    fn markdown_text_replaces_tabs_and_control_characters_before_wrapping_an_image_row() {
+        let src = format!("a\tb&#x1b;![x][a.png]{}", "c".repeat(9));
+        let (lines, positions) = image_layout(&src, &[("a.png", (20, 1))]);
+        // タブは空白 4 つ、ESC は `\u{1b}`（6 桁）。画像は 12 桁目から。
+        let first = format!("a    b\\u{{1b}}{}cccccccc", " ".repeat(20));
+        assert_eq!(lines, [first.as_str(), "c"]);
+        assert_eq!(positions, [at("a.png", 0, 12)]);
+    }
+
+    #[test]
+    fn markdown_text_does_not_take_mark_characters_in_the_body_as_an_image() {
+        let marks = "\u{2045}\u{e002}0\u{2046} \u{2045}0\u{2046}";
+        let (lines, positions) = image_layout(&format!("{marks}![x][a.png]"), &[("a.png", (4, 1))]);
+        assert_eq!(lines, ["\u{2045}\u{fffd}0\u{2046} \u{2045}0\u{2046}    "]);
+        assert_eq!(positions, [at("a.png", 0, 8)]);
+        // 出せる画像がない本文では何も変えない。
+        assert_eq!(image_layout(marks, &[("a.png", (4, 1))]).0, [marks]);
+    }
+
+    #[test]
+    fn markdown_text_keeps_an_image_as_text_when_its_mark_does_not_survive_rendering() {
+        // 印に置き換えると参照リンクの定義になって消える段落。他の画像は出す。
+        let src = "[![x][a.png]]: https://a.example\n\n![y][b.png]";
+        let (lines, positions) = image_layout(src, &[("a.png", (4, 2)), ("b.png", (5, 1))]);
+        assert_eq!(lines, ["[![x][a.png]]: https://a.example", "", "     "]);
+        assert_eq!(positions, [at("b.png", 2, 0)]);
+        // 文字参照で書いた印の文字は、番号の画像がなければ文字のまま。
+        let (lines, positions) =
+            image_layout("&#x2045;&#xe002;9&#x2046;![y][b.png]", &[("b.png", (5, 1))]);
+        assert_eq!(lines, ["\u{2045}\u{e002}9\u{2046}     "]);
+        assert_eq!(positions, [at("b.png", 0, 4)]);
+    }
+
+    #[test]
+    fn markdown_text_keeps_an_image_as_text_when_its_mark_reads_as_another_syntax() {
+        for src in [
+            // alt の `|` が消えて、段落が表になる（1 列、2 列）。
+            "| ![a|b][a.png] |\n| --- |",
+            "| 図 | ![a|b][a.png] |\n| - | - |",
+            // alt の空白が消えて、自動リンクとリンクの行き先になる。
+            "<https://a.example/![図 1][a.png]>",
+            "[文字](![図 1][a.png])",
+        ] {
+            let (lines, positions) = image_layout(src, &[("a.png", (10, 3))]);
+            assert_eq!(positions, [], "{src:?}");
+            assert_eq!(lines, image_layout(src, &[]).0, "{src:?}");
+        }
+    }
+
+    #[test]
+    fn markdown_text_adds_no_blank_line_around_an_image_alone_on_a_line() {
+        let (lines, positions) =
+            image_layout("前の文\n![image][a.png]\n後の文", &[("a.png", (4, 3))]);
+        assert_eq!(lines, ["前の文", "", "", "    ", "後の文"]);
+        assert_eq!(positions, [at("a.png", 1, 0)]);
+        // `![..](名前)` も同じ。前後に空白があってもよい。
+        let (lines, positions) = image_layout("  ![x](b.png) ", &[("b.png", (4, 2))]);
+        assert_eq!(lines, ["", "    "]);
+        assert_eq!(positions, [at("b.png", 0, 0)]);
+        // 本文の名前が分解形でも、`images` の名前（添付の名前）を返す。
+        let (lines, positions) =
+            image_layout(&format!("![x][{DECOMPOSED}]"), &[(COMPOSED, (4, 2))]);
+        assert_eq!(lines, ["", "    "]);
+        assert_eq!(positions, [at(COMPOSED, 0, 0)]);
+    }
+
+    #[test]
+    fn markdown_text_keeps_the_blank_line_between_blocks_around_images() {
+        let src = "# 見出し\n\n![a][a.png]\n![b][b.png]\n\n- 項目";
+        let (lines, positions) = image_layout(src, &[("a.png", (4, 1)), ("b.png", (4, 2))]);
+        assert_eq!(lines, ["# 見出し", "", "    ", "", "    ", "", "● 項目"]);
+        assert_eq!(positions, [at("a.png", 2, 0), at("b.png", 3, 0)]);
+    }
+
+    #[test]
     fn markdown_text_keeps_other_images_as_text() {
-        let images = [("a.png", 3)];
+        let images = [("a.png", (4, 3))];
         for src in [
             // 出せる画像にない名前（変換前・失敗・対象外）。
             "![image][c.png]",
-            // 文の途中、リスト・引用・表・見出し・リンクの中。
-            "文の途中 ![image][a.png]",
+            // リスト・引用・表・リンク・コード・脚注・定義リストの中。
             "- ![image][a.png]",
             "> ![image][a.png]",
             "| h |\n| - |\n| ![image][a.png] |",
-            "# ![image][a.png]",
-            "[![image][a.png]](https://a.example)",
+            "[文字 ![image][a.png] 後](https://a.example)",
+            "**[![image][a.png]](https://a.example)**",
             "`![image][a.png]`",
+            "文[^1]\n\n[^1]: ![image][a.png]",
+            "用語\n: ![image][a.png]",
         ] {
             let (with_images, positions) = image_layout(src, &images);
             assert_eq!(positions, [], "{src:?}");

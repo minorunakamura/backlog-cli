@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102、#110）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102、#110、#111）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -2068,8 +2068,8 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: Backlog への書込みはなし（読取りだけ。課題・コメント・添付は作らない。Agent は添付をアップロードできない）。共通設定の `images` と `editor` は隔離設定（`$T/xdg/backlog/config.json`）だけを `jq` で書き換える。
 - 前提: Work Item #67 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`perl`、API key、先頭のプロジェクトが `markdown`。なければ BLOCKED。tmux で代用しない）。新しい 100 件に「本文の一番外の行に画像だけがあり（`![…][名前]` か `![…](名前)` だけの行）、その名前が添付の `name` と一致し、拡張子が `png`・`jpg`・`jpeg`・`gif`（大文字小文字を問わない）、`size` が 10 MiB（10485760 バイト）以下の課題」がある（なければ、ユーザーに画像を貼った課題の用意を頼んで BLOCKED）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、`$BLT`、`downs`、後始末は Work Item #6・#67 の節と同じ（`work-bad`、`$SHIM` は要らない）。端末の大きさは `stty rows 25 cols 100` で固定する（本文の幅は 98 桁）。
-- 観測: `hc read` は kitty graphics の画像の行を、kitty の Unicode placeholder（U+10EEEE）の並びで返す（画像の幅のセル数だけ並び、先頭のセルに結合文字で画像の中の行・列・id の上位が付く）。最新のコメントに画像があれば、コメントの枠の中にも画像の行が出うる（Work Item #102 以降）ので、V の期待は「詳細」の枠の中の行だけで見る。`scripts/image-rows.sh <screen>` でその行を `<画面の行番号> IMG cells=<個数> row=U+<画像の中の行> id=U+<id>` に要約する。画像の中身（ピクセル）と、端末が実際に描いたかは見えない。`off`・`auto` で添付の本体を取得しないこと、幅の変更で通信しないことは画面では観測できない（「注意」の自動テスト）。
-- 動作（設計書「TUI」>「本文の画像」）: 共通設定の `images` が `kitty`（か `auto` で画像を出せる端末）のとき、Markdown の課題の本文の一番外の段落で行に画像だけがある添付の画像を、取得・変換が済んだら、その行を画像の高さ分の空行に置き換えて重ねる。`off` と、画像を出せない端末の `auto`（herdr の pane の中）は今の文字のまま。`NO_COLOR` でも出す。ほかの値は設定エラー。
+- 観測: `hc read` は kitty graphics の画像の行を、kitty の Unicode placeholder（U+10EEEE）の並びで返す（画像の幅のセル数だけ並び、先頭のセルに結合文字で画像の中の行・列・id の上位が付く）。最新のコメントに画像があれば、コメントの枠の中にも画像の行が出うる（Work Item #102 以降）ので、V の期待は「詳細」の枠の中の行だけで見る。`scripts/image-rows.sh <screen>` でその行を、画像ごとに `<画面の行番号> IMG cells=<個数> row=U+<画像の中の行> col=<桁> id=U+<id>` に要約する。画像の中身（ピクセル）と、端末が実際に描いたかは見えない。`off`・`auto` で添付の本体を取得しないこと、幅の変更で通信しないことは画面では観測できない（「注意」の自動テスト）。
+- 動作（設計書「TUI」>「本文の画像」）: 共通設定の `images` が `kitty`（か `auto` で画像を出せる端末）のとき、Markdown の課題の本文の一番外の段落と見出しにある添付の画像を、取得・変換が済んだら、その行を画像の高さに広げて行の中に重ねる（#111 以降。前後に空行を入れない。文の途中の画像は Work Item #111 の節）。この節の課題は、行に画像だけがあるもので確かめる。`off` と、画像を出せない端末の `auto`（herdr の pane の中）は今の文字のまま。`NO_COLOR` でも出す。ほかの値は設定エラー。
 
 ### 準備
 
@@ -2122,8 +2122,8 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 ### 注意
 
 - Backlog への書込みはしない。課題キーと添付の id、本文の行はこの節に書かない。
-- V3・V5・V6 の `cells=98`・`cells=118`・「98 セルのまま」は、画像の元の大きさ（セル数。セルの大きさは端末が起動時に答える値で変わる）が本文の幅以上のときの値で、画像は拡大しないので、元の大きさが本文の幅より小さい環境では全ケースで同じ元のセル数になり、V6 は `id` の変化だけを見て、幅への追従は未確認と record に書く。
-- 画面では観測できない保証は自動テストが担う: 対象の画像と要求（`tui::state::tests::body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown`、`body_images_are_not_requested_when_disabled_or_in_backlog_notation`、`body_images_wait_for_the_body_width_before_requesting`）、古い応答と違う幅の応答（`body_image_responses_for_another_issue_or_width_are_discarded`）、editor からの戻り（`returning_from_the_editor_discards_and_rebuilds_the_shown_body_images`）、保持の上限（`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、本文の中の位置と行数（`tui::markdown::tests::markdown_text_puts_blank_rows_for_an_image_alone_on_a_top_level_paragraph_line`、`markdown_text_separates_consecutive_images_and_other_blocks_by_one_blank_line`、`markdown_text_keeps_other_images_as_text`）、描画（`tui::view::tests::detail_body_draws_a_ready_image_over_blank_rows_at_its_position`、`detail_body_image_start_counts_wrapped_rows_and_is_clipped_by_scroll`、`body_and_comment_keep_an_undrawn_image_as_text_while_a_popup_is_open`）、decode と縮小（`src/bin/bl.rs` の `decode_image_reads_by_content_and_fails_on_broken_data`、`body_image_shrinks_to_the_width_keeping_the_ratio_and_does_not_enlarge`）、設定（`config::tests::images_defaults_to_auto_and_takes_the_three_values`、`images_rejects_other_values`）。
+- V3・V5・V6 の `cells=98`・`cells=118`・「98 セルのまま」は、画像の元の大きさ（セル数。セルの大きさは端末が起動時に答える値で変わる）が本文の幅以上のときの値で、画像は拡大しないので、元の大きさが本文の幅より小さい環境では全ケースで同じ元のセル数になり、V6 は `id` の変化だけを見て、幅への追従は未確認と record に書く。幅への追従は、本文の幅いっぱいの画像を使う Work Item #111 の節の R で確かめる。
+- 画面では観測できない保証は自動テストが担う: 対象の画像と要求（`tui::state::tests::body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown`、`body_images_are_not_requested_when_disabled_or_in_backlog_notation`、`body_images_wait_for_the_body_width_before_requesting`）、古い応答と違う幅の応答（`body_image_responses_for_another_issue_or_width_are_discarded`）、editor からの戻り（`returning_from_the_editor_discards_and_rebuilds_the_shown_body_images`）、保持の上限（`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、本文の中の位置と行数（`tui::markdown::tests::markdown_text_adds_no_blank_line_around_an_image_alone_on_a_line`、`markdown_text_keeps_the_blank_line_between_blocks_around_images`、`markdown_text_keeps_other_images_as_text`）、描画（`tui::view::tests::detail_body_draws_a_ready_image_between_the_words_of_its_line`、`detail_body_image_start_counts_wrapped_rows_and_is_clipped_by_scroll`、`body_and_comment_keep_an_undrawn_image_as_text_while_a_popup_is_open`）、decode と縮小（`src/bin/bl.rs` の `decode_image_reads_by_content_and_fails_on_broken_data`、`body_image_shrinks_to_the_width_keeping_the_ratio_and_does_not_enlarge`）、設定（`config::tests::images_defaults_to_auto_and_takes_the_three_values`、`images_rejects_other_values`）。
 
 ## Work Item #73: 本文のチェック項目を `☐` / `☑` で描く
 
@@ -3730,7 +3730,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで、100×25 で起動する。データの選択は `bl-cli`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
 - 前提: Work Item #100 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、有料プランのスペース、書式が Markdown のプロジェクト）に加えて `perl`。件名が `[bl-verify] attach` で始まる、完了でない課題の中に、下の準備が選ぶデータがある。なければ BLOCKED（この節では作らない）。
 - 書込み: なし（読取りだけ）。共通設定の `images` と `editor` は隔離設定だけを書き換える。
-- 動作（設計書「本文の画像」、「添付ファイル」のコメントの画像の表示）: 表示中のコメントの本文の画像を、課題の本文と同じ規則で、見出しと変更履歴の後の本文の位置に出す。コメントを移ると切り替わる。課題の本文と同じ画像は両方に出る。変更履歴の `attachment` は「添付ファイル」と出す。
+- 動作（設計書「本文の画像」、「添付ファイル」のコメントの画像の表示）: 表示中のコメントの本文の画像を、課題の本文と同じ規則（一番外の段落と見出し。前後に空行を入れない。#111）で、見出しと変更履歴の後の本文の位置に出す。この節のデータは行に画像だけがあるコメントで、文の途中の画像は Work Item #111 の節で見る。コメントを移ると切り替わる。課題の本文と同じ画像は両方に出る。変更履歴の `attachment` は「添付ファイル」と出す。
 - 観測: Work Item #69 の節と同じ（`scripts/image-rows.sh`。画像の中身と、端末が実際に描いたかは見えない）。`id` は kitty の画像の id の上位の 8 ビットだけなので、別の画像でも 256 回に 1 回は同じになる。そのときは起動し直してやり直す。
 
 ### 準備
@@ -3908,8 +3908,9 @@ fi
 [ -n "$A" ] || echo BLOCKED   # 作成に失敗か結果不明。再送せずに、課題の一覧で確かめる
 $R "$EV" view "$BL" issue view "$A" --json
 $R "$EV" comments "$BL" issue comment list "$A" --limit 100 --json
-# 本文とコメントの記述は分解形のまま、添付の名前は合成形（jq の == は文字の番号で比べる）。NG なら検証にならないので止まる
-check view '([.description | split("\n")[] | select(.=="![image]["+$d+"]")] | length)>=1 and (.description | contains($c) | not) and ([.attachments[].name] | index($c)!=null and index($d)==null)' --arg c "$NFC" --arg d "$NFD"
+# 本文とコメントに分解形の記述があり、添付の名前は合成形（jq の == は文字の番号で比べる）。NG なら検証にならないので止まる。
+# 本文の後ろに合成形の記述があってもよい（人が Web 画面で足した行。消さない）
+check view '([.description | split("\n")[] | select(.=="![image]["+$d+"]")] | length)>=1 and ([.attachments[].name] | index($c)!=null and index($d)==null)' --arg c "$NFC" --arg d "$NFD"
 check comments '[.items[] | (.content // "") | select(contains("![image]["+$d+"]") and (contains($c)|not))] | length>=1' --arg c "$NFC" --arg d "$NFD"
 ID=$(jq -r --arg c "$NFC" '.attachments[] | select(.name==$c) | .id' "$EV/view.stdout")
 # 分解形の記述のコメントの、古い方からの位置と、コメントの総数
@@ -3984,3 +3985,205 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - この課題は、Work Item #69 の節が選ぶ課題から外してある（本文の最初の画像が小さく、スクロールの期待に合わないため）。Work Item #67・#68 の節はこの課題を選びうる。
 - 後の Work Item で本文を更新するときも、本文の最初の画像は、分解形の記述だけの行のままにする（この節の `view` と `c2-body-row` の前提）。
 - 実物で作れない保証は自動テストが担う: `![..](名前)` の形と、完全に一致する添付の優先（`src/tui/markdown.rs` の `body_links_matches_decomposed_names_and_prefers_an_exact_match`）、大文字と小文字の区別（`body_links_keeps_other_references_unresolved_and_matches_names_case_sensitively`）、取得の対象（`src/tui/state.rs` の `body_and_comment_images_with_decomposed_names_are_requested`）。
+
+## Work Item #111: 文の途中の画像（段落、見出し、飾りの中）
+
+- 担当: O・C・R・K・Q は Agent（Worker か Root が実行し、Root が照合する）。V（端末が実際に画像を描くことと、Web 画面との見比べ）はユーザー。Agent の確認で代替しない。
+- 入口、前提、観測は Work Item #110 の節と同じ。加えて、件名が `[bl-verify] inline-image` で始まる課題（#110 の節が作る。添付は `がぎぐ.png`・`small-a.png`・`small-b.png`・`large.png`）がある。なければ BLOCKED（この節では作らない）。
+- 書込み: その課題の本文に `wi111-9` がないときだけ、本文の更新 1 回（今の本文の末尾に足した全文を送る）。`wi111 コメントの前` のコメントがないときだけ、コメントの追加 1 回。どちらもあれば 0。ほかの課題には書き込まない。**書込みが失敗か結果不明なら、再送せずに止まり、課題を取り直して確かめる。**
+- 動作（設計書「本文の画像」>「Web 画面に合わせる変更」）: 一番外の段落と見出し（飾りの中を含む）の画像を行の中に出し、文字は画像の下端の行に出す。入らない画像は次の行に送り、入るだけ横に並べる。画像の前後に空行を入れない。リンクの中の画像は文字のまま。
+
+### 準備
+
+Work Item #110 の節の「準備」（課題の用意の `view`・`comments` の確認まで。`A`・`EV`・pane・関数を作る）を行う。`A` が空なら BLOCKED。続けて:
+
+```sh
+# 書込み（ないときだけ）。本文は今の全文の末尾に足す
+if ! jq -e '.description | contains("wi111-9")' "$EV/view.stdout" > /dev/null; then
+  jq -j .description "$EV/view.stdout" > "$T/body111.md"
+  cat >> "$T/body111.md" <<'MD'
+
+
+### wi111-6 見出し ![image][small-a.png] 後
+
+wi111-1 前 ![image][small-a.png] 後
+
+wi111-2 ![image][small-a.png]![image][small-b.png] と ![image][small-a.png] 後
+
+wi111-3 ああああああああああああああああああああああああああああああああああああああああああああ![image][small-a.png]![image][small-b.png] 後
+
+wi111-4 前 ![image][large.png] 後
+
+wi111-5 前の行
+![image][small-b.png]
+後の行
+
+wi111-7 **「太字」**![image][small-a.png] と **中 ![image][small-b.png] 字** 後
+
+wi111-8 [文字 ![image][small-a.png] 後](https://example.com/wi111)
+
+wi111-9 終わり
+MD
+  cp "$T/body111.md" "$EV/body111.md"; $R "$EV" update "$BL" issue update "$A" --body-file "$T/body111.md" --json
+fi
+if ! jq -e 'any(.items[]; (.content // "") | contains("wi111 コメントの前"))' "$EV/comments.stdout" > /dev/null; then
+  $R "$EV" comment-add111 "$BL" issue comment add "$A" --body "$(printf 'wi111 コメントの前 ![image][small-b.png] 後\n次の行')" --json
+fi
+$R "$EV" view111 "$BL" issue view "$A" --json; $R "$EV" comments111 "$BL" issue comment list "$A" --limit 100 --json
+check view111 '.description | contains("wi111-9 終わり")'; check comments111 'any(.items[]; (.content // "") | contains("wi111 コメントの前"))'
+M=$(jq -r '[.items | sort_by(.id)[] | (.content // "") | contains("wi111 コメントの前")] | index(true)+1' "$EV/comments111.stdout"); N=$(jq '.items|length' "$EV/comments111.stdout")
+# body_rows <接頭辞>: 詳細の本文を 1 行ずつ下へ送って全行をつなぐ（<接頭辞>-all.txt。左の罫線は残す）。先頭から始め、画面が変わらなくなるまで
+body_rows() {
+  area() { awk '/^└/{exit} f; /^│──/{f=1}' "$EV/$1.screen"; }
+  i=1; "$S" "$EV" "$1-step1" "$TT" > /dev/null; area "$1-step1" > "$EV/$1-all.txt"
+  while [ "$i" -lt 150 ]; do
+    hc keys "$TT" down > /dev/null; sleep 0.4; i=$((i+1)); "$S" "$EV" "$1-step$i" "$TT" > /dev/null
+    cmp -s "$EV/$1-step$((i-1)).screen" "$EV/$1-step$i.screen" && break
+    area "$1-step$i" | tail -1 >> "$EV/$1-all.txt"
+  done
+}
+# pane の tty と、固定する前の実際の桁数（R で使う）
+hc send "$TT" "tty > $T/tty.txt; stty size > $T/size.txt"; sleep 1; COLS=$(cut -d' ' -f2 "$T/size.txt"); echo "pane cols=$COLS" | tee -a "$EV/data.txt"   # 120 未満なら、注意のとおり pane を作り直す
+# plain <all.txt>: 罫線と行末の空白を除き、画像の左端のセルを I、続きのセルを x にする
+plain() { perl -CSD -pe 's/\x{10EEEE}\p{Mn}+/I/g; s/\x{10EEEE}/x/g; s/^\x{2502}//; s/ *\x{2502}$//; s/ +$//' "$1"; }
+# rows_of <桁数 行数（小さい画像）> <桁数 行数（大きい画像）>: 標準入力の行の {s} と {L} を画像にし、上の行（画像だけ）を足す
+rows_of() {
+  perl -CSD -e '
+    my ($sw, $sh, $lw, $lh) = splice @ARGV; my %w = (s => $sw, L => $lw);
+    while (my $row = <STDIN>) {
+      chomp $row; my $h = $row =~ /\{L\}/ ? $lh : $row =~ /\{s\}/ ? $sh : 1;
+      (my $above = $row) =~ s/(\{[sL]\})|(.)/$1 || ($2 =~ m{[\p{EA=W}\p{EA=F}]} ? "  " : " ")/ge;
+      for my $r (($above) x ($h - 1), $row) { $r =~ s/\{([sL])\}/"I" . "x" x ($w{$1} - 1)/ge; $r =~ s/ +$//; print "$r\n" }
+    }' "$@"
+}
+```
+
+### O. `off`（文字のまま）
+
+```sh
+start off wo0-start; open_row "$A"; see wo1-detail "詳細 $A" "作成者 " "![image][$NFD]"
+sleep 2; body_rows wo2; ok wo2-text-only test -z "$("$IR" "$EV/wo2-all.txt")"
+for s in 'wi111-1 前 ![image][small-a.png] 後' 'wi111-6 見出し ![image][small-a.png] 後' 'wi111-8 文字 ![image][small-a.png] 後 (https://example.com/wi111)'; do
+  ok wo2-text grep -qxF -- "$s" <<EOF
+$(plain "$EV/wo2-all.txt")
+EOF
+done
+quit wo3-quit; sleep 5
+```
+
+### C. `kitty`（課題の本文の行）
+
+```sh
+start kitty wc0-start; open_row "$A"; see wc1-detail "詳細 $A" "作成者 "; ok wc1-image wait_img wc1-detail body; sleep 3   # 全部の画像が届くまで
+"$S" "$EV" wc1-top "$TT" > /dev/null; body_rows wc2; "$IR" "$EV/wc2-all.txt" > "$EV/wc2-images.txt"
+SW=$(sed -n '1s/.*cells=\([0-9]*\).*/\1/p' "$EV/wc2-images.txt"); SH=$(awk 'NR>1 && /row=U\+0305/{exit} {n++} END{print n}' "$EV/wc2-images.txt")
+LW=$(sed 's/.*cells=\([0-9]*\).*/\1/' "$EV/wc2-images.txt" | sort -n | tail -1)
+LH=$(grep "cells=$LW " "$EV/wc2-images.txt" | awk 'NR>1 && /row=U\+0305/{exit} {n++} END{print n}')
+echo "small=${SW}x$SH large=${LW}x$LH" | tee -a "$EV/data.txt"   # large の幅が 98 でなければ、下の期待は使えない（注意）
+rows_of "$SW" "$SH" "$LW" "$LH" > "$EV/wc2-expected.txt" <<'ROWS'
+wi111-6 見出し {s} 後
+
+wi111-1 前 {s} 後
+
+wi111-2 {s}{s} と {s} 後
+
+wi111-3 ああああああああああああああああああああああああああああああああああああああああああああ
+{s}{s} 後
+
+wi111-4 前
+{L}
+ 後
+
+wi111-5 前の行
+{s}
+後の行
+
+wi111-7 「太字」{s} と 中 {s} 字 後
+
+wi111-8 文字 ![image][small-a.png] 後 (https://example.com/wi111)
+
+wi111-9 終わり
+ROWS
+plain "$EV/wc2-all.txt" > "$EV/wc2-observed.txt"
+# この節が足した部分（見出しから本文の終わりまで）の全行。前にある行は、ほかの節や人が足すことがあるので比べない
+ok wc2-rows diff "$EV/wc2-expected.txt" <(tail -n "$(wc -l < "$EV/wc2-expected.txt" | tr -d ' ')" "$EV/wc2-observed.txt")
+# 1 行の 3 つの画像: 桁と id（1 つ目と 3 つ目は同じ添付、2 つ目は別の添付）
+r=$(grep -n 'wi111-2' "$EV/wc2-observed.txt" | cut -d: -f1); three=$(grep "^$r IMG" "$EV/wc2-images.txt"); echo "$three"
+ok wc3-columns test "$(echo "$three" | sed 's/.*col=\([0-9]*\).*/\1/' | xargs)" = "10 $((10+SW)) $((10+SW*2+4))"
+ok wc3-ids test "$(echo "$three" | sed 's/.*id=//' | awk '{v[NR]=$0} END{print (v[1]==v[3] && v[1]!=v[2])}')" = 1
+# 先頭に戻すと同じ画面
+hc keys "$TT" $(yes pageup | head -40); sleep 1; "$S" "$EV" wc4-top "$TT" > /dev/null; ok wc4-same cmp "$EV/wc1-top.screen" "$EV/wc4-top.screen"
+```
+
+`wc2` の途中の画面（`wc2-step*.screen`）は、画像が枠の上下の端で切れるときも、枠と画像の右の文字が残っていることを見る。
+
+### R. `kitty`（端末の幅の変更）
+
+C に続けて、詳細のフォーカスで本文の先頭から行う（#69 の節の V6 と同じ操作）。
+
+```sh
+# large_rows <画面> <桁数>: 本文の中の、その桁数の画像の行の数。guide <画面>: 最下行
+large_rows() { img "$1" body | grep -c " cells=$2 "; }
+guide() { sed -n 25p "$EV/$1.screen"; }
+large_id() { img "$1" body | grep " cells=$2 " | sed 's/.*id=//' | sort -u; }
+# frame <画面> <桁数>: 2〜24 行目が全部、右の罫線で終わり、その桁数ちょうどか
+frame() { perl -CSD -Mutf8 -e 'my ($f, $cols) = @ARGV; open my $h, "<", $f or exit 1; my ($n, $bad) = (0, 0);
+  while (<$h>) { next if $. < 2 || $. > 24; chomp; s/\p{Mn}//g; my $w = 0; $w += /[\p{EA=W}\p{EA=F}]/ ? 2 : 1 for split //; $n++; $bad++ if $w != $cols || !/[│┐┘]$/ }
+  exit($n == 23 && !$bad ? 0 : 1)' "$EV/$1.screen" "$2"; }
+# 幅いっぱいの画像が 4 行以上見えるまで本文を送る
+"$S" "$EV" wr1-100 "$TT" > /dev/null; i=0
+while [ "$(large_rows wr1-100 98)" -lt 4 ] && [ "$i" -lt 100 ]; do hc keys "$TT" down > /dev/null; sleep 0.4; "$S" "$EV" wr1-100 "$TT" > /dev/null; i=$((i+1)); done
+ok wr1-large test "$(large_rows wr1-100 98)" -ge 4; ok wr1-frame frame wr1-100 100
+stty -f "$(cat "$T/tty.txt")" cols 120; sleep 4; "$S" "$EV" wr2-120 "$TT" > /dev/null
+ok wr2-cells test "$(large_rows wr2-120 118)" -ge 4 -a "$(large_rows wr2-120 98)" = 0
+ok wr2-frame frame wr2-120 120; ok wr2-guide test "$(guide wr2-120)" = "$(guide wr1-100)"
+ok wr2-id test "$(large_id wr2-120 118)" != "$(large_id wr1-100 98)"
+stty -f "$(cat "$T/tty.txt")" cols 100; sleep 4; "$S" "$EV" wr3-100 "$TT" > /dev/null
+ok wr3-same diff <(plain "$EV/wr1-100.screen") <(plain "$EV/wr3-100.screen")      # 画像の id 以外の画面全体（罫線と最下行を含む）
+ok wr3-frame frame wr3-100 100; ok wr3-id test "$(large_id wr3-100 98)" != "$(large_id wr2-120 118)"
+```
+
+### K. `kitty`（コメント）
+
+```sh
+hc keys "$TT" tab; go_comment "$M"; see wk1-comment " コメント $M/$N" "wi111 コメントの前"; ok wk1-image wait_img wk1-comment comment
+r=$(grep -n 'wi111 コメントの前' "$EV/wk1-comment.screen" | cut -d: -f1)
+ok wk1-line test "$(sed -n "${r}p" "$EV/wk1-comment.screen" | plain /dev/stdin)" = "wi111 コメントの前 I$(printf "%$((SW-1))s" | tr ' ' x) 後"
+ok wk1-rows test "$(img wk1-comment comment | cut -d' ' -f1 | xargs)" = "$(seq $((r-SH+1)) "$r" | xargs)"      # 画像の下端が文字の行
+ok wk1-column test "$(img wk1-comment comment | grep -c ' col=21 ')" = "$SH"                                    # `│` と `wi111 コメントの前 `（19 桁）の後ろ
+# 一番下までスクロールすると、画像のある行のすぐ下に次の行が出る。コメント（画像の行数 + 3 行）が枠（6 行、18〜23 行目）より長ければ枠の最下行で終わり、
+# 収まれば（画像が 3 行以下）スクロールせず、最初の位置のまま
+END=$((20+SH)); [ "$END" -gt 23 ] && END=23
+hc keys "$TT" pagedown pagedown; see wk2-end "次の行"
+ok wk2-bottom test "$(grep -n '^│次の行 ' "$EV/wk2-end.screen" | cut -d: -f1)" = "$END"
+ok wk2-image test "$(img wk2-end comment | tail -1 | cut -d' ' -f1)" = "$((END-1))"
+```
+
+### Q. 終了
+
+```sh
+quit wq1-quit
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+`checks.txt` は、#110 の節の準備の `view`・`comments` の 2 行を含めて 36 行で全部 `ok`。
+
+### V. ユーザーの確認
+
+画像を出せる端末（herdr の中では `images` を `kitty`）で、`[bl-verify] inline-image` の課題を Web 画面と並べて開く。文の途中、見出し、太字の中と直後、1 行に複数、大きい画像の位置が Web 画面と 1 行・1 桁ほどの差で同じこと、画像だけの行の前後に空行がなくても読みやすいこと、スクロールとコメントの移動で残像や崩れがないことを見る。
+
+### 後始末
+
+Work Item #110 の節と同じ。
+
+### 証拠
+
+`*.screen`、`wo2-all.txt`、`wc2-all.txt`、`wc2-images.txt`、`wc2-expected.txt`、`wc2-observed.txt`、`checks.txt`、`data.txt`、`view*.*`、`comments*.*`、書き込んだときは `update.*`・`comment-add111.*`・`body111.md`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、書込みの数、画像の大きさ、各ケースの成否、429 の有無、V の結果（未実施なら未確認）を書く。
+
+### 注意
+
+- R は、pane の実際の桁数（`data.txt` の `pane cols`）が 120 以上のときだけ成り立つ（`stty` は端末の実際の幅を変えないので、狭いと画面が折り返して壊れる）。足りなければ、自分の pane を閉じ、`pane.split` の `--direction` を `down` にして作り直す（高さは 25 行以上要る）。それでも足りなければ R を行わず、幅の変更は未確認と record に書く（`checks.txt` は 27 行）。
+- R の `cells=118` は、`large.png`（3000 ピクセル）の元の幅が 118 桁以上（セルの幅が 25 ピクセル以下）のときの値。画像は拡大しないので、元の幅が 118 桁に満たない環境では `wr2-cells` などが NG になる。そのときは、120 桁での画像の幅が元の幅で止まることを画面で見て、118 桁への追従は未確認と record に書く。
+- K は、小さい画像が 4 行以下のときだけ成り立つ（5 行以上だと、最初の画面で文字の行がコメントの枠の下に隠れる）。それより高い環境では、画面で見て record に書く。
+- `wc2-expected.txt` は、`large.png`（3000×600）が本文の幅 98 桁いっぱいになり、小さい画像（64×64）が 3 桁以上のときの行。端末のセルの幅が 30 ピクセルを超えると大きい画像が文と同じ行に入る。そのときは期待の行を直して比べ、record に書く。
+- 画面では観測できない保証は自動テストが担う: 並べ方（`src/tui/markdown.rs` の `markdown_text_puts_*`・`markdown_text_sends_*`・`markdown_text_wraps_*`・`markdown_text_keeps_*`・`markdown_text_adds_no_blank_line_around_an_image_alone_on_a_line`・`markdown_text_replaces_tabs_*`・`markdown_text_does_not_take_mark_characters_*`）、取得の対象（`src/tui/state.rs` の `body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown`、`comment_images_are_requested_only_for_the_shown_comment_when_the_window_arrives_or_moves`）、描画の桁とスクロールの上限（`src/tui/view.rs` の `detail_body_draws_a_ready_image_between_the_words_of_its_line`、`detail_body_image_start_counts_wrapped_rows_and_is_clipped_by_scroll`、`comment_image_is_drawn_after_the_heading_and_changes_and_scrolls_with_the_body`）。
