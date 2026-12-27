@@ -10,9 +10,10 @@ pub use similar::ChangeTag;
 use tui_input::backend::crossterm::EventHandler;
 use tui_input::{Input, InputRequest};
 
+use ratatui::layout::Size;
 use ratatui_image::sliced::SlicedProtocol;
 
-use super::markdown::{body_links, body_tasks, standalone_images, toggled_body};
+use super::markdown::{body_links, body_tasks, inline_image_names, toggled_body};
 use crate::attachment::{LocalFile, is_image, send_names, with_image_references};
 use crate::config::IssueCreateSettings;
 use crate::resolve::resolve_id;
@@ -1225,9 +1226,9 @@ pub struct ReadyImage {
 }
 
 impl ReadyImage {
-    /// 画像の高さ（行数）。
-    pub fn height(&self) -> u16 {
-        self.image.0.size().height
+    /// 画像の大きさ（桁数と行数）。
+    pub fn size(&self) -> Size {
+        self.image.0.size()
     }
 }
 
@@ -4724,7 +4725,7 @@ impl State {
     }
 
     /// `bodies` の中に出す画像の添付（本文の順、同じ添付は 1 件）。対象は、画像が有効なときの Markdown の
-    /// 課題の本文とコメントの本文で、一番外の段落の行に画像だけがある、対象の形式と大きさの添付の画像。
+    /// 課題の本文とコメントの本文で、一番外の段落と見出しにある（リンクの中を除く）、対象の形式と大きさの添付の画像。
     fn images_in<'a>(&self, bodies: impl IntoIterator<Item = &'a str>) -> Vec<&Attachment> {
         if !self.images.enabled || !self.opened_is_markdown() {
             return Vec::new();
@@ -4746,7 +4747,7 @@ impl State {
         // 描画と同じく、無害化した本文で位置を決める。
         let mut found: Vec<&Attachment> = Vec::new();
         for body in bodies {
-            for name in standalone_images(&sanitize(body), &names) {
+            for name in inline_image_names(&sanitize(body), &names) {
                 if let Some(attachment) = candidates.iter().find(|a| a.name == name)
                     && !found.iter().any(|f| f.id == attachment.id)
                 {
@@ -4820,7 +4821,7 @@ impl State {
         let Ok(image) = result else {
             return Vec::new();
         };
-        // 届いた時点で幅が違えば捨てて、今の幅で作り直す（前の大きさの画像は届くまで出す）。
+        // 届いた時点で幅が違えば捨てて、今の幅で作り直す（前の大きさが今の幅に入れば、届くまでそれを出す）。
         if width != self.images.width {
             self.images.pending.insert(id);
             return vec![Effect::LoadBodyImage {
@@ -12385,16 +12386,20 @@ mod tests {
     #[test]
     fn body_images_are_requested_once_for_target_attachments_when_the_detail_is_shown() {
         let description = "![a][a.png]\n![b][big.png]\n![c][c.txt]\n文の途中 ![d][d.png]\n\n\
-                           - ![e][e.png]\n\n![f][f.PNG]\n![g](https://img.example/g.png)\n![a][a.png]";
+                           # 見出し **![h][h.png]**\n\n\
+                           - ![e][e.png]\n\n[リンク ![i][i.png]](https://a.example)\n\n![f][f.PNG]\n![g](https://img.example/g.png)\n![a][a.png]";
         let attachments = vec![
             image_attachment(21, "a.png", 10),
-            // 10MB を超える、対象外の拡張子、文の途中、リストの中。
+            // 10MB を超える、対象外の拡張子、文の途中（対象）、リストの中。
             image_attachment(22, "big.png", 10 * 1024 * 1024 + 1),
             image_attachment(23, "c.txt", 10),
             image_attachment(24, "d.png", 10),
             image_attachment(25, "e.png", 10),
             // 拡張子の大文字と小文字は区別しない。ちょうど 10MB は対象。
             image_attachment(26, "f.PNG", 10 * 1024 * 1024),
+            // 見出しの太字の中（対象）、リンクの中。
+            image_attachment(27, "h.png", 10),
+            image_attachment(28, "i.png", 10),
         ];
         let (mut state, effects) = with_body_images(description, attachments);
         let requested = |ids: &[u64]| -> Vec<(String, u64, u16)> {
@@ -12402,11 +12407,13 @@ mod tests {
                 .map(|id| ("AAA-1".to_string(), *id, 40))
                 .collect()
         };
-        assert_eq!(image_requests(&effects), requested(&[21, 26]));
+        assert_eq!(image_requests(&effects), requested(&[21, 24, 27, 26]));
         // 要求中のものは、表示のきっかけがあっても要求しない。
         assert_eq!(image_requests(&refresh_and_reload(&mut state)), []);
         // 手元にあるものは要求しない。失敗したものは文字のままで、次の表示のきっかけで 1 回だけ要求する。
-        assert!(state.update(loaded(21, 40, Ok(body_image(3)))).is_empty());
+        for id in [21, 24, 27] {
+            assert!(state.update(loaded(id, 40, Ok(body_image(3)))).is_empty());
+        }
         assert!(
             state
                 .update(loaded(26, 40, Err("壊れた画像".into())))
@@ -12617,10 +12624,10 @@ mod tests {
         let (mut state, effects) = with_body_images("![a][21.png]", attachments);
         assert_eq!(image_requests(&effects), [request(21)]);
         let comments = vec![
-            comment_with(4, "![b][22.png]\n![a][21.png]\n文の途中 ![d][24.png]"),
+            comment_with(4, "![b][22.png]\n![a][21.png]\n- ![d][24.png]"),
             comment(3),
             comment_with(2, "![a][21.png]\n![b][22.png]"),
-            comment_with(1, "![c][23.png]"),
+            comment_with(1, "文の途中 ![c][23.png]"),
         ];
         // 課題の本文と同じ画像は要求中なので、もう要求しない。
         let effects = receive_comments(&mut state, comments);
