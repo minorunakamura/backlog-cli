@@ -16,7 +16,7 @@ use ratatui_image::sliced::SlicedProtocol;
 use super::markdown::{body_links, body_tasks, inline_image_places, toggled_body};
 use crate::attachment::{LocalFile, image_reference, is_image, send_names, with_image_references};
 use crate::config::IssueCreateSettings;
-use crate::resolve::resolve_id;
+use crate::resolve::{DEFAULT_PRIORITY_ID, resolve_id};
 use crate::sanitize::sanitize;
 use crate::search::{IssueQuery, SELF_ASSIGNEE};
 use crate::{Error, ErrorKind, Write};
@@ -518,7 +518,7 @@ pub struct CreateCandidates {
     pub myself_id: u64,
 }
 
-/// 作成のフォームの候補と、作業ディレクトリの設定 `issue.create` を ID に解決した初期値。
+/// 作成のフォームの候補と、作業ディレクトリの設定 `issue.create` を ID に解決した初期値（設定がない種別と優先度は自動の値）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreateOptions {
     pub candidates: CreateCandidates,
@@ -820,7 +820,7 @@ pub struct CreateForm {
     pub pending: Option<u64>,
     pub stage: CreateStage,
     pub error: Option<String>,
-    /// 開いたときの入力（作成では設定の初期値、更新では課題の現在の値）。これと違えば、取消で破棄を確認する。
+    /// 開いたときの入力（作成では設定と自動の初期値、更新では課題の現在の値）。これと違えば、取消で破棄を確認する。
     pub initial: NewIssue,
 }
 
@@ -2760,7 +2760,7 @@ impl State {
                 form.pending = None;
                 match result {
                     Ok(options) => {
-                        // 設定の初期値は入力の変更と数えない。
+                        // 設定と自動の初期値は入力の変更と数えない。
                         form.issue_type_id = options.issue_type_id;
                         form.priority_id = options.priority_id;
                         form.assignee_id = options.assignee_id;
@@ -5168,7 +5168,8 @@ pub fn parse_candidates(value: &Value) -> Option<Vec<Candidate>> {
 /// 作成のフォームの候補（種別、優先度、ユーザー、マイルストーンの一覧の応答）と、
 /// 作業ディレクトリの設定 `issue.create` を ID に解決した初期値。名前は候補の `name` の完全一致
 /// （`bl-cli issue create` と同じ規則）、担当者の `self` は `myself_id`。一致しない名前（入力エラー）は
-/// 設定のキーを示す文を `defaults_error` に入れ、その項目を空にする。応答の形の誤りは `Err`。
+/// 設定のキーを示す文を `defaults_error` に入れ、その項目を空にする。設定がない項目は、種別は候補の先頭、
+/// 優先度は候補にあれば「中」（`DEFAULT_PRIORITY_ID`）、担当者は空にする。応答の形の誤りは `Err`。
 pub fn create_options(
     defaults: &IssueCreateSettings,
     issue_types: &Value,
@@ -5195,18 +5196,19 @@ pub fn create_options(
             Err(err) => Err(err),
         }
     };
-    let issue_type_id = resolve(
-        defaults.issue_type.as_deref(),
-        issue_types,
-        "issue.create.issueType",
-        "種別",
-    )?;
-    let priority_id = resolve(
-        defaults.priority.as_deref(),
-        priorities,
-        "issue.create.priority",
-        "優先度",
-    )?;
+    let issue_type_candidates = list(issue_types, "種別")?;
+    let priority_candidates = list(priorities, "優先度")?;
+    let issue_type_id = match defaults.issue_type.as_deref() {
+        None => issue_type_candidates.first().map(|c| c.id),
+        name => resolve(name, issue_types, "issue.create.issueType", "種別")?,
+    };
+    let priority_id = match defaults.priority.as_deref() {
+        None => priority_candidates
+            .iter()
+            .map(|c| c.id)
+            .find(|id| *id == DEFAULT_PRIORITY_ID),
+        name => resolve(name, priorities, "issue.create.priority", "優先度")?,
+    };
     let assignee_id = match defaults.assignee.as_deref() {
         Some(SELF_ASSIGNEE) => Some(myself_id),
         name => resolve(name, users, "issue.create.assignee", "担当者")?,
@@ -5217,8 +5219,8 @@ pub fn create_options(
         assignee_id,
         defaults_error: (!errors.is_empty()).then(|| format!("入力エラー: {}", errors.join("。"))),
         candidates: CreateCandidates {
-            issue_types: list(issue_types, "種別")?,
-            priorities: list(priorities, "優先度")?,
+            issue_types: issue_type_candidates,
+            priorities: priority_candidates,
             statuses: Vec::new(),
             resolutions: Vec::new(),
             users: list(users, "ユーザー")?,
@@ -11253,31 +11255,42 @@ mod tests {
         )
         .unwrap();
         assert_eq!(options.assignee_id, Some(22));
-        // 設定がなければ初期値なし。
-        let options = create_options(
-            &IssueCreateSettings::default(),
-            &types,
-            &priorities,
-            &users,
-            &versions,
-            21,
-        )
-        .unwrap();
-        assert_eq!(
+        // 設定がない項目だけを、種別は候補の先頭、優先度は ID 3 で補う。担当者は空。候補に該当がなければ空。
+        let standard = serde_json::json!([{"id": 2, "name": "高"}, {"id": 3, "name": "中"}]);
+        let empty = serde_json::json!([]);
+        let only = |issue_type: Option<&str>, priority: Option<&str>| IssueCreateSettings {
+            issue_type: issue_type.map(str::to_string),
+            priority: priority.map(str::to_string),
+            assignee: None,
+        };
+        for (s, types, priorities, ids) in [
+            (only(None, None), &types, &standard, (Some(41), Some(3))),
             (
-                options.issue_type_id,
-                options.priority_id,
-                options.assignee_id
+                only(Some("バグ"), None),
+                &types,
+                &standard,
+                (Some(42), Some(3)),
             ),
-            (None, None, None)
-        );
-        assert_eq!(options.defaults_error, None);
-        // 完全一致しない名前は、設定のキーを示すエラーにして、その項目だけ空にする。候補は使える。
+            (
+                only(None, Some("高")),
+                &types,
+                &standard,
+                (Some(41), Some(2)),
+            ),
+            (only(None, None), &empty, &standard, (None, Some(3))),
+            (only(None, None), &types, &priorities, (Some(41), None)),
+        ] {
+            let options = create_options(&s, types, priorities, &users, &versions, 21).unwrap();
+            assert_eq!((options.issue_type_id, options.priority_id), ids);
+            assert_eq!(options.assignee_id, None);
+            assert_eq!(options.defaults_error, None);
+        }
+        // 完全一致しない名前は、設定のキーを示すエラーにして、その項目だけ空にする（自動の値で埋めない）。候補は使える。
         for (s, source, ids) in [
             (
                 settings("タス", "高", "self"),
                 "issue.create.issueType",
-                (None, Some(51), Some(21)),
+                (None, Some(2), Some(21)),
             ),
             (
                 settings("タスク", "低", "self"),
@@ -11287,10 +11300,10 @@ mod tests {
             (
                 settings("タスク", "高", "Self"),
                 "issue.create.assignee",
-                (Some(41), Some(51), None),
+                (Some(41), Some(2), None),
             ),
         ] {
-            let options = create_options(&s, &types, &priorities, &users, &versions, 21).unwrap();
+            let options = create_options(&s, &types, &standard, &users, &versions, 21).unwrap();
             let error = options.defaults_error.unwrap();
             assert!(error.contains(source), "{error}");
             assert_eq!(
