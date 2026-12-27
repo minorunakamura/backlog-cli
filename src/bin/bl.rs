@@ -245,7 +245,7 @@ fn run(
             width: limits.issue_width,
         });
         state.update(Msg::BodyImagesDrawn {
-            ids: limits.drawn_images,
+            images: limits.drawn_images,
         });
         let effects = state.update(Msg::DetailBodyWidth {
             width: limits.detail_width,
@@ -276,7 +276,8 @@ fn run(
             if loaded && let Some((_, decoded)) = &images {
                 let mut decoded = decoded.lock().unwrap_or_else(|e| e.into_inner());
                 if decoded.len() > BODY_IMAGE_CACHE_LIMIT {
-                    let shown: Vec<u64> = state.body_images().iter().map(|a| a.id).collect();
+                    let images = state.body_images(state.images.width);
+                    let shown: Vec<u64> = images.iter().map(|(a, _)| a.id).collect();
                     decoded.retain(|id, _| shown.contains(id));
                 }
             }
