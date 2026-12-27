@@ -2834,10 +2834,8 @@ impl State {
                 };
                 // 失敗なら元の本文と他の入力を保つ。
                 match result {
-                    Ok(text) => {
-                        form.description = text;
-                        form.error = None;
-                    }
+                    // エラーは開くときに消してある。ここで消すと、editor の間に届いた候補の取得のエラーが見えないまま消える。
+                    Ok(text) => form.description = text,
                     Err(message) => form.error = Some(message),
                 }
                 effects
@@ -3162,7 +3160,7 @@ impl State {
     }
 
     /// 作成のフォームのキー。文字入力の項目では、文字のキーはすべて入力になる。
-    /// それ以外の項目では、Shift+英字（`CreateField::shortcut`）でその項目へ移る。
+    /// それ以外の項目では、Shift+英字（`CreateField::shortcut`）でその項目へ移る。Alt+e はどの項目からでも本文を editor で開く。
     fn on_create_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(form) = self.create.as_mut() else {
             return Vec::new();
@@ -3220,15 +3218,19 @@ impl State {
             KeyCode::Enter => form.confirm(),
             KeyCode::Tab => form.move_field(1),
             KeyCode::BackTab => form.move_field(-1),
+            KeyCode::Char('e')
+                if key.modifiers == KeyModifiers::ALT || form.field == CreateField::Description =>
+            {
+                form.field = CreateField::Description;
+                form.error = None;
+                return vec![Effect::OpenEditor {
+                    text: form.description.clone(),
+                }];
+            }
             _ if form.text_input().is_some() => {
                 if let Some(input) = form.text_input() {
                     input.handle_event(&Event::Key(key));
                 }
-            }
-            KeyCode::Char('e') if form.field == CreateField::Description => {
-                return vec![Effect::OpenEditor {
-                    text: form.description.clone(),
-                }];
             }
             KeyCode::Char('a') if form.field == CreateField::Attachments => {
                 form.attachments.path = Some(Input::default());
@@ -11093,6 +11095,35 @@ mod tests {
         let form = state.create.as_ref().unwrap();
         assert_eq!(form.draft(), before);
         assert!(form.error.as_deref().unwrap().contains("nvim"));
+
+        // 開き直して成功すると、失敗のエラーは消える。
+        state.update(char_key('e'));
+        state.update(Msg::EditorClosed {
+            result: Ok("書き直した本文\n".to_string()),
+        });
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.description, "書き直した本文\n");
+        assert_eq!(form.error, None);
+    }
+
+    #[test]
+    fn options_error_arriving_while_the_editor_is_open_is_kept_with_the_new_body() {
+        let mut state = with_issue_list();
+        let effects = state.update(char_key('c'));
+        let [Effect::FetchCreateOptions { generation, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        state.update(alt_e());
+        state.update(Msg::CreateOptionsLoaded {
+            generation: *generation,
+            result: Err("候補を取得できません".to_string()),
+        });
+        state.update(Msg::EditorClosed {
+            result: Ok("本文\n".to_string()),
+        });
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.error.as_deref(), Some("候補を取得できません"));
+        assert_eq!(form.description, "本文\n");
     }
 
     #[test]
@@ -11392,6 +11423,87 @@ mod tests {
         while state.create.as_ref().unwrap().field != field {
             state.update(key(KeyCode::Tab));
         }
+    }
+
+    fn alt_e() -> Msg {
+        Msg::Key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::ALT))
+    }
+
+    #[test]
+    fn alt_e_opens_the_body_editor_from_any_field() {
+        for field in [
+            CreateField::Summary,
+            CreateField::IssueType,
+            CreateField::DueDate,
+            CreateField::Attachments,
+        ] {
+            let mut state = open_update_form();
+            go_to_field(&mut state, field);
+            let effects = state.update(alt_e());
+            assert_eq!(
+                effects,
+                vec![Effect::OpenEditor {
+                    text: "本文\n".to_string()
+                }],
+                "{field:?}"
+            );
+            let form = state.create.as_ref().unwrap();
+            assert_eq!(form.field, CreateField::Description, "{field:?}");
+            assert_eq!(form.summary.value(), "件名");
+            assert_eq!(form.due_date.value(), "2026-12-20");
+        }
+
+        // 作成のフォームは、候補が届く前でも開ける。
+        let mut state = with_issue_list();
+        state.update(char_key('c'));
+        assert!(state.create.as_ref().unwrap().pending.is_some());
+        let effects = state.update(alt_e());
+        assert_eq!(
+            effects,
+            vec![Effect::OpenEditor {
+                text: String::new()
+            }]
+        );
+        assert_eq!(
+            state.create.as_ref().unwrap().field,
+            CreateField::Description
+        );
+    }
+
+    #[test]
+    fn alt_e_is_ignored_while_awaiting_values_typing_a_path_or_confirming() {
+        let mut state = with_issue_list();
+        state.update(char_key('u'));
+        assert_eq!(state.update(alt_e()), Vec::new());
+        assert_eq!(state.create.as_ref().unwrap().field, CreateField::Summary);
+
+        let mut state = open_update_form();
+        go_to_field(&mut state, CreateField::Attachments);
+        state.update(char_key('a'));
+        state.update(char_key('x'));
+        assert_eq!(state.update(alt_e()), Vec::new());
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.field, CreateField::Attachments);
+        assert_eq!(form.attachments.path.as_ref().unwrap().value(), "x");
+
+        let mut state = open_update_form();
+        state.update(char_key('x'));
+        state.update(key(KeyCode::Enter));
+        assert_eq!(state.update(alt_e()), Vec::new());
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.stage, CreateStage::Confirming);
+        assert_eq!(form.field, CreateField::Summary);
+    }
+
+    #[test]
+    fn ctrl_e_in_the_summary_moves_the_cursor_to_the_end() {
+        let mut state = open_update_form();
+        state.update(key(KeyCode::Home));
+        assert_eq!(state.create.as_ref().unwrap().summary.cursor(), 0);
+        assert_eq!(state.update(ctrl_key('e')), Vec::new());
+        let form = state.create.as_ref().unwrap();
+        assert_eq!(form.summary.cursor(), 2);
+        assert_eq!(form.field, CreateField::Summary);
     }
 
     /// 確認画面へ進めて `y` で送り、送った form を返す。

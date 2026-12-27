@@ -2638,7 +2638,7 @@ fn create_keys(form: &CreateForm) -> &'static str {
         CreateStage::Done(_) => " Esc 閉じる  Ctrl+C 終了",
         CreateStage::Editing => match form.field {
             CreateField::Summary | CreateField::StartDate | CreateField::DueDate => {
-                " 文字を入力  Tab/Shift+Tab 項目  Enter 確認へ  Esc 取消  Ctrl+C 終了"
+                " 文字を入力  Tab/Shift+Tab 項目  Opt+E 本文を編集  Enter 確認へ  Esc 取消  Ctrl+C 終了"
             }
             CreateField::Attachments if form.attachments.checking.is_some() => {
                 " 確認中…  Esc 入力をやめる  Ctrl+C 終了"
@@ -6597,10 +6597,12 @@ mod tests {
         assert!(screen.contains("件名* (T): 日本語の件名"), "{screen}");
         assert!(screen.contains("開始日 (B): "), "{screen}");
         assert!(screen.contains("本文 (E): 2行 一行目"), "{screen}");
-        assert!(
-            lines[usize::from(MIN_HEIGHT) - 1].contains("Enter 確認へ"),
-            "{screen}"
-        );
+        for guide in ["Opt+E 本文を編集", "Enter 確認へ", "Ctrl+C 終了"] {
+            assert!(
+                lines[usize::from(MIN_HEIGHT) - 1].contains(guide),
+                "{screen}"
+            );
+        }
 
         press(&mut state, KeyCode::Enter);
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
