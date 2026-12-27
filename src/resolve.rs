@@ -4,6 +4,9 @@ use serde_json::Value;
 
 use crate::Error;
 
+/// 課題の作成で、優先度の指定がないときに使う優先度「中」の ID。Backlog の優先度の ID は全スペースで共通の固定値。
+pub const DEFAULT_PRIORITY_ID: u64 = 3;
+
 /// `candidates`（API の一覧の配列）から、`name` キーが `name` と完全一致する要素の `id` を返す。
 /// 候補なしと複数一致は入力エラー。`source` は値の出どころ（`--status` など）、`item` は項目名（`状態` など）で、
 /// どの値が誤りかを文で示すために使う。

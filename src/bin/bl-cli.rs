@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use backlog_cli::api::{self, Client};
 use backlog_cli::attachment;
 use backlog_cli::config;
-use backlog_cli::resolve::resolve_id;
+use backlog_cli::resolve::{DEFAULT_PRIORITY_ID, resolve_id};
 use backlog_cli::sanitize::{narrow_users, sanitize};
 use backlog_cli::search::{IssueQuery, SELF_ASSIGNEE, SearchInput};
 use backlog_cli::{Error, ErrorKind, Write};
@@ -81,7 +81,7 @@ enum IssueCommand {
     Mine(SearchArgs),
     /// 課題の詳細
     View(IssueArgs),
-    /// 課題の作成
+    /// 課題の作成（優先度は、フラグにも設定の issue.create にもなければ「中」）
     Create(Box<IssueCreateArgs>),
     /// 課題の部分更新（指定した項目だけを送る）
     Update(Box<IssueUpdateArgs>),
@@ -692,11 +692,6 @@ fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
             "種別が指定されていません。--issue-type/--issue-type-id か .backlog/settings.json の issue.create.issueType で指定してください",
         ));
     }
-    if priority.is_none() && f.priority_id.is_none() {
-        return Err(Error::input(
-            "優先度が指定されていません。--priority/--priority-id か .backlog/settings.json の issue.create.priority で指定してください",
-        ));
-    }
 
     let client = connect(cli)?;
     let segment = api::path_segment(&project);
@@ -729,7 +724,7 @@ fn run_create(cli: &Cli, args: &IssueCreateArgs) -> Result<(), Error> {
         (Some(name), None) => {
             resolve_id(&client.get("/priorities")?, name, priority_source, "優先度")?
         }
-        (None, None) => unreachable!("優先度の有無は送信前に確かめた"),
+        (None, None) => DEFAULT_PRIORITY_ID,
     };
     form.push(("priorityId", priority_id.to_string()));
     if let Some(id) =

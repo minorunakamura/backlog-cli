@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）、TUI のリスト・引用・表の中の画像（観点 #12・#18 の一部。Work Item #112 の節。前提と担当は #111 と同じ）、TUI の `l` のポップアップの `y` での画像の記述のコピー（Work Item #117 の節。有料プランのスペースが要る。実際のクリップボードと貼り付け先はユーザー担当）、TUI の移動のキー（`J`/`K`、`g`/`G`、`N`/`P`、`Ctrl+P`。Work Item #119 の節。自分の端末に `Ctrl+P` が届くことはユーザー担当）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）、TUI のリスト・引用・表の中の画像（観点 #12・#18 の一部。Work Item #112 の節。前提と担当は #111 と同じ）、TUI の `l` のポップアップの `y` での画像の記述のコピー（Work Item #117 の節。有料プランのスペースが要る。実際のクリップボードと貼り付け先はユーザー担当）、TUI の移動のキー（`J`/`K`、`g`/`G`、`N`/`P`、`Ctrl+P`。Work Item #119 の節。自分の端末に `Ctrl+P` が届くことはユーザー担当）、課題の作成で種別と優先度を補う自動の既定値（`bl` の作成のフォームと `bl-cli issue create`。Work Item #122 の節）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 - 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102、#110〜#112、#117）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
@@ -327,7 +327,7 @@ FIELDS='{summary,description,issueType:.issueType.id,priority:.priority.id,statu
 | --- | --- | --- | --- |
 | M1 名前と self と日付と複数のマイルストーン（名前） | `$R "$EV" create-a "$BL" issue create -p "$P" --title "$TAG A" --issue-type "$TY1N" --priority "$PR1N" --assignee self --start-date 2026-12-10 --due-date 2026-12-20 --milestone "$MAN" --milestone "$MBN" --body "本文 A" --json`。続けて `A=$(jq -r .issueKey "$EV/create-a.stdout")`、`view a-0 "$A"` | 終了 0。標準出力は課題 object 1文書。件名、種別 `$TY1`、優先度 `$PR1`、担当者が自分（`.assignee.id == .createdUser.id`）、開始日・期限日、マイルストーン `$MA`、`$MB`、本文が指定どおり。`issue view --json` も同じ値。ユーザー object は3項目だけ | `jq -e --arg t "$TAG A" --argjson ty $TY1 --argjson pr $PR1 --argjson ms "[$MA,$MB]" '.summary==$t and .issueType.id==$ty and .priority.id==$pr and .assignee.id==.createdUser.id and .startDate[0:10]=="2026-12-10" and .dueDate[0:10]=="2026-12-20" and ([.milestone[].id]\|sort)==($ms\|sort) and .description=="本文 A" and (.assignee\|keys==["id","name","userId"])'` を create-a.stdout と a-0.stdout の両方に |
 | M2 作業ディレクトリ設定の既定値、フラグ（ID）の優先、複数のマイルストーン（ID） | `mkdir -p "$T/work/.backlog" && jq -n --arg p "$P" --arg ty "$TY1N" --arg pr "$PR1N" '{project:$p, issue:{create:{issueType:$ty, priority:$pr, assignee:"self"}}}' > "$T/work/.backlog/settings.json"`。`(cd "$T/work" && $R "$EV" create-b "$BL" issue create --title "$TAG B" --priority-id "$PR2" --milestone-id "$MA" --milestone-id "$MB" --json)`。`Bk=$(jq -r .issueKey "$EV/create-b.stdout")`、`view b-0 "$Bk"` | 終了 0。プロジェクトは設定の `project`。種別は設定の `$TY1`、担当者は設定の `self`（自分）、優先度はフラグの `$PR2`（設定の `$PR1N` を使わない）。マイルストーンは `$MA`、`$MB`。本文なしで作成でき、開始日・期限日なし | `jq -e --argjson ty $TY1 --argjson pr $PR2 --argjson ms "[$MA,$MB]" '.issueType.id==$ty and .priority.id==$pr and .assignee.id==.createdUser.id and ([.milestone[].id]\|sort)==($ms\|sort) and .startDate==null'` を create-b と b-0 に。`.issueKey` が `"$P-"` で始まる |
-| M3 種別・優先度なし | 設定のない `$T` で `(cd "$T" && $R "$EV" create-no-type "$BL" issue create -p "$P" --title "$TAG X" --json)` と、`--issue-type "$TY1N"` だけ付けたもの（`create-no-priority`） | 終了 2、`kind` が `input`、`write` が `not_performed`、message に種別（または優先度）。標準出力は空。課題は作られない | `jq -e '.error.kind=="input" and .error.write=="not_performed"'`、`.stdout` が0行 |
+| M3 種別なし（優先度なしは入力エラーにならず「中」で作る。Work Item #122 の節で確かめるので、ここでは実行しない） | 設定のない `$T` で `(cd "$T" && $R "$EV" create-no-type "$BL" issue create -p "$P" --title "$TAG X" --json)` | 終了 2、`kind` が `input`、`write` が `not_performed`、message に種別。標準出力は空。課題は作られない | `jq -e '.error.kind=="input" and .error.write=="not_performed"'`、`.stdout` が0行 |
 | M4 名前の誤り（作成） | `$R "$EV" create-bad-type "$BL" issue create -p "$P" --title "$TAG X" --issue-type nosuch-blverify --priority-id "$PR1" --json` | 終了 2、`kind` が `input`、`write` が `not_performed`、message に `--issue-type` と値 | 同上と `jq -r .error.message` |
 
 M3、M4 で課題が作られていないことは、run の終わりに `$TAG` を含む課題が A と B の2件だけであることで確かめる（検索 API の制限があるので1回だけ、作成から2分以上あけて実行する）: `$R "$EV" tag-count "$BL" issue list -p "$P" "wi4 $(echo "$TAG" | awk '{print $3}')" --status all --json` の `.total` が 2。キーワード検索に出るまでの遅れで 2 未満なら、30秒あけて最大3回まで再実行し record に書く。
@@ -993,7 +993,7 @@ L は作ったばかりなので課題一覧（更新日時の降順）の先頭
 | L5 `Esc` で同じ位置の一覧 | `hc keys "$TT" esc`、`l5a-back`。`hc keys "$TT" esc`、`l5b-esc-on-list` | l5a: 一覧の画面で `> ` が3行目（L3 の位置）、ページも同じ。l5b: 何も変わらない | 画面のテキスト |
 | L6 ページを跨いだ戻り | 総数が101件以上のとき: 5秒あけて `hc keys "$TT" n`、3秒後に `down enter`、3秒後に `l6a-page2-detail`、`esc`、`l6b-page2-back` | l6a: 2ページ目の2行目の課題の詳細。l6b: `ページ 2/N`、`> ` が2行目。`hc keys "$TT" p` で1ページ目に戻す（取得し直さない） | 画面。100件以下なら「未確認（ページが1つ）」と record に書く |
 | L7 プロジェクトのポップアップ | `hc keys "$TT" ctrl+p`、`l7a-popup`。`hc keys "$TT" esc`、`l7b-closed`。`hc keys "$TT" ctrl+p enter`、2秒後に `l7c-same-project` | l7a: ポップアップが開き、`> ` が表示中の `<名前> ($P)`。最下行に `Esc消す/閉じる`。l7b: 一覧の画面に戻る（選択位置は同じ）。l7c: 同じプロジェクトの確定で閉じるだけで、タイトルに `取得中` が出ず、選択位置が残る（取得し直さない）。開発用スペースにプロジェクトが2つ以上あれば、`ctrl+p down enter` で別のプロジェクトの一覧に切り替わり、ヘッダーのプロジェクトが変わることも見る（1つなら「未確認」と record に書く） | 画面のテキスト。切替の要求と古い応答の破棄は自動テスト `project_popup_switches_project_or_closes_for_the_shown_one`、`response_for_previous_project_is_discarded_after_switching` が保証する |
-| L8 一覧の画面からの作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `hc send "$TT" "$TAG 作成"`（種別がないので確認画面へ進まず、下の行に `種別を選んでください`）、`tab space tab space`（種別、優先度の先頭）、`enter`、`l8a-confirm`、`y`、3秒後に `l8b-result`、`esc`、`l8c-list` | l8b: `作成しました: <キー>`。l8c: 一覧の画面で、先頭が作った課題（取り直した） | 画面。`$R "$EV" view-created "$BL" issue view <キー> --json` の件名が `$TAG 作成` |
+| L8 一覧の画面からの作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `hc send "$TT" "$TAG 作成"`（種別と優先度は自動の初期値が入っているので、貼付けの後の Enter で確認画面へ進む。Work Item #122 以降）、`l8a-confirm`、`y`、3秒後に `l8b-result`、`esc`、`l8c-list` | l8b: `作成しました: <キー>`。l8c: 一覧の画面で、先頭が作った課題（取り直した） | 画面。`$R "$EV" view-created "$BL" issue view <キー> --json` の件名が `$TAG 作成` |
 | L9 一覧の画面での書込み | `$L` の行を選び（画面から数える）、`l9a-selected`。5秒あけて `u`、3秒後に `backspace`（件名の末尾 `L` を消す）、`hc send "$TT" "L1"`（確認画面へ）、`y`、3秒後に `l9b-updated`、`esc`、`l9c-list`。5秒あけて `$L` の行を選び直し、`a`、3秒後に `e`、`i`、`hc send "$TT" "wi29 一覧から追加"`、`esc`、`shift+g d d`、`shift+z shift+z`、`enter y`、3秒後に `l9d-commented`、`esc`、`l9e-list`。`$L` の行を選んで `enter`、3秒後に `l9f-opened` | l9b: `更新しました: $L`。l9c、l9e: 一覧の画面のまま、取り直した一覧（`$L` の件名が `$TAG L1`）。l9f: 詳細の画面に `$TAG L1` と、コメントの最新1件に `wi29 一覧から追加`（書込みの後に開いたので取り直した内容。古い表示が残らない） | 画面。`view l-9` の件名、`cl c9` の件数が 2（件名の更新の変更履歴と、追加したコメント） |
 | L10 詳細の画面での書込み | L9 の詳細の画面のまま、5秒あけて `u`、3秒後に `backspace`、`hc send "$TT" "2"`（件名を `$TAG L2` に）、`y`、3秒後に `l10a-updated`、`esc`、`l10b-detail` | l10b: 詳細の画面のまま、詳細の件名が `$TAG L2`（取り直した）。続けて5秒あけて `a`、本文 `wi29 詳細から追加`（L9 と同じ手順）、`enter y`、3秒後に `esc`、`l10c-detail`: コメントのパネルの最新1件が `wi29 詳細から追加`。続けて `tab`（コメント）、`e`、`e`、`shift+g o`、`hc send "$TT" "編集した行"`、`esc d d shift+z shift+z`、`enter y`、3秒後に `esc`、`l10d-edited`: 最新1件に `編集した行` が足されている。`esc`、`l10e-list`: 一覧の画面に戻り、`$L` の件名が `$TAG L2`（一覧も取り直した）。l10e: `> ` が `$L` の行（選択位置が残る） | 画面。`view l-10` の件名、`cl c10` の件数が 4（L9 の2件と、件名の更新の変更履歴、追加したコメント）、最新1件の本文が `wi29 詳細から追加\n編集した行\n`（Markdown のプロジェクトでは、画面では2行が1行に続けて出る） |
 | L11 検索 | 5秒あけて `hc keys "$TT" /`、`hc send "$TT" "wi29"`、4秒後に `l11a-result`。`hc keys "$TT" enter`、3秒後に `l11b-detail`、`esc` | l11a: 一覧の画面で、タイトルに `「wi29」`、L と L8 の課題（目印語 `wi29` の課題）。l11b: 選んだ課題の詳細の画面 | 画面 |
@@ -1169,7 +1169,7 @@ v() { jq -r ".items[$2].$3" "$EV/$1-json.stdout"; }
 ST1N=$(v status 0 name); ST2N=$(v status 1 name); ST2=$(v status 1 id)
 jq -r '.items[].name' "$EV/milestone-json.stdout" > "$EV/milestone-names.txt"   # Z3 で画面と照合する
 TAG="[bl-verify] wi32 $(date +%Y%m%d-%H%M%S)"
-mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"   # issue.create はない（種別などは空で始まる）
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"   # issue.create はない（種別は先頭、優先度は「中」（ID 3）で始まる。Work Item #122 以降）
 hc send "$TT" "stty size"   # 元の大きさを record に書く
 hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"
 ```
@@ -1179,7 +1179,7 @@ hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | Z1 検索の `Tab` の順 | 課題一覧が出たら `hc keys "$TT" /`、2秒後に `z1a-open`。`tab`、`z1b-all`。`space`、`z1c-all-on`。`space`（戻す）。`tab`、`z1d-status`。`tab`、`z1e-assignee`。`tab`、`z1f-milestone`。`tab`、`z1g-keyword`。`shift+tab`、`z1h-back-milestone`。`shift+tab shift+tab shift+tab`、`z1i-back-all`、`space`、`z1j-all-on-again`。`esc`、`z1k-closed` | z1a: ダイアログの幅が本文の領域の近くまで（枠の左右の空きが数桁）、上から `キーワード:`、`全プロジェクト: [ ]`、状態・担当者・マイルストーンの3列。最下行 `文字を入力`。z1b: どの一覧にも `>` がなく、最下行が ` Space 選択  Tab/Shift+Tab/Shift+英字 項目  Enter 検索 …`（全プロジェクト。Work Item #52 以降）。z1c: `全プロジェクト: [x]`。z1d/e/f: `>` が状態、担当者、マイルストーンの一覧の順に1つだけ出る。z1g: `>` がなく最下行 `文字を入力`（キーワードへ戻る）。z1h: `>` がマイルストーン。z1i/j: `>` がなく、`space` で `全プロジェクト: [x]`。z1k: 閉じて条件は変わらない（タイトルに `全プロジェクト` がない） | 画面のテキスト。`>` の列の位置で一覧を見分ける（`grep -n '││>'`。ダイアログの枠と一覧の枠の直後の `>`）。順は自動テスト `tui::state::tests::tab_follows_the_visible_order_in_search_create_and_update` も保証する |
-| Z2 作成のフォームの配置と `Tab`、作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `z2a-form`。`hc send "$TT" "$TAG 作成"`（種別がないので確認画面へ進まず、下の行に `種別を選んでください`）、`z2b-summary`。`tab`、`z2c-type`、`space`。`tab`、`z2d-priority`、`space`。`tab`、`z2e-assignee`。`tab`、`z2f-milestone`、`space`。`tab`、`2 0 2 6 - 1 2 - 1 0` を1文字ずつ `hc keys`、`tab`、`2 0 2 6 - 1 2 - 2 0` を同じく、`z2g-dates`。`tab`、`z2h-body`。`shift+tab shift+tab shift+tab`、`z2i-back-milestone`。`enter`、`z2j-confirm`。`y`、3秒後に `z2k-result`、`esc`、`z2l-list` | z2a: 枠のタイトル `課題の作成 $P`、上から `件名*:`、候補の上段（` 種別* `、` 優先度* `、` 担当者 ` の3列）、下段（` マイルストーン ` が1つで3列分の幅）、`開始日:` と `期限日:` の1行、`本文: なし`、2行のメッセージ欄。25行で崩れない。z2c/d/e: `>` が種別、優先度、担当者の順。z2f: `>` が下段のマイルストーン。z2g: `開始日: 2026-12-10`、`期限日: 2026-12-20`（日付の行に入る）。z2h: 最下行 `e editor で編集`。z2i: `>` がマイルストーン。z2j: 確認画面（`種別: <先頭>  優先度: <先頭>`、マイルストーン、`y で送信`）。z2k: `作成しました: <キー>`。z2l: 一覧の先頭がその課題 | 画面のテキスト。作ったキーを `Z` とし、`$R "$EV" view-z0 "$BL" issue view "$Z" --json` の件名が `$TAG 作成`、マイルストーンが先頭の1つ |
+| Z2 作成のフォームの配置と `Tab`、作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `z2a-form`。`hc send "$TT" "$TAG 作成"`（貼付けの後の Enter で確認画面へ進む）、`z2b-confirm-from-enter`、`n`（入力へ戻る）。`tab`、`z2c-type`。`tab`、`z2d-priority`（種別と優先度は初期値のまま。`space` を押すと外れる）。`tab`、`z2e-assignee`。`tab`、`z2f-milestone`、`space`。`tab`、`2 0 2 6 - 1 2 - 1 0` を1文字ずつ `hc keys`、`tab`、`2 0 2 6 - 1 2 - 2 0` を同じく、`z2g-dates`。`tab`、`z2h-body`。`shift+tab shift+tab shift+tab`、`z2i-back-milestone`。`enter`、`z2j-confirm`。`y`、3秒後に `z2k-result`、`esc`、`z2l-list` | z2a: 枠のタイトル `課題の作成 $P`、上から `件名*:`、候補の上段（` 種別* `、` 優先度* `、` 担当者 ` の3列）、下段（` マイルストーン ` が1つで3列分の幅）、`開始日:` と `期限日:` の1行、`本文: なし`、2行のメッセージ欄。種別の先頭と優先度「中」（ID 3）が `[x]`（Work Item #122 以降）。25行で崩れない。z2b: 確認画面（`y で送信`。まだ送らない）。z2c/d/e: `>` が種別、優先度、担当者の順。z2f: `>` が下段のマイルストーン。z2g: `開始日: 2026-12-10`、`期限日: 2026-12-20`（日付の行に入る）。z2h: 最下行 `e editor で編集`。z2i: `>` がマイルストーン。z2j: 確認画面（`種別: <先頭>  優先度: <ID 3 の名前>`、マイルストーン、`y で送信`）。z2k: `作成しました: <キー>`。z2l: 一覧の先頭がその課題 | 画面のテキスト。作ったキーを `Z` とし、`$R "$EV" view-z0 "$BL" issue view "$Z" --json` の件名が `$TAG 作成`、マイルストーンが先頭の1つ |
 | Z3 更新のフォームの配置と `Tab`、更新 | `> ` が `$Z` の行であることを `z3a-selected` で確かめ、5秒あけて `u`、3秒後に `z3b-form`。`tab` ごとに画面を読む: `z3c-type`、`z3d-priority`、`z3e-status`（ここで `j space`。`$ST2N` を選ぶ）、`z3f-resolution`、`z3g-assignee`、`z3h-milestone`、`z3i-start`、`z3j-due`、`z3k-body`。`shift+tab` を4回、`z3l-back-assignee`。`enter`、`z3m-confirm`、`y`、3秒後に `z3n-result`、`esc` | z3b: 枠のタイトル `課題の更新 $Z`。上段のタイトル行に ` 種別* `、` 優先度* `、` 状態* ` が左から、下段に ` 完了理由 `、` 担当者 `、` マイルストーン ` が左から。マイルストーンの一覧に milestone-names.txt の名前が切れずに出る（`[x] <先頭の名前>` を含む）。`開始日:`/`期限日:` の行と `本文:` の行が候補の下。z3c〜z3h: `>` が 種別 → 優先度 → 状態 → 完了理由 → 担当者 → マイルストーン の順に1つだけ出る（上段の左から右、続いて下段の左から右）。z3i/j: `>` がなく最下行 `文字を入力`。z3k: 最下行 `e editor で編集`。z3l: `>` が担当者。z3m: 変更の行は `状態: $ST1N -> $ST2N` の1行だけ。z3n: `更新しました: $Z` | 画面のテキスト。`while IFS= read -r m; do grep -qF "$m" z3b-form.screen \|\| echo "MISSING $m"; done < milestone-names.txt` が何も出さない。`$R "$EV" view-z1 "$BL" issue view "$Z" --json` の `.status.id` が `$ST2` で、件名・マイルストーンは view-z0 と同じ |
 | Z4 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\"; stty rows <元> cols <元>"`、`z4-after-q` | `bl exit=0` | 画面 |
 | Z5 日本語 IME（ユーザー） | ユーザーが自分の端末で `bl` を起動し、`/` のキーワードと `c` の件名に日本語 IME で文字を変換して確定の Enter を押す | 確定の Enter で検索も確認画面も走らず、確定した文字が入る。次の Enter で1回だけ走る | ユーザーの目視。Agent の確認で代替しない |
@@ -2917,9 +2917,9 @@ children_total() { "$A" children "$1" | jq '[.[] | 1 + (.childIssueSummary.total
 # select_row <期待の名前> <キー>: 親子のタブのカーソルを、期待（family の出力）の中の <キー> の行へ動かす（開き直した直後は開いている課題の行にある）
 select_row() { n=$(grep -v '^tab' "$EV/$1.expect" | grep -n " $2\$" | cut -d: -f1); o=$(grep -v '^tab' "$EV/$1.expect" | grep -n ' ● ' | cut -d: -f1)
   d=$((n-o)); k=down; [ "$d" -lt 0 ] && { k=up; d=$((-d)); }; i=0; while [ "$i" -lt "$d" ]; do hc keys "$TT" "$k" >/dev/null; i=$((i+1)); done; sleep 1; }
-# add_child <ケース> <件名の末尾>: a でフォームを開き、件名・種別と優先度（先頭）を入れて確認し、y で送る。作ったキーを echo（hc の出力は捨てる。戻り値に混ざるため）
+# add_child <ケース> <件名の末尾>: a でフォームを開き、件名を入れて確認し（種別と優先度は自動の初期値。hc send の Enter で確認画面へ進む）、y で送る。作ったキーを echo（hc の出力は捨てる。戻り値に混ざるため）
 add_child() { hc keys "$TT" a >/dev/null; sleep 3; "$S" "$EV" "$1-form" "$TT" >/dev/null
-  hc send "$TT" "$TAG $2" >/dev/null; sleep 1; hc keys "$TT" tab space tab space >/dev/null; sleep 1; hc keys "$TT" enter >/dev/null; sleep 1; "$S" "$EV" "$1-confirm" "$TT" >/dev/null
+  hc send "$TT" "$TAG $2" >/dev/null; sleep 1; "$S" "$EV" "$1-confirm" "$TT" >/dev/null
   hc keys "$TT" y >/dev/null; sleep 4; "$S" "$EV" "$1-result" "$TT" >/dev/null
   perl -Mutf8 -CSD -ne 'print "$1\n" if /作成しました: (\S+)/' "$EV/$1-result.screen" | head -1; }
 ```
@@ -3061,7 +3061,7 @@ dd if=/dev/zero of="$F/over.bin" bs=1 count=0 seek=52428801 2>/dev/null     # �
 dd if=/dev/urandom of="$F/large.bin" bs=1048576 count=40 2>/dev/null
 # check <ケース名> <jq の条件> [jq の引数...]: 標準出力の JSON が条件を満たし、終了 0 なら ok
 check() {
-  c=$1 q=$2; shift 2
+  local c=$1 q=$2; shift 2
   if [ "$(cat "$EV/$c.exit")" = 0 ] && jq -e "$@" "$q" "$EV/$c.stdout" > /dev/null; then echo "ok $c"; else echo "NG $c"; fi | tee -a "$EV/checks.txt"
 }
 # rejected <ケース名>: 入力エラー（終了 2、kind が input、未実施、標準出力は空）なら ok
@@ -3329,7 +3329,7 @@ jq --arg e "$T/ed.sh" '. + {editor:[$e]}' "$T/xdg/backlog/config.json" > "$T/c.j
 mark() { echo "$1 $2" | tee -a "$EV/checks.txt"; }
 # see <ケース名> <文字>...: 全部の文字が画面に出るまで（最大 15 秒）待って画面を保存する。出れば ok
 see() {
-  n=$1; shift
+  local n=$1 i w miss; shift   # subshell にしない（NG のとき、下で呼出し元の hc を置き換える）
   for i in $(seq 30); do
     sleep 0.5; "$S" "$EV" "$n" "$TT" > /dev/null; miss=""
     for w in "$@"; do grep -qF -- "$w" "$EV/$n.screen" || miss=$w; done
@@ -3775,7 +3775,7 @@ ids() { img "$1" "$2" | sed 's/.*id=//' | sort -u; }
 first_row() { img "$1" comment | head -1 | cut -d' ' -f1; }
 # wait_img <画面> body|comment: 画像の行が出るまで（最大 15 秒）待って画面を保存する
 wait_img() { for i in $(seq 30); do sleep 0.5; "$S" "$EV" "$1" "$TT" > /dev/null; [ -n "$(img "$1" "$2")" ] && return; done; return 1; }
-ok() { n=$1; shift; if "$@"; then mark ok "$n"; else mark NG "$n"; fi; }
+ok() { local n=$1; shift; if "$@"; then mark ok "$n"; else mark NG "$n"; fi; }
 # go_comment <位置>: コメントのフォーカスで、`P` で最古へ移ってから n で古い方から <位置> 件目へ移る
 go_comment() { hc keys "$TT" shift+p; i=1; while [ "$i" -lt "$1" ]; do hc keys "$TT" n; i=$((i+1)); done; }
 start() { setcfg ".images=\"$1\" | .editor=[\"true\"]"; hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"; see "$2" "課題 $P  ページ 1/" "?ヘルプ"; }
@@ -4686,3 +4686,120 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 画面の比較（`same`）は、同じ位置なら画面が 1 文字も違わないことを見る。実行中に他の人が課題やコメントを変えると合わないので、原因を確かめてから新しい run で最初から行う。
 - `see` が NG になると、その後の `hc` は何も送らない。
 - 自動テストが担う保証（`src/tui/state.rs`）: ページの `N`/`P`（離れたページをその 1 ページだけ取得する、訪問済みなら取得しない、端・取得中では何もしない。`upper_n_and_p_go_to_the_last_and_first_page_without_fetching_between`。総ページ数が不明の間の `N`。`upper_n_does_nothing_while_the_page_count_is_unknown`）、コメントの `N`/`P` の取得のしかた（`moving_past_oldest_in_window_fetches_older_page_with_max_id`、`jumping_to_oldest_outside_window_fetches_only_the_oldest_page`、`comment_count_is_fetched_when_the_window_is_replaced_and_kept_when_extended`）、詳細とコメントのスクロールで取得しないこと（`detail_and_comments_scroll_by_10_lines_and_to_both_ends`）、知らせの 2 文が 100 桁に収まること（`src/tui/view.rs` の `other_project_notices_fit_in_100_columns`）。
+
+## Work Item #122: 課題の作成で補う種別と優先度の既定値
+
+- 担当: 全ケース Agent（Worker が実行し、Root が自分で再実行して照合する）。ユーザーは最終受入だけ。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで 100×25 で起動する。`bl-cli issue create`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（開発用スペース。`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに種別が 1 つ以上、優先度に ID 3 とそれ以外がある（なければ BLOCKED）。種別が 1 つだけなら、先頭以外の種別の確認だけを BLOCKED と record に書く（種別を作らない）。
+- 書込み: 1 回の run で課題を 3 件だけ作る（B3、C1、C2。件名の先頭は `[bl-verify] wi122 <日時>`）。ほかの書込みはしない。課題は残る。C3 は入力エラーで送らない。
+- 課題の検索 API の回数の制限と 429 の扱いは Work Item #6 の節と同じ。
+- 動作（README の「作業ディレクトリの設定」、設計書「設定」）: `issue.create` に指定がない項目だけを補う。`bl` の作成のフォームは、種別が候補の先頭、優先度が「中」（ID 3）を選んだ状態で開き、これは変更に数えない。`bl-cli issue create` は優先度だけを「中」にし、種別がなければ入力エラー。設定の値を優先し、設定の名前の誤りは補わずにエラーを出してその項目を空にする。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し（`P` と `work` の設定は下で作る）、Work Item #97 の節の「準備」の関数 `check` と `rejected` の定義、Work Item #99 の節の「準備」の関数 `mark`・`see`・`lacks` の定義、Work Item #102 の節の「準備」の関数 `ok` と `quit` の定義を行う。続けて:
+
+```sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '.items[0].projectKey // empty' "$EV/project-list.stdout")
+$R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json
+$R "$EV" priority-json "$BL" priority list --json
+TY1=$(jq -r '.items[0].id // empty' "$EV/issue-type-json.stdout"); TY1N=$(jq -r '.items[0].name // empty' "$EV/issue-type-json.stdout")
+PR3N=$(jq -r '.items[] | select(.id==3).name' "$EV/priority-json.stdout")
+PRX=$(jq -r '[.items[] | select(.id!=3)][0].id // empty' "$EV/priority-json.stdout"); PRXN=$(jq -r '[.items[] | select(.id!=3)][0].name // empty' "$EV/priority-json.stdout")
+[ -n "$P" ] && [ -n "$TY1" ] && [ -n "$PR3N" ] && [ -n "$PRX" ] || echo BLOCKED
+# 設定で指定する種別。2 番目がなければ先頭で代え、先頭以外の種別の確認は BLOCKED と record に書く
+TYS=$(jq -r '(.items[1] // .items[0]).id' "$EV/issue-type-json.stdout"); TYSN=$(jq -r '(.items[1] // .items[0]).name' "$EV/issue-type-json.stdout")
+[ "$TYS" != "$TY1" ] || echo "BLOCKED: 先頭以外の種別"
+mkdir -p "$T/work/.backlog" "$T/work-set/.backlog" "$T/work-bad/.backlog"
+jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+jq -n --arg p "$P" --arg t "$TYSN" --arg r "$PRXN" '{project:$p, issue:{create:{issueType:$t, priority:$r}}}' > "$T/work-set/.backlog/settings.json"
+jq -n --arg p "$P" '{project:$p, issue:{create:{issueType:"nosuch-blverify"}}}' > "$T/work-bad/.backlog/settings.json"
+total() { "$BL" issue list -p "$P" --status all --limit 1 --json | jq .total; }
+BEFORE=$(total)
+TAG="[bl-verify] wi122 $(date +%Y%m%d-%H%M%S)"
+echo "P=$P TY1=$TY1 TYS=$TYS PRX=$PRX BEFORE=$BEFORE TAG=$TAG" | tee "$EV/data.txt"
+# checked <画面> <名前>...: 画面の [x] の候補が、挙げた名前だけ（過不足なし）なら ok
+checked() {
+  local n=$1; shift
+  grep -o '\[x\] [^│]*' "$EV/$n.screen" | sed 's/^\[x\] //; s/ *$//' | sort > "$EV/$n.checked"
+  ok "$n-checked" test "$(cat "$EV/$n.checked")" = "$(printf '%s\n' "$@" | sort)"
+}
+# start_in <画面> <作業ディレクトリ>: bl を起動し、課題一覧が出るまで待つ
+start_in() { hc send "$TT" "clear; cd $T/$2 && stty rows 25 cols 100 && $BLT"; see "$1" "課題 $P  ページ 1/" "?ヘルプ"; }
+# closed <画面>: Esc を押し、破棄の確認なしで課題一覧へ戻れば ok
+closed() { hc keys "$TT" esc; see "$1" "課題 $P  ページ 1/" "?ヘルプ"; lacks "$1" "入力を破棄しますか？"; lacks "$1" "課題の作成 $P"; }
+hc send "$TT" "clear; stty size"; sleep 1; "$S" "$EV" size "$TT"     # 元の大きさ。後で戻すので record に書く
+[ "$(hc get "$TT" | jq .cols)" -ge 100 ] || { HA do pane.zoom --pane "$PANE"; sleep 1; }   # 100 桁未満なら自分の pane だけを広げる
+hc get "$TT" | jq -c '{cols, rows}' | tee "$EV/size.txt"             # cols が 100 未満か rows が 25 未満なら BLOCKED
+```
+
+### B. `bl` の作成のフォーム
+
+```sh
+# B1・B2: issue.create なし。初期値と、変更なしの Esc
+start_in b0-list work
+hc keys "$TT" c; see b1-form "課題の作成 $P" "[x] $TY1N" "[x] $PR3N"; checked b1-form "$TY1N" "$PR3N"
+closed b2-closed
+# B3: 件名だけ入れて作成（hc send の Enter で確認画面へ進む）
+hc keys "$TT" c; see b3-form "課題の作成 $P" "[x] $TY1N" "[x] $PR3N"
+hc send "$TT" "$TAG B3"; see b3-confirm "課題の作成の確認 $P" "$TAG B3" "種別: $TY1N  優先度: $PR3N" "y で送信"
+hc keys "$TT" y; see b3-result "作成しました: "
+B3=$(sed -n 's/.*作成しました: \([A-Z0-9_]*-[0-9]*\).*/\1/p' "$EV/b3-result.screen"); echo "B3=$B3" | tee -a "$EV/data.txt"   # 空なら止まる（同じ作成を繰り返さない）
+hc keys "$TT" esc; see b3-list "課題 $P  ページ 1/" "?ヘルプ"
+$R "$EV" b3-view "$BL" issue view "$B3" --json
+check b3-view '.summary==$s and .issueType.id==$t and .priority.id==3 and .assignee==null' --arg s "$TAG B3" --argjson t "$TY1"
+quit b3-quit
+# B4: 設定の値（先頭以外の種別、「中」以外の優先度）が優先
+start_in b4-list work-set
+hc keys "$TT" c; see b4-form "課題の作成 $P" "[x] $TYSN" "[x] $PRXN"; checked b4-form "$TYSN" "$PRXN"
+closed b4-closed; quit b4-quit
+# B5: 種別の名前の誤り。種別は空、設定がない優先度は「中」
+start_in b5-list work-bad
+hc keys "$TT" c; see b5-form "課題の作成 $P" "[x] $PR3N" '入力エラー: issue.create.issueType の "nosuch-blverify" に完全一致する種別がありません'; checked b5-form "$PR3N"
+closed b5-closed; quit b5-quit
+```
+
+### C. `bl-cli issue create`
+
+```sh
+create() { local d=$1 c=$2; shift 2; (cd "$T/$d" && "$R" "$EV" "$c" "$BL" issue create --json --title "$TAG $c" "$@"); }
+create work c1-type-only --issue-type "$TY1N"
+check c1-type-only '.issueType.id==$t and .priority.id==3' --argjson t "$TY1"
+create work-set c2-settings
+check c2-settings '.issueType.id==$t and .priority.id==$r' --argjson t "$TYS" --argjson r "$PRX"
+create work c3-no-type; rejected c3-no-type
+ok c3-message jq -e '.error.message | startswith("種別が指定されていません。")' "$EV/c3-no-type.stderr"
+AFTER=$(total); echo "AFTER=$AFTER C1=$(jq -r .issueKey "$EV/c1-type-only.stdout") C2=$(jq -r .issueKey "$EV/c2-settings.stdout")" | tee -a "$EV/data.txt"
+ok total test "$AFTER" -eq $((BEFORE + 3))
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+| ケース | 確かめること |
+| --- | --- |
+| B1 | `issue.create` なしで、種別の一番上（一覧の応答の先頭）と優先度「中」だけが `[x]` |
+| B2 | 開いてすぐの `Esc` は、破棄の確認なしで閉じる |
+| B3 | 件名を入れて `Enter` で確認画面へ進み、種別と「中」が出る。その値で課題ができる |
+| B4 | `issue.create` の種別と優先度だけが `[x]`。自動の値は入らない |
+| B5 | 種別はどれも `[ ]` で、設定のキーを示すエラーが出る。優先度は「中」 |
+| C1 | 種別だけの指定で終了 0、優先度の ID が 3 |
+| C2 | 設定の種別と「中」以外の優先度で終了 0 |
+| C3 | 種別がなければ終了 2、`kind` が `input`、`write` が `not_performed`。課題の総数は B3・C1・C2 の 3 件しか増えない |
+
+`checks.txt` は 31 行で全部 `ok`。`b1-form`・`b4-form`・`b5-form` の画面は、`[x]` が種別と優先度の枠の中にあり、枠と案内が崩れていないことも見る。
+
+### 後始末
+
+`hc send "$TT" "stty rows <元の行> cols <元の桁>"` の後、Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`*.checked`、`checks.txt`、`data.txt`、`size.txt`、`project-list.*`、`issue-type-json.*`、`priority-json.*`、`b3-view.*`、`c1-*`・`c2-*`・`c3-*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、作った課題キー（B3、C1、C2）と件数、各ケースの期待と観測、429 の有無、BLOCKED と未確認の範囲を書く。
+
+### 注意
+
+- `see` が NG になると、その後の `hc` は何も送らない。B の途中で NG になったら C へ進まず、原因を直して新しい run で最初から行う（前の run で作った課題の件数も record に書く）。
+- 書込みが失敗か結果不明なら、再送せずに止まり、一覧で確かめる。
+- 総数の比較は、実行中に他の人が課題を作ると合わない。そのときは `"$BL" issue list -p "$P" --status all --limit 100 --json` の件名に `$TAG` を含む課題が 3 件であることで見る。
+- 自動テストが担う保証（`src/tui/state.rs` の `create_options_resolve_workdir_defaults_by_exact_name`）: 片方だけ設定があるときにもう片方だけを補う、優先度の名前の誤りを補わない、種別の一覧が空か優先度に ID 3 がなければその項目は空。フラグが設定より優先されることは Work Item #4 の節の M2。`bl-cli` が優先度を補うときに優先度の一覧を取得しないことは、画面と出力では観測できないので `src/bin/bl-cli.rs` の `run_create` のコードで見る。

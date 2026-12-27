@@ -605,7 +605,7 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
     }
 }
 
-/// 作成のフォームの候補と、作業ディレクトリの設定 `issue.create` の初期値。課題の検索 API は使わない。
+/// 作成のフォームの候補と、作業ディレクトリの設定 `issue.create` の初期値（設定がない種別と優先度は自動の値）。課題の検索 API は使わない。
 fn fetch_create_options(
     client: &Client,
     project_id: u64,
