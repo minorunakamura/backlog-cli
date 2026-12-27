@@ -166,7 +166,7 @@ pub fn add_child_refusal(
 ) -> Option<&'static str> {
     if row_project_key != list_project.key {
         return Some(
-            "プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してください",
+            "プロジェクトが違うので子課題を追加できません。Ctrl+P で切り替え後、課題を開いて追加してください",
         );
     }
     if !list_project.subtasking_enabled {
@@ -1546,26 +1546,27 @@ const CTRL_C_HELP: HelpKey = HelpKey {
     description: "終了する",
 };
 
+const CTRL_P_HELP: HelpKey = HelpKey {
+    code: KeyCode::Char('p'),
+    modifiers: KeyModifiers::CONTROL,
+    key: "Ctrl+P",
+    description: "プロジェクトのポップアップを開く",
+};
+
 /// 課題一覧の画面のヘルプ。README のキー表と内容を合わせる。
 pub const ISSUE_LIST_HELP: &[HelpKey] = &[
-    help_key(
-        KeyCode::PageDown,
-        "PageDown（Ctrl+F）",
-        "見えている行数ぶん下へ",
-    ),
-    help_key(
-        KeyCode::PageUp,
-        "PageUp（Ctrl+B）",
-        "見えている行数ぶん上へ",
-    ),
+    help_key(KeyCode::PageDown, "PageDown（J）", "見えている行数ぶん下へ"),
+    help_key(KeyCode::PageUp, "PageUp（K）", "見えている行数ぶん上へ"),
     help_key(KeyCode::Home, "Home（g）", "ページの先頭の行へ"),
     help_key(KeyCode::End, "End（G）", "ページの末尾の行へ"),
     help_key(KeyCode::Right, "→（n）", "次のページへ"),
     help_key(KeyCode::Left, "←（p）", "前のページへ"),
+    help_key(KeyCode::Char('N'), "N", "最後のページへ"),
+    help_key(KeyCode::Char('P'), "P", "最初のページへ"),
     help_key(KeyCode::Enter, "Enter", "選択中の課題の詳細の画面へ"),
     help_key(KeyCode::Char(']'), "]", "右端の2列を次の組に切り替える"),
     help_key(KeyCode::Char('['), "[", "右端の2列を前の組に切り替える"),
-    help_key(KeyCode::Char('P'), "P", "プロジェクトのポップアップを開く"),
+    CTRL_P_HELP,
     help_key(KeyCode::Char('/'), "/", "検索のダイアログを開く"),
     help_key(KeyCode::Char('c'), "c", "課題の作成のフォームを開く"),
     help_key(
@@ -1620,7 +1621,7 @@ pub const DETAIL_COMMON_HELP: &[HelpKey] = &[
         "リンクからたどる前の課題へ戻る",
     ),
     help_key(KeyCode::Esc, "Esc", "課題一覧の画面へ戻る"),
-    help_key(KeyCode::Char('P'), "P", "プロジェクトのポップアップを開く"),
+    CTRL_P_HELP,
     help_key(KeyCode::Char('/'), "/", "検索のダイアログを開く"),
     help_key(KeyCode::Char('c'), "c", "課題の作成のフォームを開く"),
     help_key(
@@ -1652,18 +1653,22 @@ pub const DETAIL_COMMON_HELP: &[HelpKey] = &[
 
 /// 詳細の画面の、詳細のフォーカスだけのキーのヘルプ。
 pub const DETAIL_FOCUS_HELP: &[HelpKey] = &[
-    help_key(KeyCode::PageUp, "PageUp", "10行上へスクロールする"),
-    help_key(KeyCode::PageDown, "PageDown", "10行下へスクロールする"),
+    help_key(KeyCode::PageUp, "PageUp（K）", "10行上へスクロールする"),
+    help_key(KeyCode::PageDown, "PageDown（J）", "10行下へスクロールする"),
+    help_key(KeyCode::Home, "Home（g）", "本文の一番上へ"),
+    help_key(KeyCode::End, "End（G）", "本文の一番下へ"),
 ];
 
 /// 詳細の画面の、コメントのフォーカスだけのキーのヘルプ。
 pub const COMMENTS_FOCUS_HELP: &[HelpKey] = &[
-    help_key(KeyCode::PageUp, "PageUp", "10行上へスクロールする"),
-    help_key(KeyCode::PageDown, "PageDown", "10行下へスクロールする"),
+    help_key(KeyCode::PageUp, "PageUp（K）", "10行上へスクロールする"),
+    help_key(KeyCode::PageDown, "PageDown（J）", "10行下へスクロールする"),
+    help_key(KeyCode::Home, "Home（g）", "コメントの一番上へ"),
+    help_key(KeyCode::End, "End（G）", "コメントの一番下へ"),
     help_key(KeyCode::Left, "←（p）", "ひとつ古いコメントへ"),
     help_key(KeyCode::Right, "→（n）", "ひとつ新しいコメントへ"),
-    help_key(KeyCode::Home, "Home（g）", "最古のコメントへ"),
-    help_key(KeyCode::End, "End（G）", "最新のコメントへ"),
+    help_key(KeyCode::Char('P'), "P", "最古のコメントへ"),
+    help_key(KeyCode::Char('N'), "N", "最新のコメントへ"),
     help_key(
         KeyCode::Char('e'),
         "e",
@@ -2917,21 +2922,11 @@ impl State {
         if self.focus == Focus::Projects {
             return self.on_projects_key(key);
         }
-        if control && self.focus == Focus::Issues {
+        if control {
             return match key.code {
-                KeyCode::Char('f') => {
-                    self.notice = None;
-                    self.move_issue_page(1)
-                }
-                KeyCode::Char('b') => {
-                    self.notice = None;
-                    self.move_issue_page(-1)
-                }
+                KeyCode::Char('p') => self.open_project_popup(),
                 _ => Vec::new(),
             };
-        }
-        if control {
-            return Vec::new();
         }
         self.notice = None;
         match key.code {
@@ -2969,16 +2964,6 @@ impl State {
             KeyCode::Char('l') if self.focus.on_detail_screen() => self.open_links(),
             KeyCode::Char('t') if self.focus.on_detail_screen() => self.open_checklist(),
             KeyCode::Backspace if self.focus.on_detail_screen() => self.go_back(),
-            // 開くたびに検索の欄を空にし、プロジェクトの一覧を取得し直す。詳細の画面からも開ける。
-            KeyCode::Char('P') => {
-                self.project_filter = Input::default();
-                self.projects_return = Some(self.focus).filter(|f| f.on_detail_screen());
-                if let Some(index) = self.popup_project_index() {
-                    self.project_cursor = index;
-                }
-                self.focus = Focus::Projects;
-                vec![self.fetch_projects()]
-            }
             KeyCode::Char(']') if self.focus == Focus::Issues => {
                 self.list_columns = self.list_columns.next(self.issue_list_width);
                 Vec::new()
@@ -2989,20 +2974,20 @@ impl State {
             }
             KeyCode::Down | KeyCode::Char('j') => self.move_cursor(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_cursor(-1),
-            KeyCode::PageDown if self.focus.on_detail_screen() => {
+            KeyCode::PageDown | KeyCode::Char('J') if self.focus.on_detail_screen() => {
                 self.move_cursor(DETAIL_PAGE_LINES)
             }
-            KeyCode::PageUp if self.focus.on_detail_screen() => {
+            KeyCode::PageUp | KeyCode::Char('K') if self.focus.on_detail_screen() => {
                 self.move_cursor(-DETAIL_PAGE_LINES)
             }
-            KeyCode::PageDown if self.focus == Focus::Issues => self.move_issue_page(1),
-            KeyCode::PageUp if self.focus == Focus::Issues => self.move_issue_page(-1),
-            KeyCode::Home | KeyCode::Char('g') if self.focus == Focus::Issues => {
-                self.move_cursor(isize::MIN)
+            KeyCode::PageDown | KeyCode::Char('J') if self.focus == Focus::Issues => {
+                self.move_issue_page(1)
             }
-            KeyCode::End | KeyCode::Char('G') if self.focus == Focus::Issues => {
-                self.move_cursor(isize::MAX)
+            KeyCode::PageUp | KeyCode::Char('K') if self.focus == Focus::Issues => {
+                self.move_issue_page(-1)
             }
+            KeyCode::Home | KeyCode::Char('g') => self.move_cursor(isize::MIN),
+            KeyCode::End | KeyCode::Char('G') => self.move_cursor(isize::MAX),
             KeyCode::Char('/') => self.open_search(),
             KeyCode::Char('c') => self.open_create(),
             KeyCode::Char('u') => self.open_update(),
@@ -3033,25 +3018,37 @@ impl State {
             }
             KeyCode::Enter if self.focus == Focus::Issues => self.open_selected_issue(),
             KeyCode::Right | KeyCode::Char('n') if self.focus == Focus::Issues => {
-                self.go_to_page(1)
+                self.go_to_page(|list| list.page.checked_add(1))
             }
             KeyCode::Left | KeyCode::Char('p') if self.focus == Focus::Issues => {
-                self.go_to_page(-1)
+                self.go_to_page(|list| list.page.checked_sub(1))
             }
+            KeyCode::Char('N') if self.focus == Focus::Issues => {
+                self.go_to_page(|list| list.page_count().map(|count| count - 1))
+            }
+            KeyCode::Char('P') if self.focus == Focus::Issues => self.go_to_page(|_| Some(0)),
             KeyCode::Left | KeyCode::Char('p') if self.focus == Focus::Comments => {
                 self.go_to_older_comment()
             }
             KeyCode::Right | KeyCode::Char('n') if self.focus == Focus::Comments => {
                 self.go_to_newer_comment()
             }
-            KeyCode::Home | KeyCode::Char('g') if self.focus == Focus::Comments => {
-                self.go_to_oldest_comment()
-            }
-            KeyCode::End | KeyCode::Char('G') if self.focus == Focus::Comments => {
-                self.go_to_newest_comment()
-            }
+            KeyCode::Char('P') if self.focus == Focus::Comments => self.go_to_oldest_comment(),
+            KeyCode::Char('N') if self.focus == Focus::Comments => self.go_to_newest_comment(),
             _ => Vec::new(),
         }
+    }
+
+    /// プロジェクトのポップアップを開く。開くたびに検索の欄を空にし、プロジェクトの一覧を取得し直す。詳細の画面からも開ける。
+    fn open_project_popup(&mut self) -> Vec<Effect> {
+        self.notice = None;
+        self.project_filter = Input::default();
+        self.projects_return = Some(self.focus).filter(|f| f.on_detail_screen());
+        if let Some(index) = self.popup_project_index() {
+            self.project_cursor = index;
+        }
+        self.focus = Focus::Projects;
+        vec![self.fetch_projects()]
     }
 
     /// プロジェクトのポップアップのキー。文字のキーはすべて検索の欄の入力になる。
@@ -3304,7 +3301,7 @@ impl State {
                 .is_some_and(|(key, _)| key != project.key)
         {
             self.notice = Some(
-                "プロジェクトが違うので作成できません。P でプロジェクトを切り替え後、c で作成してください"
+                "プロジェクトが違うので作成できません。Ctrl+P でプロジェクトを切り替え後、c で作成してください"
                     .to_string(),
             );
             return Vec::new();
@@ -4985,7 +4982,8 @@ impl State {
         }]
     }
 
-    fn go_to_page(&mut self, delta: i64) -> Vec<Effect> {
+    /// `destination` が返すページへ移る。行き先がない、表示中のページのまま、取得中なら何もしない。
+    fn go_to_page(&mut self, destination: impl FnOnce(&IssueList) -> Option<u64>) -> Vec<Effect> {
         let Some(list) = self.issue_list.as_mut() else {
             return Vec::new();
         };
@@ -4995,7 +4993,7 @@ impl State {
         if list.pending.is_some() {
             return Vec::new();
         }
-        let Some(page) = list.page.checked_add_signed(delta) else {
+        let Some(page) = destination(list).filter(|page| *page != list.page) else {
             return Vec::new();
         };
         if list.page_count().is_some_and(|count| page >= count) {
@@ -5519,7 +5517,7 @@ mod tests {
         let old = target_of(&open_selected(&mut state));
 
         // 応答が届く前に、ポップアップで別のプロジェクトへ切り替える。
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(key(KeyCode::Down));
         let new = target_of(&open_selected(&mut state));
 
@@ -5761,21 +5759,24 @@ mod tests {
     #[test]
     fn project_popup_switches_project_or_closes_for_the_shown_one() {
         let mut state = with_issue_list();
-        // P でポップアップを開くと、表示中のプロジェクトに合わせて開く。Esc で閉じる。
+        // Ctrl+P でポップアップを開くと、表示中のプロジェクトに合わせて開く。Esc で閉じる。
         assert!(matches!(
-            state.update(char_key('P')).as_slice(),
+            state.update(ctrl_key('p')).as_slice(),
             [Effect::FetchProjects { .. }]
         ));
         assert_eq!((state.focus, state.project_cursor), (Focus::Projects, 0));
         assert_eq!(state.update(key(KeyCode::Esc)), Vec::new());
         assert_eq!(state.focus, Focus::Issues);
+        // P では開かない。
+        assert_eq!(state.update(char_key('P')), Vec::new());
+        assert_eq!(state.focus, Focus::Issues);
         // 表示中のプロジェクトを確定しても、取得し直さずに閉じる。
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
         assert_eq!(state.focus, Focus::Issues);
         assert_eq!(shown_keys(&state)[0], "P0-0");
         // 別のプロジェクトを確定すると、その課題一覧を取得する。
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(key(KeyCode::Down));
         let effects = state.update(key(KeyCode::Enter));
         let [Effect::ResolveProject { project, .. }] = effects.as_slice() else {
@@ -5783,10 +5784,10 @@ mod tests {
         };
         assert_eq!(project, "BBB");
         assert_eq!(state.focus, Focus::Issues);
-        // 詳細の画面でも P で開く（課題一覧のプロジェクトの課題なら、カーソルはそのプロジェクト）。
+        // 詳細の画面でも Ctrl+P で開く（課題一覧のプロジェクトの課題なら、カーソルはそのプロジェクト）。
         let mut state = with_issue_list();
         state.update(key(KeyCode::Enter));
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         assert_eq!((state.focus, state.project_cursor), (Focus::Projects, 0));
     }
 
@@ -5879,7 +5880,7 @@ mod tests {
     #[test]
     fn project_popup_takes_letter_keys_as_input_and_esc_clears_then_closes() {
         let mut state = with_issue_list();
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         // 一覧と詳細の画面のキーも入力になり、終了、取得、設定、移動をしない。
         for c in "rsqjkPcuaonpgG][/".chars() {
             assert_eq!(state.update(char_key(c)), Vec::new(), "{c}");
@@ -5896,7 +5897,7 @@ mod tests {
         state.update(key(KeyCode::Esc));
         assert_eq!(state.focus, Focus::Issues);
         // Ctrl+C はポップアップでも終了する。
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(Msg::Key(KeyEvent::new(
             KeyCode::Char('c'),
             KeyModifiers::CONTROL,
@@ -5915,7 +5916,7 @@ mod tests {
     fn project_popup_fetches_projects_each_time_it_opens_with_an_empty_filter() {
         let mut state = with_issue_list();
         for _ in 0..2 {
-            let effects = state.update(char_key('P'));
+            let effects = state.update(ctrl_key('p'));
             assert!(
                 matches!(effects.as_slice(), [Effect::FetchProjects { .. }]),
                 "{effects:?}"
@@ -5927,11 +5928,11 @@ mod tests {
             assert_eq!(state.focus, Focus::Issues);
         }
         // 入力を残して閉じても、開き直すと空。
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         type_text(&mut state, "b");
         state.update(key(KeyCode::Down));
         state.update(key(KeyCode::Enter));
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         assert_eq!(state.project_filter.value(), "");
     }
 
@@ -5939,7 +5940,7 @@ mod tests {
     fn projects_loaded_keeps_the_cursor_on_the_filtered_list() {
         let mut state = with_issue_list();
         // 入力がないときは、表示中のプロジェクト（AAA）の位置。
-        let effects = state.update(char_key('P'));
+        let effects = state.update(ctrl_key('p'));
         let [Effect::FetchProjects { generation }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -5958,7 +5959,7 @@ mod tests {
         // 入力がなければ、表示中のプロジェクトの位置に合わせる。
         state.update(key(KeyCode::Esc));
         state.update(key(KeyCode::Esc));
-        let effects = state.update(char_key('P'));
+        let effects = state.update(ctrl_key('p'));
         let [Effect::FetchProjects { generation }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -6036,7 +6037,7 @@ mod tests {
         }
 
         // 課題一覧のフォーカス以外（ポップアップ、詳細、コメント）では効かない。ポップアップでは検索の欄の入力になる。
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         assert_eq!(state.focus, Focus::Projects);
         state.update(char_key(']'));
         state.update(char_key('['));
@@ -6101,7 +6102,7 @@ mod tests {
         assert_eq!(shown_keys(&state)[0], "S0-0");
         assert_eq!(state.list_columns, ListColumns::StartDue);
 
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(key(KeyCode::Down));
         let effect = open_selected(&mut state);
         state.update(Msg::IssuesLoaded {
@@ -6263,14 +6264,14 @@ mod tests {
         state.update(Msg::IssueListRows { rows: 20 });
         assert_eq!(selected_and_offset(&state), (0, 0));
 
-        // PgDn と Ctrl+F は見えている行数（20）ぶん下へ、PgUp と Ctrl+B は上へ。取得はしない。
+        // PageDown と J は見えている行数（20）ぶん下へ、PageUp と K は上へ。取得はしない。
         assert_eq!(state.update(key(KeyCode::PageDown)), Vec::new());
         assert_eq!(selected_and_offset(&state), (20, 20));
-        assert_eq!(state.update(ctrl_key('f')), Vec::new());
+        assert_eq!(state.update(char_key('J')), Vec::new());
         assert_eq!(selected_and_offset(&state), (40, 40));
         state.update(key(KeyCode::PageUp));
         assert_eq!(selected_and_offset(&state), (20, 20));
-        state.update(ctrl_key('b'));
+        state.update(char_key('K'));
         assert_eq!(selected_and_offset(&state), (0, 0));
         // 先頭で上へは動かない。
         state.update(key(KeyCode::PageUp));
@@ -6284,7 +6285,7 @@ mod tests {
         state.update(char_key('G'));
         assert_eq!(selected_and_offset(&state), (99, 80));
         // 末尾で下へは動かない（表示の下を空けない）。
-        state.update(ctrl_key('f'));
+        state.update(char_key('J'));
         assert_eq!(selected_and_offset(&state), (99, 80));
         state.update(char_key('g'));
         assert_eq!(selected_and_offset(&state), (0, 0));
@@ -6346,10 +6347,14 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_f_and_ctrl_b_do_nothing_outside_issue_list_and_go_to_search_dialog() {
+    fn ctrl_f_and_ctrl_b_do_nothing() {
         let mut state = with_issue_list();
         state.update(Msg::IssueListRows { rows: 20 });
-        // 詳細の画面では Ctrl+F と Ctrl+B は何もしない。
+        state.update(key(KeyCode::PageDown));
+        for c in ['f', 'b'] {
+            assert_eq!(state.update(ctrl_key(c)), Vec::new());
+            assert_eq!(selected_and_offset(&state), (20, 20));
+        }
         state.update(key(KeyCode::Enter));
         state.update(Msg::DetailScrollLimit { max: 50 });
         assert_eq!(state.update(ctrl_key('f')), Vec::new());
@@ -6358,7 +6363,6 @@ mod tests {
         assert_eq!(state.update(ctrl_key('f')), Vec::new());
         assert_eq!(state.comments.scroll, 0);
         state.update(key(KeyCode::Esc));
-        assert_eq!(selected_and_offset(&state), (0, 0));
 
         // 検索のダイアログの中では、キーはダイアログが受け取り、一覧は動かない。
         open_search_with_candidates(&mut state);
@@ -6367,7 +6371,73 @@ mod tests {
         state.update(ctrl_key('f'));
         state.update(key(KeyCode::End));
         assert!(state.search.is_some());
-        assert_eq!(selected_and_offset(&state), (0, 0));
+        assert_eq!(selected_and_offset(&state), (20, 20));
+    }
+
+    /// 件数が `total` 件の課題一覧の、最初のページが届いた状態。
+    fn with_issue_total(total: Option<u64>) -> State {
+        let mut state = started();
+        let first = target_of(&open_selected(&mut state));
+        state.update(Msg::IssuesLoaded {
+            target: first,
+            result: Ok(IssuePage {
+                issues: rows("P0", 100),
+                total,
+            }),
+        });
+        state
+    }
+
+    #[test]
+    fn upper_n_and_p_go_to_the_last_and_first_page_without_fetching_between() {
+        let mut state = with_issue_total(Some(425));
+        state.update(key(KeyCode::Down));
+        // 最初のページの P は何もしない（前のエラーも残す）。
+        state.error = Some("前のエラー".to_string());
+        assert_eq!(state.update(char_key('P')), Vec::new());
+        assert_eq!(state.error.as_deref(), Some("前のエラー"));
+
+        // 間のページは取得せず、最後のページだけを取得する。
+        let effects = state.update(char_key('N'));
+        assert_eq!(effects.len(), 1, "{effects:?}");
+        let last = target_of(&effects[0]);
+        assert_eq!(last.page, 4);
+        assert_eq!(state.error, None);
+        // 取得中は何もしない。
+        assert_eq!(state.update(char_key('N')), Vec::new());
+        assert_eq!(state.update(char_key('P')), Vec::new());
+        assert_eq!(shown_keys(&state)[0], "P0-0");
+        state.update(Msg::IssuesLoaded {
+            target: last,
+            result: Ok(IssuePage {
+                issues: rows("P4", 25),
+                total: None,
+            }),
+        });
+        assert_eq!(shown_keys(&state)[0], "P4-0");
+        state.update(key(KeyCode::End));
+        assert_eq!(state.update(char_key('N')), Vec::new());
+
+        // 訪問済みのページは取得せず、選択の位置ごと戻る。
+        assert_eq!(state.update(char_key('P')), Vec::new());
+        assert_eq!(
+            (shown_keys(&state)[0].as_str(), selected(&state)),
+            ("P0-0", 1)
+        );
+        assert_eq!(state.update(char_key('N')), Vec::new());
+        assert_eq!(
+            (shown_keys(&state)[0].as_str(), selected(&state)),
+            ("P4-0", 24)
+        );
+    }
+
+    #[test]
+    fn upper_n_does_nothing_while_the_page_count_is_unknown() {
+        let mut state = with_issue_total(None);
+        state.error = Some("前のエラー".to_string());
+        assert_eq!(state.update(char_key('N')), Vec::new());
+        assert_eq!(state.error.as_deref(), Some("前のエラー"));
+        assert!(state.issue_list.as_ref().unwrap().pending.is_none());
     }
 
     /// Enter でプロジェクトを開き、名前の解決の要求の世代を得る。
@@ -6385,7 +6455,7 @@ mod tests {
         let old = resolve_generation(&mut state);
 
         // 名前の解決の結果が届く前に、ポップアップで別のプロジェクトへ切り替える。
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(key(KeyCode::Down));
         let new = resolve_generation(&mut state);
 
@@ -6678,6 +6748,47 @@ mod tests {
     }
 
     #[test]
+    fn detail_and_comments_scroll_by_10_lines_and_to_both_ends() {
+        let mut state = with_newest_comments(101, 120);
+        state.update(key(KeyCode::Left));
+        state.update(Msg::DetailScrollLimit { max: 25 });
+        state.update(Msg::CommentsScrollLimit { max: 25 });
+        for focus in [Focus::Detail, Focus::Comments] {
+            state.focus = focus;
+            for (code, expected) in [
+                (KeyCode::Char('J'), 10),
+                (KeyCode::PageDown, 20),
+                (KeyCode::Char('J'), 25),
+                (KeyCode::Char('K'), 15),
+                (KeyCode::PageUp, 5),
+                (KeyCode::Char('K'), 0),
+                (KeyCode::Char('G'), 25),
+                (KeyCode::Char('G'), 25),
+                (KeyCode::Char('g'), 0),
+                (KeyCode::Char('g'), 0),
+                (KeyCode::End, 25),
+                (KeyCode::Home, 0),
+            ] {
+                assert_eq!(state.update(key(code)), Vec::new());
+                let scroll = match focus {
+                    Focus::Detail => state.detail.scroll,
+                    _ => state.comments.scroll,
+                };
+                assert_eq!(scroll, expected, "{focus:?} {code:?}");
+            }
+            // 表示中のコメントは変わらない。
+            assert_eq!(shown_comment_id(&state), Some(119));
+        }
+        // 詳細のフォーカスの n / p / N / P は何もしない。
+        state.focus = Focus::Detail;
+        for c in ['n', 'p', 'N', 'P'] {
+            assert_eq!(state.update(char_key(c)), Vec::new());
+        }
+        assert_eq!(state.focus, Focus::Detail);
+        assert_eq!(shown_comment_id(&state), Some(119));
+    }
+
+    #[test]
     fn open_in_browser_targets_selected_issue() {
         let mut state = started();
         let first = target_of(&open_selected(&mut state));
@@ -6782,7 +6893,7 @@ mod tests {
         assert!(!press_both(&mut state), "form");
 
         let mut state = with_three_issues();
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         assert_eq!(state.focus, Focus::Projects);
         assert!(!press_both(&mut state), "projects");
     }
@@ -6891,6 +7002,14 @@ mod tests {
         let mut state = with_linked_issue("", "");
         run_help_row(&mut state, "Tab");
         assert_eq!(state.focus, Focus::Comments);
+        // `Ctrl+P` の行はプロジェクトのポップアップを開く。
+        for mut state in [with_three_issues(), with_linked_issue("", "")] {
+            assert!(matches!(
+                run_help_row(&mut state, "Ctrl+P").as_slice(),
+                [Effect::FetchProjects { .. }]
+            ));
+            assert_eq!(state.focus, Focus::Projects);
+        }
         // `Ctrl+C` の行は終了する。
         let mut state = with_linked_issue("", "");
         run_help_row(&mut state, "Ctrl+C");
@@ -6927,12 +7046,12 @@ mod tests {
         assert!(state.help.is_some());
         let keys = help_keys(state.focus);
         assert!(!keys.iter().any(|k| k.key == "e"));
-        // 表より長い選択は最後の行（PageDown）に抑えて実行する。
-        assert_eq!(keys.last().unwrap().code, KeyCode::PageDown);
+        // 表より長い選択は最後の行（End）に抑えて実行する。
+        assert_eq!(keys.last().unwrap().code, KeyCode::End);
         state.update(Msg::DetailScrollLimit { max: 100 });
         state.update(key(KeyCode::Enter));
         assert!(state.help.is_none());
-        assert_eq!(state.detail.scroll, 10);
+        assert_eq!(state.detail.scroll, 100);
 
         // 抑えた位置から `k` で 1 つ上へ。
         state.focus = Focus::Comments;
@@ -6978,9 +7097,9 @@ mod tests {
     #[test]
     fn help_tables_have_one_runnable_key_per_row_without_arrows_or_question_mark() {
         for (screen, rows) in [
-            (Focus::Issues, 21),
-            (Focus::Detail, 20),
-            (Focus::Comments, 25),
+            (Focus::Issues, 23),
+            (Focus::Detail, 22),
+            (Focus::Comments, 27),
         ] {
             let keys = help_keys(screen);
             assert_eq!(keys.len(), rows, "{screen:?}");
@@ -7025,7 +7144,7 @@ mod tests {
         assert!(state.create.is_some() && state.help.is_none(), "form");
 
         let mut state = with_three_issues();
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(char_key('?'));
         assert_eq!(state.focus, Focus::Projects);
         assert!(state.help.is_none(), "projects");
@@ -7163,7 +7282,7 @@ mod tests {
         assert_eq!(fetch, CommentFetch::OlderThan(11));
         // 取得中の移動は受け付けない。
         assert_eq!(state.update(key(KeyCode::Left)), Vec::new());
-        assert_eq!(state.update(key(KeyCode::Home)), Vec::new());
+        assert_eq!(state.update(char_key('P')), Vec::new());
 
         // 要求より少なければ最古に達している。窓の前に続け、ひとつ古いコメントを出す。
         state.update(Msg::CommentsLoaded {
@@ -7182,10 +7301,10 @@ mod tests {
         assert!(window.has_oldest);
 
         // 最古が窓にあれば、取得せずに移る。それより古い方へは進まない。
-        assert_eq!(state.update(key(KeyCode::Home)), Vec::new());
+        assert_eq!(state.update(char_key('P')), Vec::new());
         assert_eq!(shown_comment_id(&state), Some(1));
         assert_eq!(state.update(key(KeyCode::Left)), Vec::new());
-        assert_eq!(state.update(key(KeyCode::End)), Vec::new());
+        assert_eq!(state.update(char_key('N')), Vec::new());
         assert_eq!(shown_comment_id(&state), Some(30));
     }
 
@@ -7207,7 +7326,7 @@ mod tests {
         assert!(comments_with_count(&state.update(key(KeyCode::Enter))));
         let mut state = with_newest_comments(101, 120);
         // 窓にない最古へ移ると、窓を置き換えるので件数も取り直す。
-        let effects = state.update(key(KeyCode::Home));
+        let effects = state.update(char_key('P'));
         assert!(comments_with_count(&effects));
         state.update(Msg::CommentsLoaded {
             target: comments_request_of(&effects).0,
@@ -7231,7 +7350,7 @@ mod tests {
         });
         assert_eq!(state.comments.shown.as_ref().unwrap().position(), (21, 120));
         // 窓にない最新へ移るときも件数を取り直す。その間に1件増えていれば、新しい件数で数える。
-        let effects = state.update(key(KeyCode::End));
+        let effects = state.update(char_key('N'));
         assert!(comments_with_count(&effects));
         state.update(Msg::CommentsLoaded {
             target: comments_request_of(&effects).0,
@@ -7257,7 +7376,7 @@ mod tests {
         state.update(key(KeyCode::Left));
         assert_eq!(window(&state).position(), (119, 120));
         // 最古の窓: 最古から数える。
-        let (target, _) = comments_request_of(&state.update(key(KeyCode::Home)));
+        let (target, _) = comments_request_of(&state.update(char_key('P')));
         state.update(Msg::CommentsLoaded {
             target,
             result: Ok(CommentPage {
@@ -7284,7 +7403,7 @@ mod tests {
         let mut state = with_newest_comments(101, 120);
 
         // 最古が窓にない: 全件をたどらず、昇順の先頭の1ページだけを取得する。
-        let (target, fetch) = comments_request_of(&state.update(key(KeyCode::Home)));
+        let (target, fetch) = comments_request_of(&state.update(char_key('P')));
         assert_eq!(fetch, CommentFetch::Oldest);
         state.update(Msg::CommentsLoaded {
             target,
@@ -7374,8 +7493,8 @@ mod tests {
     fn successful_project_refetch_clears_previous_error() {
         let mut state = with_issue_list();
 
-        // P で開き直したときのプロジェクト一覧の再取得が失敗したら、エラーを出す。
-        let effects = state.update(char_key('P'));
+        // Ctrl+P で開き直したときのプロジェクト一覧の再取得が失敗したら、エラーを出す。
+        let effects = state.update(ctrl_key('p'));
         let [Effect::FetchProjects { generation }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -7388,7 +7507,7 @@ mod tests {
         // 開き直して再取得が成功したら、エラーを消す。
         state.update(key(KeyCode::Esc));
         assert_eq!(state.focus, Focus::Issues);
-        let effects = state.update(char_key('P'));
+        let effects = state.update(ctrl_key('p'));
         let [Effect::FetchProjects { generation }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -7408,16 +7527,7 @@ mod tests {
 
     /// 課題一覧（1ページ目、125件中100件）が届いた状態。
     fn with_issue_list() -> State {
-        let mut state = started();
-        let first = target_of(&open_selected(&mut state));
-        state.update(Msg::IssuesLoaded {
-            target: first,
-            result: Ok(IssuePage {
-                issues: rows("P0", 100),
-                total: Some(125),
-            }),
-        });
-        state
+        with_issue_total(Some(125))
     }
 
     #[test]
@@ -7708,7 +7818,7 @@ mod tests {
             assert_eq!(
                 state.notice.as_deref(),
                 Some(
-                    "プロジェクトが違うので作成できません。P でプロジェクトを切り替え後、c で作成してください"
+                    "プロジェクトが違うので作成できません。Ctrl+P でプロジェクトを切り替え後、c で作成してください"
                 )
             );
         }
@@ -7735,7 +7845,7 @@ mod tests {
     #[test]
     fn project_popup_on_detail_screen_points_at_the_opened_issue_project_and_switches() {
         let mut state = with_followed_other_project_issue();
-        let effects = state.update(char_key('P'));
+        let effects = state.update(ctrl_key('p'));
         let [Effect::FetchProjects { generation }] = effects.as_slice() else {
             panic!("{effects:?}");
         };
@@ -7762,7 +7872,7 @@ mod tests {
 
         // 課題一覧と同じプロジェクトを選べば、取得し直さずに一覧へ戻る。これも履歴を捨てる。
         let mut state = with_followed_other_project_issue();
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(key(KeyCode::Up));
         assert_eq!(state.project_cursor, 0);
         assert_eq!(state.update(key(KeyCode::Enter)), Vec::new());
@@ -7776,7 +7886,7 @@ mod tests {
         let mut state = with_followed_other_project_issue();
         for focus in [Focus::Detail, Focus::Comments] {
             state.focus = focus;
-            state.update(char_key('P'));
+            state.update(ctrl_key('p'));
             // 入力があれば消し、空なら開く前のフォーカスへ戻る。
             type_text(&mut state, "a");
             state.update(key(KeyCode::Esc));
@@ -7789,7 +7899,7 @@ mod tests {
         }
         // 詳細の画面から戻った後、課題一覧の画面から開いたポップアップの Esc は今のまま一覧へ閉じる。
         state.update(key(KeyCode::Esc));
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(key(KeyCode::Esc));
         assert_eq!(state.focus, Focus::Issues);
     }
@@ -7799,7 +7909,7 @@ mod tests {
         let mut state = with_linked_issue("BBB-1", "");
         let target = follow_link(&mut state, 0);
         // たどる応答の前にポップアップを開く。
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         followed(&mut state, target);
         assert_eq!(state.focus, Focus::Projects);
         assert_eq!(state.opened.as_deref(), Some("BBB-1"));
@@ -7813,7 +7923,7 @@ mod tests {
         let mut state = with_followed_other_project_issue();
         // 一覧の再取得の応答が、詳細の画面から開いたポップアップの間に届く。
         let effects = state.refresh_issues();
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(Msg::IssuesLoaded {
             target: target_of(&effects[0]),
             result: Ok(IssuePage {
@@ -8857,7 +8967,7 @@ mod tests {
         refused(
             &mut state,
             0,
-            "プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してください",
+            "プロジェクトが違うので子課題を追加できません。Ctrl+P で切り替え後、課題を開いて追加してください",
         );
     }
 
@@ -10696,7 +10806,7 @@ mod tests {
         open_search_with_candidates(&mut state);
         type_text(&mut state, "x");
         state.update(key(KeyCode::Enter));
-        state.update(char_key('P'));
+        state.update(ctrl_key('p'));
         state.update(key(KeyCode::Down));
         // 初期値は「完了以外」（完了を除く状態の ID）。
         let (_, query, _) = query_of(&[open_selected(&mut state)]);
@@ -11771,7 +11881,7 @@ mod tests {
             assert_eq!(
                 add_child_refusal(depth, "BBB", &list_project(true, true)),
                 Some(
-                    "プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してください"
+                    "プロジェクトが違うので子課題を追加できません。Ctrl+P で切り替え後、課題を開いて追加してください"
                 )
             );
         }
@@ -12823,11 +12933,8 @@ mod tests {
         // コメントが参照していれば取り直す。変換済みのものは要求しない。
         assert_eq!(image_requests(&state.update(char_key('p'))), [request(21)]);
         // 最古、最新へ移ったときも同じ。
-        assert_eq!(
-            image_requests(&state.update(key(KeyCode::Home))),
-            [request(23)]
-        );
-        assert_eq!(image_requests(&state.update(key(KeyCode::End))), []);
+        assert_eq!(image_requests(&state.update(char_key('P'))), [request(23)]);
+        assert_eq!(image_requests(&state.update(char_key('N'))), []);
         // 詳細の取り直しと editor からの戻りは、課題の本文と表示中のコメントの両方を対象にする。
         for id in [21, 23] {
             state.update(loaded(id, 40, Err("壊れた画像".into())));

@@ -2603,7 +2603,7 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
         (None, _) if state.help.is_some() => Line::raw(HELP_FOOTER),
         // 100 列に収まるよう主要なキーだけを出す（残りは `?` のヘルプ）。`↑↓` は「移動」と短く書く。
         (None, Focus::Issues) => Line::raw(
-            " ↑↓移動 Enter詳細 ←→ページ /検索 Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了",
+            " ↑↓移動 Enter詳細 ←→ページ /検索 Ctrl+Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了",
         ),
         (None, Focus::Detail) => Line::raw(format!(
             " ↑↓移動 Tab切替 lリンク{} tチェック Esc一覧 u更新 a追加 oブラウザ yコピー ?ヘルプ q終了",
@@ -2676,7 +2676,7 @@ mod tests {
     use crate::tui::state::{
         Candidate, ChildIssueSummary, CommentPage, CreateCandidates, CreateOptions, DetailTarget,
         Effect, HelpKey, IssuePage, IssueRow, Msg, NewIssue, Project, Resolved, Startup,
-        UpdateOptions, WriteFailure, description_diff,
+        UpdateOptions, WriteFailure, add_child_refusal, description_diff,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -4669,7 +4669,10 @@ mod tests {
         assert!(lines[at + 4].contains("│+三行目 "), "{screen}");
 
         // 最古へ直接移る（本文だけのコメント）。
-        state.update(Msg::Key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)));
+        state.update(Msg::Key(KeyEvent::new(
+            KeyCode::Char('P'),
+            KeyModifiers::NONE,
+        )));
         let screen = super::tests::screen(&state);
         assert!(screen.contains("┌ コメント 1/3 ─"), "{screen}");
         assert!(screen.contains("本文だけのコメント"), "{screen}");
@@ -5532,12 +5535,29 @@ mod tests {
         let footer = footer_line(&screen);
         assert_eq!(
             footer,
-            " ↑↓移動 Enter詳細 ←→ページ /検索 Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了"
+            " ↑↓移動 Enter詳細 ←→ページ /検索 Ctrl+Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了"
         );
         assert!(
             Span::raw(footer).width() <= usize::from(MIN_WIDTH),
             "{screen}"
         );
+    }
+
+    #[test]
+    fn other_project_notices_fit_in_100_columns() {
+        // 開いている課題が、課題一覧（AAA）と別のプロジェクトのとき。
+        let mut state = state_with_detail(true, "本文");
+        state.opened = Some("BBB-1".to_string());
+        press(&mut state, KeyCode::Char('c'));
+        let create = state.notice.clone().unwrap();
+        let add_child = add_child_refusal(0, "BBB", &state.projects[0]).unwrap();
+        for notice in [create.as_str(), add_child] {
+            state.notice = Some(notice.to_string());
+            let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
+            let footer = footer_line(&screen);
+            assert_eq!(footer, format!(" {notice}"));
+            assert!(Span::raw(footer).width() <= usize::from(MIN_WIDTH));
+        }
     }
 
     /// ヘルプの行の文字（キーを全行で最長のキーの幅に揃え、空白 2 つ、説明）。
@@ -5750,6 +5770,13 @@ mod tests {
 
     fn press(state: &mut State, code: KeyCode) -> Vec<Effect> {
         state.update(Msg::Key(KeyEvent::new(code, KeyModifiers::NONE)))
+    }
+
+    fn press_ctrl_p(state: &mut State) {
+        state.update(Msg::Key(KeyEvent::new(
+            KeyCode::Char('p'),
+            KeyModifiers::CONTROL,
+        )));
     }
 
     /// `state_with_detail` で検索のダイアログを開き、候補が届いた状態。
@@ -6399,7 +6426,7 @@ mod tests {
         for focus in [Focus::Detail, Focus::Comments] {
             state.focus = focus;
             let limits_before = drawn_limits(&state);
-            press(&mut state, KeyCode::Char('P'));
+            press_ctrl_p(&mut state);
             assert_eq!(state.focus, Focus::Projects);
             let screen = screen(&state);
             assert!(screen.contains(" プロジェクト（取得中） "), "{screen}");
@@ -6433,8 +6460,8 @@ mod tests {
         // 課題一覧のパネルのタイトルは変わらない。
         assert!(screen.contains(" 課題 AAA "), "{screen}");
 
-        // P で開いたポップアップの案内は、閉じられることを含む。
-        press(&mut state, KeyCode::Char('P'));
+        // Ctrl+P で開いたポップアップの案内は、閉じられることを含む。
+        press_ctrl_p(&mut state);
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         let lines: Vec<&str> = screen.lines().collect();
         assert!(screen.contains(" プロジェクト（取得中） "), "{screen}");
