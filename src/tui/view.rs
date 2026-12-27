@@ -2572,7 +2572,7 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
                 "a本文に追加"
             };
             Line::raw(format!(
-                " ↑↓選択 []タブ {add} dダウンロード x削除 Esc閉じる Ctrl+C終了"
+                " ↑↓選択 []タブ {add} dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"
             ))
         }
         (None, _) if state.links.is_some() => {
@@ -2585,7 +2585,7 @@ fn draw_footer(frame: &mut Frame, state: &State, area: Rect, style: &Styles) {
             });
             let tab = state.links.as_ref().map(|p| p.tab);
             let extra = if attachment {
-                " dダウンロード"
+                " dダウンロード y記述をコピー"
             } else if tab == Some(LinkTab::Family) {
                 " a子課題追加"
             } else if tab == Some(LinkTab::Related) {
@@ -4792,12 +4792,12 @@ mod tests {
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert!(screen.contains("│> 画像: a\\u{1b}.png  "), "{screen}");
         assert_eq!(footer_line(&screen), " 保存しました: /d/a\\u{1b}.png");
-        // 次のキーで消え、添付の画像の行だけ dダウンロード を案内する。
+        // 次のキーで消え、添付の画像の行だけ dダウンロード と y記述をコピー を案内する。
         press(&mut state, KeyCode::Char('k'));
         let screen = sized_screen(&state, MIN_WIDTH, MIN_HEIGHT);
         assert_eq!(
             footer_line(&screen),
-            " ↑↓選択 []タブ Enter開く dダウンロード Esc閉じる Ctrl+C終了",
+            " ↑↓選択 []タブ Enter開く dダウンロード y記述をコピー Esc閉じる Ctrl+C終了",
             "{screen}"
         );
         for _ in 0..2 {
@@ -5234,13 +5234,13 @@ mod tests {
         let footer = footer_line(&screen);
         assert_eq!(
             footer,
-            " ↑↓選択 []タブ a本文に追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"
+            " ↑↓選択 []タブ a本文に追加 dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"
         );
         // コメントのフォーカスでは、`a` の行き先だけが変わる。
         state.focus = Focus::Comments;
         assert_eq!(
             footer_line(&sized_screen(&state, MIN_WIDTH, MIN_HEIGHT)),
-            " ↑↓選択 []タブ aコメントで追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"
+            " ↑↓選択 []タブ aコメントで追加 dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"
         );
         state.focus = Focus::Detail;
         // 長い名前は末尾を … にし、右の列は枠の中に残る（最小の端末）。

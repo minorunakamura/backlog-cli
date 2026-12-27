@@ -137,6 +137,11 @@ fn clean_name(name: &str) -> String {
         .collect()
 }
 
+/// Markdown の本文に添付の画像 `name` を出す記述。
+pub fn image_reference(name: &str) -> String {
+    format!("![image][{name}]")
+}
+
 /// `body` に、送る名前 `names` の画像の記述を足した本文。足すものがなければ `body` のまま。Markdown のプロジェクトだけで使う。
 pub fn with_image_references(body: &str, names: &[String]) -> String {
     // pulldown-cmark は `![..][名前]` の名前の空白を 1 つにまとめ、前後を削って返す。
@@ -162,7 +167,7 @@ pub fn with_image_references(body: &str, names: &[String]) -> String {
     let references: Vec<String> = names
         .iter()
         .filter(|name| is_image(name) && !is_referenced(name))
-        .map(|name| format!("![image][{name}]"))
+        .map(|name| image_reference(name))
         .collect();
     if references.is_empty() {
         return body.to_string();

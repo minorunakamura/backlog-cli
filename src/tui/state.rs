@@ -14,7 +14,7 @@ use ratatui::layout::Size;
 use ratatui_image::sliced::SlicedProtocol;
 
 use super::markdown::{body_links, body_tasks, inline_image_places, toggled_body};
-use crate::attachment::{LocalFile, is_image, send_names, with_image_references};
+use crate::attachment::{LocalFile, image_reference, is_image, send_names, with_image_references};
 use crate::config::IssueCreateSettings;
 use crate::resolve::resolve_id;
 use crate::sanitize::sanitize;
@@ -2145,6 +2145,8 @@ pub enum Effect {
         key: String,
         summary: Option<String>,
     },
+    /// `text` をテキストだけでクリップボードに書く。`CopyIssue` と同じく thread で行い、結果は `Msg::Copied`。
+    CopyText { text: String },
     /// 課題 `key` の添付 `id` を `$HOME/Downloads` に保存する（`GET /issues/:key/attachments/:id` を1回）。
     /// 結果は `Msg::AttachmentDownloaded`。
     DownloadAttachment { key: String, id: u64, name: String },
@@ -4101,6 +4103,7 @@ impl State {
     /// リンクと同じ経路でたどる（開いている課題自身の行は何もしない）。添付のタブの `Enter` は何もしない。
     /// `a` は、親子・関連・添付のタブで、それぞれ子課題・関連課題・添付を追加する。
     /// `d` は、リンクのタブの添付の画像の行と添付のタブでは保存、関連のタブでは解除。
+    /// `y` は、リンクのタブの添付の画像の行と添付のタブで、画像の記述のコピー。
     fn on_links_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         let Some(rows) = self.links.as_ref().map(|p| self.link_popup_rows(p)) else {
             return Vec::new();
@@ -4168,6 +4171,20 @@ impl State {
                     return vec![Effect::DownloadAttachment { key, id, name }];
                 }
             }
+            KeyCode::Char('y') => {
+                let cursor = popup.cursor;
+                let name = match popup.tab {
+                    LinkTab::Attachments => self.attachment_at(cursor).map(|(_, a)| a.name),
+                    LinkTab::Links => match popup.links.get(cursor).map(|l| &l.target) {
+                        Some(LinkTarget::Attachment { name, .. }) => Some(name.clone()),
+                        _ => None,
+                    },
+                    LinkTab::Family | LinkTab::Related => None,
+                };
+                if let Some(name) = name {
+                    return self.copy_image_reference(&name);
+                }
+            }
             KeyCode::Enter if popup.links.is_empty() => {}
             KeyCode::Enter => {
                 let link = popup.links.get(popup.cursor).cloned();
@@ -4192,6 +4209,24 @@ impl State {
             }
             _ => {}
         }
+        Vec::new()
+    }
+
+    /// 開いている課題の添付 `name` の画像の記述をコピーする。本文で画像にならないものは、コピーせずに理由を出す。
+    fn copy_image_reference(&mut self, name: &str) -> Vec<Effect> {
+        let refusal = if !self.opened_is_markdown() {
+            "画像の記述は、本文が Markdown のプロジェクトでだけコピーできます"
+        } else if !is_image(name) {
+            "画像（png・jpg・jpeg・gif）ではないので、画像の記述をコピーできません"
+        } else if name.contains(['[', ']']) {
+            "名前に [ ] を含む画像は本文に表示できないので、コピーしません"
+        } else {
+            self.error = None;
+            return vec![Effect::CopyText {
+                text: image_reference(name),
+            }];
+        };
+        self.error = Some(refusal.to_string());
         Vec::new()
     }
 
@@ -10166,6 +10201,111 @@ mod tests {
             Some("保存できませんでした: 保存先がありません")
         );
         assert!(state.links.is_some());
+    }
+
+    #[test]
+    fn y_on_an_attachment_image_copies_its_reference_and_keeps_the_popup_open() {
+        let copy = |text: &str| {
+            vec![Effect::CopyText {
+                text: text.to_string(),
+            }]
+        };
+        // 添付のタブ。拡張子が大文字の画像もコピーできる。
+        let mut state = with_attachments_tab();
+        state.detail.shown.as_mut().unwrap().attachments = attachments_of(&["a.png", "図 (1).PNG"]);
+        state.error = Some("前の失敗".to_string());
+        assert_eq!(state.update(char_key('y')), copy("![image][a.png]"));
+        assert_eq!(state.error, None);
+        state.update(char_key('j'));
+        assert_eq!(state.update(char_key('y')), copy("![image][図 (1).PNG]"));
+        assert!(state.links.is_some());
+
+        // リンクのタブ。課題、URL、外部の画像の行では何もしない。
+        let mut state = with_linked_issue(
+            "![図][a.png] ![外](https://img.example/b.png) https://example.com/c AAA-2",
+            "",
+        );
+        state.detail.shown.as_mut().unwrap().attachments = attachments_of(&["a.png"]);
+        state.update(char_key('l'));
+        assert_eq!(popup_targets(&state).len(), 4);
+        assert_eq!(state.update(char_key('y')), copy("![image][a.png]"));
+        for _ in 0..3 {
+            state.update(char_key('j'));
+            assert_y_does_nothing(&mut state);
+        }
+    }
+
+    fn assert_y_does_nothing(state: &mut State) {
+        let before = state.links.clone();
+        assert!(before.is_some());
+        assert_eq!(state.update(char_key('y')), Vec::new());
+        assert_eq!(state.links, before);
+        assert!(state.notice.is_none() && state.error.is_none());
+    }
+
+    #[test]
+    fn y_does_nothing_on_the_family_and_related_tabs_or_without_rows() {
+        let mut state = with_related_tab();
+        assert!(state.link_popup_rows(state.links.as_ref().unwrap()) > 0);
+        assert_y_does_nothing(&mut state);
+        state.update(char_key('['));
+        assert_eq!(state.links.as_ref().unwrap().tab, LinkTab::Family);
+        assert_y_does_nothing(&mut state);
+
+        // 添付のタブの、ありません、取得中、取得できませんでした。
+        let mut state = with_attachments_tab();
+        state.detail.shown.as_mut().unwrap().attachments.clear();
+        assert_y_does_nothing(&mut state);
+        state.detail.shown = None;
+        state.refresh_detail();
+        assert_eq!(state.attachment_rows(), Fetched::Loading);
+        assert_y_does_nothing(&mut state);
+        state.detail.pending = None;
+        assert_eq!(state.attachment_rows(), Fetched::Failed);
+        assert_y_does_nothing(&mut state);
+
+        // リンクのないリンクのタブ。
+        let mut state = with_linked_issue("本文", "");
+        state.update(char_key('l'));
+        assert_y_does_nothing(&mut state);
+    }
+
+    #[test]
+    fn y_refuses_references_that_would_not_become_images_with_the_reason() {
+        let not_markdown = "画像の記述は、本文が Markdown のプロジェクトでだけコピーできます";
+        let not_image = "画像（png・jpg・jpeg・gif）ではないので、画像の記述をコピーできません";
+        let brackets = "名前に [ ] を含む画像は本文に表示できないので、コピーしません";
+        for (markdown, name, reason) in [
+            (false, "a[1].txt", not_markdown),
+            (true, "a[1].txt", not_image),
+            (true, "a[1.png", brackets),
+            (true, "a]1.png", brackets),
+        ] {
+            let mut state = with_attachments_tab();
+            state.detail.shown.as_mut().unwrap().attachments = attachments_of(&[name]);
+            state
+                .projects
+                .iter_mut()
+                .for_each(|p| p.markdown = markdown);
+            let list = state.issue_list.as_mut().unwrap();
+            list.resolved.as_mut().unwrap().project.markdown = markdown;
+            assert_eq!(state.update(char_key('y')), Vec::new(), "{name}");
+            assert_eq!(state.error.as_deref(), Some(reason), "{name}");
+            assert!(state.notice.is_none() && state.links.is_some());
+        }
+        // プロジェクトの情報がまだない課題。
+        let mut state = with_attachments_tab();
+        state.projects.clear();
+        state.issue_list = None;
+        assert_eq!(state.update(char_key('y')), Vec::new());
+        assert_eq!(state.error.as_deref(), Some(not_markdown));
+
+        // リンクのタブでも同じ。
+        let mut state = with_linked_issue("![](<a[1].png>)", "");
+        state.detail.shown.as_mut().unwrap().attachments = attachments_of(&["a[1].png"]);
+        state.update(char_key('l'));
+        assert_eq!(state.update(char_key('y')), Vec::new());
+        assert_eq!(state.error.as_deref(), Some(brackets));
     }
 
     fn candidate(id: u64, name: &str) -> Candidate {

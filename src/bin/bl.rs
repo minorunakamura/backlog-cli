@@ -479,6 +479,9 @@ fn perform(client: &Client, space_url: &str, effect: Effect) -> Msg {
         Effect::CopyIssue { key, summary } => Msg::Copied {
             result: copy_issue(space_url, &key, summary.as_deref()),
         },
+        Effect::CopyText { text } => Msg::Copied {
+            result: copy_to_clipboard(None, &text).map(|()| text),
+        },
         Effect::OpenUrl { url } => Msg::BrowserOpened {
             result: open_url(&url),
         },
@@ -973,29 +976,35 @@ fn escape_html(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// JXA で一般のペーストボードを空にし、argv[0] を HTML、argv[1] をテキストとして書く。書けなければ throw して
-/// 0 以外で終わる。値はスクリプトに埋め込まず argv で受け取る。
+/// JXA で一般のペーストボードを空にし、argv が 2 個なら HTML とテキスト、1 個ならテキストだけを書く。書けなければ
+/// throw して 0 以外で終わる。値はスクリプトに埋め込まず argv で受け取る。
 const COPY_SCRIPT: &str = "ObjC.import('AppKit');
 function run(argv) {
   const pasteboard = $.NSPasteboard.generalPasteboard;
   pasteboard.clearContents;
-  if (!pasteboard.setStringForType($(argv[0]), 'public.html')) throw new Error('public.html');
-  if (!pasteboard.setStringForType($(argv[1]), 'public.utf8-plain-text')) throw new Error('public.utf8-plain-text');
+  if (argv.length > 1 && !pasteboard.setStringForType($(argv[0]), 'public.html')) throw new Error('public.html');
+  if (!pasteboard.setStringForType($(argv[argv.length - 1]), 'public.utf8-plain-text')) throw new Error('public.utf8-plain-text');
 }";
 
-/// 課題のキー（`summary` があれば件名も）をテキストと HTML の 2 形式で、macOS の `osascript` でクリップボードに書く。
-/// shell は介さない。成功ならコピーしたテキスト。
+/// 課題のキー（`summary` があれば件名も）をテキストと HTML の 2 形式でクリップボードに書く。成功ならコピーしたテキスト。
 fn copy_issue(space_url: &str, key: &str, summary: Option<&str>) -> Result<String, String> {
     let (text, html) = copy_payload(space_url, key, summary);
+    copy_to_clipboard(Some(&html), &text).map(|()| text)
+}
+
+/// テキスト（`html` があれば HTML も）を、macOS の `osascript` でクリップボードに書く。shell は介さない。
+fn copy_to_clipboard(html: Option<&str>, text: &str) -> Result<(), String> {
     let status = std::process::Command::new("osascript")
-        .args(["-l", "JavaScript", "-e", COPY_SCRIPT, &html, &text])
+        .args(["-l", "JavaScript", "-e", COPY_SCRIPT])
+        .args(html)
+        .arg(text)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
         .map_err(|e| format!("コピーできませんでした: osascript を起動できません（{e}）"))?;
     if status.success() {
-        Ok(text)
+        Ok(())
     } else {
         Err(format!(
             "コピーできませんでした: osascript が失敗しました（{status}）"

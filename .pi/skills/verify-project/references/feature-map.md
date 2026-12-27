@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）、TUI のリスト・引用・表の中の画像（観点 #12・#18 の一部。Work Item #112 の節。前提と担当は #111 と同じ）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）、TUI のリスト・引用・表の中の画像（観点 #12・#18 の一部。Work Item #112 の節。前提と担当は #111 と同じ）、TUI の `l` のポップアップの `y` での画像の記述のコピー（Work Item #117 の節。有料プランのスペースが要る。実際のクリップボードと貼り付け先はユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102、#110〜#112）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102、#110〜#112、#117）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -2017,7 +2017,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 前提: Work Item #67 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key、先頭のプロジェクトが `markdown`、添付の画像を本文で参照する課題 `$I`。なければ BLOCKED。tmux で代用しない）。`cmp` と `shasum` がある。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、`$BLT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。`$I`・`$IDX`・`m1-expected.txt`・`rows`・`downs` は Work Item #67 の節の準備をそのまま使う（`$SHIM`、`m4`・`m5` の行は要らない）。端末の大きさは `stty rows 25 cols 100` で固定する。
 - 隔離: pane のシェルで `HOME=$T/home` にしてから `bl` を起動する（`XDG_CONFIG_HOME`・`XDG_STATE_HOME` は Work Item #6 の節のとおり `$T` の下のまま。`HOME` を変えても設定と状態ファイルの場所は変わらない）。
-- 動作（設計書「TUI」>「本文の画像」の `d`）: ポップアップで選んだ行が添付の画像のときだけ、`d` で `$HOME/Downloads` に添付の名前の最後の部分（`/` より後ろ）で保存し、ポップアップを開いたまま最下行に ` 保存しました: <パス>` を出す。同じ名前があれば上書きせず `名前 (1).拡張子` と番号を付ける。`$HOME/Downloads` がなければ作らずにエラー。ほかの行の `d` は何もしない。ポップアップの案内は添付の画像の行の選択時だけ ` ↑↓選択 []タブ Enter開く dダウンロード Esc閉じる Ctrl+C終了`、ほかの行では ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（`[]タブ` は Work Item #85 以降。関連のタブの `d` は #89 以降は解除、添付のタブの `d` は #100 以降は保存）。
+- 動作（設計書「TUI」>「本文の画像」の `d`）: ポップアップで選んだ行が添付の画像のときだけ、`d` で `$HOME/Downloads` に添付の名前の最後の部分（`/` より後ろ）で保存し、ポップアップを開いたまま最下行に ` 保存しました: <パス>` を出す。同じ名前があれば上書きせず `名前 (1).拡張子` と番号を付ける。`$HOME/Downloads` がなければ作らずにエラー。ほかの行の `d` は何もしない。ポップアップの案内は添付の画像の行の選択時だけ ` ↑↓選択 []タブ Enter開く dダウンロード y記述をコピー Esc閉じる Ctrl+C終了`、ほかの行では ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（`[]タブ` は Work Item #85 以降。関連のタブの `d` は #89 以降は解除、添付のタブの `d` は #100 以降は保存。`y記述をコピー` は #117 以降）。
 
 ### 準備
 
@@ -2040,10 +2040,10 @@ hc send "$TT" "export HOME=$T/home; cd $T/work; echo HOME=\$HOME"
 
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
-| D1 案内 | `hc send "$TT" "clear; stty rows 25 cols 100 && $BLT"`、4秒後に `hc keys "$TT" $(downs $IDX) enter`、3秒後に `hc keys "$TT" l`、1秒後に `d1-popup`。`$DI` を決め、`hc keys "$TT" $(downs $DI)`、1秒後に `d1b-image-row` | d1b: 選択（`> `）が `画像: $NAME` の行で、最下行が ` ↑↓選択 []タブ Enter開く dダウンロード Esc閉じる Ctrl+C終了` | 画面の `> ` の行と最下行 |
+| D1 案内 | `hc send "$TT" "clear; stty rows 25 cols 100 && $BLT"`、4秒後に `hc keys "$TT" $(downs $IDX) enter`、3秒後に `hc keys "$TT" l`、1秒後に `d1-popup`。`$DI` を決め、`hc keys "$TT" $(downs $DI)`、1秒後に `d1b-image-row` | d1b: 選択（`> `）が `画像: $NAME` の行で、最下行が ` ↑↓選択 []タブ Enter開く dダウンロード y記述をコピー Esc閉じる Ctrl+C終了` | 画面の `> ` の行と最下行 |
 | D2 保存 | `hc keys "$TT" d`、3秒後に `d2-saved`。`ls -l "$T/home/Downloads" > "$EV/d2-ls.txt"` | 最下行が ` 保存しました: $T/home/Downloads/$FILE`（100 桁に入らなければ途中で切れるので、最下行が ` 保存しました: ` で始まり、期待の文の先頭と一致すればよい）、ポップアップは開いたまま（`┌ リンク ` がある）。`$T/home/Downloads/$FILE` ができ、大きさが `$SIZE` と同じ。`$T/home/Downloads` にほかのファイルがない（書きかけなし） | `stat -f %z "$T/home/Downloads/$FILE"` と `$SIZE`、`ls` の件数が 1 |
 | D3 2 回目は番号付き | `shasum "$T/home/Downloads/$FILE" > "$EV/d3-before.sha"`。`hc keys "$TT" d`、3秒後に `d3-saved-again` | 最下行が ` 保存しました: $T/home/Downloads/$NUM`（D2 と同じく切れてよい）。`$NUM` ができ、`$FILE` と同じ内容（`cmp` が 0）。`$FILE` の `shasum` が d3-before.sha と同じ（上書きしていない）。ファイルは 2 つだけ | `cmp`、`shasum -c "$EV/d3-before.sha"`、`ls` の件数が 2 |
-| D4 画像でない行 | `$DO` が空なら「画像でない行がなく未確認」と record に書いて飛ばす。`hc keys "$TT" up`（notice を消す）を `$DI` 回と、`$(downs $DO)`、1秒後に `d4a-other-row`。`hc keys "$TT" d`、2秒後に `d4b-other-d` | d4a: 最下行が ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（`dダウンロード` がない）。d4b: 画面が d4a と同じ（エラーも `保存しました` もない）。ファイルは 2 つのまま | 最下行、`diff` d4a と d4b、`ls` の件数 |
+| D4 画像でない行 | `$DO` が空なら「画像でない行がなく未確認」と record に書いて飛ばす。`hc keys "$TT" up`（notice を消す）を `$DI` 回と、`$(downs $DO)`、1秒後に `d4a-other-row`。`hc keys "$TT" d`、2秒後に `d4b-other-d` | d4a: 最下行が ` ↑↓選択 []タブ Enter開く Esc閉じる Ctrl+C終了`（`dダウンロード` と `y記述をコピー` がない）。d4b: 画面が d4a と同じ（エラーも `保存しました` もない）。ファイルは 2 つのまま | 最下行、`diff` d4a と d4b、`ls` の件数 |
 | D5 保存先がない | `hc keys "$TT" esc q`、`hc send "$TT" "clear; rm -rf $T/home2; mkdir -p $T/home2; HOME=$T/home2 $BLT"`、4秒後に D1 と同じキーで `$I` のポップアップを開き、`$(downs $DI)` の後 `d`、3秒後に `d5a-no-dir`。`hc keys "$TT" esc`、1秒後に `d5b-continue` | d5a: 最下行が ` 保存できませんでした: 保存先がありません（$T/home2/Downloads）`（エラーの色。D2 と同じく切れてよい）、ポップアップは開いたまま。`$T/home2` が空のまま（`Downloads` を作らない）。d5b: ポップアップが閉じ「詳細 $I」に戻る（操作を続けられる。エラーは今の他のエラーと同じく次の操作まで残る） | 最下行、`ls -A "$T/home2"` が空 |
 | D6 `q` で終了 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`d6-after-q` | `bl exit=0` | 画面 |
 | D7 利用者の端末（ユーザー） | ユーザーが自分の端末で画像を貼った課題の詳細で `l` を押し、`画像: …` の行で `d` | `~/Downloads` に保存され、下の行に保存先が出る。保存したファイルが画像として開ける。最終受入 | ユーザーの目視。Agent の確認で代替しない |
@@ -2388,7 +2388,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 ### 注意
 
 - 読取りだけで Backlog に書き込まない。利用者のクリップボードを書き換えないよう、`bl` は必ず shim を PATH の先頭に置いて起動する（Y0 で確かめる）。
-- 自動テストが担う保証: テキストと HTML の形・エスケープ（`&` `<` `>` `"`）・`spaceUrl` の末尾の `/`（`bin/bl.rs` の `copy_payload_*`）、対象の課題と件名（`tui::state::tests::copy_on_issue_list_targets_selected_issue_and_its_row_summary`、`copy_on_detail_screen_targets_opened_issue_in_both_focuses`）、詳細が未取得のときの `Y` の「取得中です」（`copy_with_summary_waits_for_the_detail_and_copy_of_key_does_not`。実 Backlog では取得が速く、画面で作りにくい）、リンク・チェックのポップアップ・検索・フォーム・プロジェクトのポップアップの中で反応しないこと（`copy_keys_are_not_taken_in_popups_search_or_forms`）、結果の表示（`copied_result_is_shown_as_notice_or_error`）。件名に `"` `<` `&` を含む課題は作らない（エスケープは自動テストで保証する。たまたま含む課題なら、ここの比較でも確かめられる）。
+- 自動テストが担う保証: テキストと HTML の形・エスケープ（`&` `<` `>` `"`）・`spaceUrl` の末尾の `/`（`bin/bl.rs` の `copy_payload_*`）、対象の課題と件名（`tui::state::tests::copy_on_issue_list_targets_selected_issue_and_its_row_summary`、`copy_on_detail_screen_targets_opened_issue_in_both_focuses`）、詳細が未取得のときの `Y` の「取得中です」（`copy_with_summary_waits_for_the_detail_and_copy_of_key_does_not`。実 Backlog では取得が速く、画面で作りにくい）、リンク・チェックのポップアップ・検索・フォーム・プロジェクトのポップアップの中で課題をコピーしないこと（#117 以降、`l` のポップアップの `y` は画像の記述のコピー。Work Item #117 の節。`copy_keys_are_not_taken_in_popups_search_or_forms`）、結果の表示（`copied_result_is_shown_as_notice_or_error`）。件名に `"` `<` `&` を含む課題は作らない（エスケープは自動テストで保証する。たまたま含む課題なら、ここの比較でも確かめられる）。
 - 実際の `osascript` が NSPasteboard に 2 形式を書くことは Agent は確かめない（Y9）。スクリプトの形は `script` の証拠で見る。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
 - `stty rows 25 cols 100` は、詳細の画面へ移ったあたりで pane の実際の大きさに戻ることがある（画面のテキストの行数が増える）。コピーの観測（argv と最下行）には関係しないので、そのまま続けてよい。最下行は `tail -1` で読む。
@@ -3549,7 +3549,7 @@ n=$("$BL" issue list -p "$P" --status all --limit 100 --json | jq --arg k "$A" '
 i=0; while [ "$i" -lt "$n" ]; do hc keys "$TT" down; i=$((i+1)); done
 hc keys "$TT" enter; see l1-detail "詳細 $A" "作成者 " "$IMG"      # コメントのパネルに、付けたコメントが出る
 hc keys "$TT" l '['
-see l2-tab "リンク - 親子" "関連 - 添付" "$IMG" "$TXT" " ↑↓選択 []タブ a本文に追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"; same_rows l2-tab attached
+see l2-tab "リンク - 親子" "関連 - 添付" "$IMG" "$TXT" " ↑↓選択 []タブ a本文に追加 dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"; same_rows l2-tab attached
 hc keys "$TT" enter; sleep 2; see l3-enter "$TXT" "x削除"; same_file "$EV/l2-tab.screen" "$EV/l3-enter.screen" l3-same
 pick d1-pick "$TXT"; hc keys "$TT" d; see d2-saved "│> $TXT" "保存しました: "
 same_file "$F/$TXT" "$T/home/Downloads/$TXT" d2-content
@@ -3561,7 +3561,7 @@ hc keys "$TT" '['; see t4-links "[]タブ Enter開く"; lacks t4-links "x削除"
 hc keys "$TT" '['; see t5-wrap "$IMG" "$TXT" "x削除"
 # コメントのフォーカスでも同じ
 hc keys "$TT" esc tab l; see l4-comments "$IMG" "$TXT" "x削除"; same_rows l4-comments attached
-hc keys "$TT" ']'; see t6-image "│> 画像: $IMG" "Enter開く dダウンロード"
+hc keys "$TT" ']'; see t6-image "│> 画像: $IMG" "Enter開く dダウンロード y記述をコピー"
 hc keys "$TT" d; see t7-saved "│> 画像: $IMG" "保存しました: "
 same_file "$F/$IMG" "$T/home/Downloads/$IMG" t7-content
 hc keys "$TT" '['; see l5-back "x削除"
@@ -3657,7 +3657,7 @@ see start "課題 $P  ページ 1/" "?ヘルプ"
 ```sh
 if [ -n "$Z" ]; then
   open_row "$Z"; see n1-detail "詳細 $Z" "Tab切替" "作成者 "
-  hc keys "$TT" l '['; see n2-empty "ありません" " ↑↓選択 []タブ a本文に追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"
+  hc keys "$TT" l '['; see n2-empty "ありません" " ↑↓選択 []タブ a本文に追加 dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"
   hc keys "$TT" a; see n3-form "課題の更新 $Z" "添付 (F): なし" "[x] " "a 追加"
   hc keys "$TT" esc; see n4-back "ありません" "a本文に追加"; lacks n4-back "課題の更新 $Z"
   hc keys "$TT" esc q; sleep 1; hc send "$TT" "clear; $BLT"
@@ -3669,7 +3669,7 @@ fi
 
 ```sh
 open_row "$A"; see u1-detail "詳細 $A" "Tab切替" "作成者 "
-hc keys "$TT" l '['; see u2-tab " ↑↓選択 []タブ a本文に追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"; same_rows u2-tab before-list
+hc keys "$TT" l '['; see u2-tab " ↑↓選択 []タブ a本文に追加 dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"; same_rows u2-tab before-list
 hc keys "$TT" a; see u3-form "課題の更新 $A" "添付 (F): なし" "[x] " "a 追加"       # 案内の「a 追加」は添付の欄を選んでいるときだけ出る
 hc keys "$TT" esc; see u4-canceled "a本文に追加"; same_rows u4-canceled before-list
 hc keys "$TT" a; see u5-form "課題の更新 $A" "添付 (F): なし" "[x] " "a 追加"
@@ -3686,7 +3686,7 @@ sleep 5
 ### K. コメントのフォーカスから（新しいコメントに付ける）
 
 ```sh
-hc keys "$TT" esc tab l; see k1-tab " ↑↓選択 []タブ aコメントで追加 dダウンロード x削除 Esc閉じる Ctrl+C終了"; same_rows k1-tab u-list
+hc keys "$TT" esc tab l; see k1-tab " ↑↓選択 []タブ aコメントで追加 dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"; same_rows k1-tab u-list
 hc keys "$TT" a; see k2-form "コメントの追加 $A" "添付 (F): なし" "[x] " "a 追加"
 hc keys "$TT" a; hc send "$TT" "$F/$I2"; see k3-added "添付 (F): 1件" "> ${I2}（"
 hc keys "$TT" enter; see k4-confirm "コメントの追加の確認 $A" "![image][$I2]" "添付: ${I2}（" "y で送信"
@@ -4402,3 +4402,129 @@ Work Item #110 の節と同じ。
 
 - `large.png`（3000×600）がどの場所の幅でも幅いっぱいになるときの期待。端末のセルが大きくて幅いっぱいにならない環境では、画面で見て record に書く。
 - 画面では観測できない保証は自動テストが担う: 並べ方（`src/tui/markdown.rs` の `markdown_text_puts_images_in_list_items_*`・`markdown_text_puts_images_in_quotes_*`・`markdown_text_puts_images_in_table_cells_*`・`markdown_text_puts_images_in_tables_inside_*`・`markdown_text_wraps_an_image_row_in_a_quote_*`・`markdown_text_does_not_cut_images_*`・`markdown_text_sizes_the_same_image_for_each_place`）、狭すぎる場所（`markdown_text_keeps_an_image_as_text_where_its_place_is_too_narrow`）、済みの項目の灰色の範囲（`markdown_text_grays_the_same_words_of_done_items_with_images`）、取得が 1 回で済むことと幅ごとの保持（`src/tui/state.rs` の `the_same_image_in_places_of_different_widths_is_requested_one_width_at_a_time`、`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、幅の変更の直後の大きさとスクロールの上限（`src/tui/view.rs` の `body_and_comment_draw_the_same_image_in_the_size_of_each_place`、`detail_body_scrolls_to_the_last_line_below_images_in_lists_quotes_and_tables`）。
+
+## Work Item #117: `l` のポップアップの `y`（画像の記述のコピー）
+
+- 担当: A・L・K・Q は Agent（Worker か Root が実行し、Root が照合する）。V（実際のクリップボードと、Web 画面の入力欄への貼付け）はユーザー。Agent の確認で代替しない（利用者のクリップボードを書き換えるため）。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで、100×25 で起動する。期待値は `bl-cli`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #100 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、有料プランのスペース、書式が Markdown のプロジェクト）。件名が `[bl-verify] attach` で始まる、完了でない課題のうち、画像と画像以外の添付があり、課題の本文に添付の画像の記述があるもの（Work Item #97・#99 の節で残る形）。なければ BLOCKED（この節では作らない）。
+- 書込み: なし（`bl` は GET だけ。コピーは API を呼ばない）。
+- コピーの観測: Work Item #77 の節と同じ、引数をファイルに書くだけの `osascript` の shim。本物の `osascript` は呼ばない。
+- 動作（設計書「TUI」>「コピー」の「画像の記述のコピー」）: 添付のタブの画像の行と、リンクのタブの `画像: <名前>` の行の `y` は、argv が `-l` `JavaScript` `-e` `<script>` `![image][<名前>]` の 5 個（テキストだけ。HTML はない）。最下行に ` コピーしました: ![image][<名前>]`。画像以外の行では `osascript` を呼ばずに理由を出す。ポップアップは開いたまま。本体の `y` / `Y` は 6 個のまま。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し（`P` と `work` の設定は下で作る）、Work Item #67 の節の「準備」の関数 `rows` の定義、Work Item #99 の節の「準備」の関数 `mark`・`see`・`lacks` の定義、Work Item #101 の節の「準備」の関数 `open_row` の定義を行う。続けて:
+
+```sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.textFormattingRule=="markdown" and (.archived|not))][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-list "$BL" issue list -p "$P" --status all --limit 100 --json
+# 課題 A と、本文に記述のある添付の画像 IMG（名前に [ ] を含まない）、画像以外の添付 TXT
+DATA=$(jq -c 'def image: test("\\.(png|jpe?g|gif)$"; "i");
+  [.items[] | select((.summary|startswith("[bl-verify] attach")) and .status.id!=4) | (.description // "") as $d | [.attachments[].name] as $n
+    | {key: .issueKey, img: [$n[] | select(image and (test("[\\[\\]]")|not)) | select(. as $i | $d | contains("![image][" + $i + "]"))][0], txt: [$n[] | select(image|not)][0]}
+    | select(.img and .txt)][0] // empty' "$EV/issue-list.stdout")
+[ -n "$DATA" ] || echo BLOCKED
+A=$(printf '%s' "$DATA" | jq -r .key); IMG=$(printf '%s' "$DATA" | jq -r .img); TXT=$(printf '%s' "$DATA" | jq -r .txt)
+echo "P=$P A=$A IMG=$IMG TXT=$TXT" > "$EV/data.txt"
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+Y1=$A; "$BL" issue view "$Y1" --json > "$T/y1-view.json"
+```
+
+ここで、Work Item #77 の節の「準備」のうち、期待のファイル（`U=` から `unset U` まで）と `osascript` の shim（`SHIM=` から `chmod` まで）の作成と、関数 `check` の定義を行う（課題は上の `Y1`）。続けて:
+
+```sh
+last_is() { if [ "$(tail -1 "$EV/$1.screen" | sed 's/ *$//')" = "$2" ]; then mark ok "$1-last"; else mark NG "$1-last"; fi; }
+# press <キー>: 前の shim の出力を消してからキーを送る
+press() { rm -rf "$SHIM/out"; hc keys "$TT" "$1"; }
+# reference_copied <画面>: shim の引数が 5 個で、5 個目が IMG の記述ちょうど（改行なし）なら ok
+reference_copied() {
+  o=$SHIM/out; { cat "$o/argc"; for i in 1 2 3 5; do cat "$o/arg$i"; echo; done; } > "$EV/$1.args"; cp "$o/arg4" "$EV/$1.script"
+  if [ "$(sed -n 1,4p "$EV/$1.args" | tr '\n' ' ')" = "5 -l JavaScript -e " ] && grep -qF 'function run(argv)' "$o/arg4" &&
+    printf '![image][%s]' "$IMG" | cmp -s - "$o/arg5"; then mark ok "$1-args"; else mark NG "$1-args"; fi
+}
+# issue_copied <ケース名> <key|summary>: 本体のコピー。引数が 6 個で、HTML とテキストが期待（Work Item #77）と同じなら ok
+issue_copied() {
+  check "$1" "$2" > /dev/null
+  if [ "$(cat "$EV/$1.argc")" = 6 ] && [ "$(tr '\n' ' ' < "$EV/$1.args123")" = "-l JavaScript -e " ] &&
+    [ "$(tr '\n' ' ' < "$EV/$1.match")" = "HTML_MATCH TEXT_MATCH " ]; then mark ok "$1-args"; else mark NG "$1-args"; fi
+}
+# to_row <名前>: 添付のタブで、タブを往復して先頭に戻してから、名前の行まで下げる
+to_row() {
+  n=$("$BL" issue attachment list "$A" --json | jq --arg n "$1" '[.items[].name] | index($n)')
+  hc keys "$TT" '[' ']'; i=0; while [ "$i" -lt "$n" ]; do hc keys "$TT" down; i=$((i+1)); done
+}
+hc send "$TT" "stty size"; sleep 1; "$S" "$EV" stty "$TT"   # 元の大きさを record に書く
+hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && PATH=$SHIM:\$PATH && hash -r && command -v osascript"
+see shim "$SHIM/osascript"      # NG なら bl を起動しない（see の後の hc は何も送らない）
+hc send "$TT" "clear; $BLT"; see start "課題 $P  ページ 1/" "?ヘルプ"
+```
+
+### A. 添付のタブ（詳細のフォーカス）と、本体の `y`
+
+エラーは次の成功まで最下行に残り、案内を隠す。案内は、失敗を起こす前に見る。
+
+```sh
+open_row "$A"; see a1-detail "詳細 $A" "Tab切替" "作成者 "
+hc keys "$TT" l '['; to_row "$IMG"; see a2-guide "│> $IMG" "x削除"
+last_is a2-guide " ↑↓選択 []タブ a本文に追加 dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"
+press y; see a3-copied "│> $IMG" "リンク - 親子" "コピーしました: "; last_is a3-copied " コピーしました: ![image][$IMG]"; reference_copied a3-copied
+touch "$SHIM/fail"; press y; see a4-failed "│> $IMG" "リンク - 親子" "コピーできませんでした: "
+last_is a4-failed " コピーできませんでした: osascript が失敗しました（exit status: 1）"; rm "$SHIM/fail"
+press y; see a5-recovered "│> $IMG" "リンク - 親子" "コピーしました: "; lacks a5-recovered "コピーできませんでした"; reference_copied a5-recovered
+# 画像以外: 呼ばずに理由を出す
+to_row "$TXT"; press y; see a6-refused "│> $TXT" "リンク - 親子" "画像の記述をコピーできません"
+last_is a6-refused " 画像（png・jpg・jpeg・gif）ではないので、画像の記述をコピーできません"
+sleep 2; if [ -e "$SHIM/out" ]; then mark NG a6-not-called; else mark ok a6-not-called; fi
+# 回帰: 閉じて本体の y と Y
+hc keys "$TT" esc; sleep 1; press y; see a7-key "詳細 $A" "コピーしました: $A"; lacks a7-key "リンク - 親子"; issue_copied a7-issue-key key
+sleep 1; press shift+y; see a8-summary "コピーしました: $A "; issue_copied a8-issue-summary summary
+```
+
+### L. リンクのタブ（詳細のフォーカス）
+
+```sh
+hc keys "$TT" l ']'; see l1-links "画像: $IMG" "Enter開く"
+i=$(rows "$EV/l1-links.screen" | grep -nxF "画像: $IMG" | cut -d: -f1); while [ "${i:-1}" -gt 1 ]; do hc keys "$TT" down; i=$((i-1)); done
+see l2-guide "│> 画像: $IMG" "dダウンロード"; last_is l2-guide " ↑↓選択 []タブ Enter開く dダウンロード y記述をコピー Esc閉じる Ctrl+C終了"
+press y; see l3-copied "│> 画像: $IMG" "リンク - 親子" "コピーしました: "; last_is l3-copied " コピーしました: ![image][$IMG]"; reference_copied l3-copied
+```
+
+### K. コメントのフォーカス
+
+```sh
+hc keys "$TT" '[' esc tab l; to_row "$IMG"; see k1-guide "│> $IMG" "x削除"
+last_is k1-guide " ↑↓選択 []タブ aコメントで追加 dダウンロード y記述をコピー x削除 Esc閉じる Ctrl+C終了"
+press y; see k2-copied "│> $IMG" "リンク - 親子" "コピーしました: "; last_is k2-copied " コピーしました: ![image][$IMG]"; reference_copied k2-copied
+hc keys "$TT" esc; sleep 1; press y; see k3-key "コピーしました: $A"; issue_copied k3-issue-key key
+sleep 1; press shift+y; see k4-summary "コピーしました: $A "; issue_copied k4-issue-summary summary
+```
+
+### Q. 終了
+
+```sh
+hc keys "$TT" q; hc send "$TT" "echo \"bl exit=\$?\""; see q1-quit "bl exit=0"
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+`checks.txt` は 37 行で全部 `ok`。`a3-copied`・`l2-guide`・`k1-guide` の画面は、枠と案内が崩れていないことも見る。
+
+### V. ユーザーの確認
+
+自分の端末の `bl` で、添付の画像の行の `y` で記述をコピーし、Web 画面のコメントの入力欄（Markdown）に貼る。`![image][名前]` がそのまま入ることを見る。画像の表示まで見るときは、検証用の課題に送信して確かめる。本体の `y` / `Y` が今までどおり貼れることも見る（Work Item #77 の節の Y9）。リッチテキストの入力欄での動きは、切り替えが提供されてから見る（受入の条件ではない）。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加えて `rm -rf "$SHIM"`。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`*.args`、`*.script`、`*-issue-*`（`.argc`、`.args123`、`.script`、`.html`（host を伏せたもの）、`.text`、`.match`）、`checks.txt`、`data.txt`、`project-list.*`、`issue-list.*`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題 A のキー、選んだ画像と画像以外の名前、端末の元の大きさ、各ケースの成否、429 の有無、V の結果（未実施なら未確認）を書く。
+
+### 注意
+
+- 利用者のクリップボードを書き換えないよう、`bl` は shim を PATH の先頭に置いたシェルで起動する（`shim` で確かめる）。
+- `see` が NG になると、その後の `hc` は何も送らない。読取りだけなので、原因を直してから新しい run で最初から行ってよい。
+- 実物を用意しにくい保証は自動テストが担う（`src/tui/state.rs`）: 名前に `[` `]` を含む画像、Backlog 記法のプロジェクトとプロジェクトの情報が未取得のとき、判定の順（`y_refuses_references_that_would_not_become_images_with_the_reason`）、拡張子が大文字の画像と、課題・URL・外部の画像の行で何もしないこと（`y_on_an_attachment_image_copies_its_reference_and_keeps_the_popup_open`）、親子と関連のタブ、行のない状態（`y_does_nothing_on_the_family_and_related_tabs_or_without_rows`）。
+- 本物の `osascript` がテキストだけを書くことは Agent は確かめない（V）。スクリプトの形は `*.script` で見る。
