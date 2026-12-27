@@ -12680,6 +12680,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn body_and_comment_images_with_decomposed_names_are_requested() {
+        // 本文は分解形（NFD）、添付は合成形（NFC）の `が.png`・`ぎ.png`。
+        let attachments = vec![
+            image_attachment(21, "\u{304c}.png", 10),
+            image_attachment(22, "\u{304e}.png", 10),
+            image_attachment(23, "c.png", 10),
+        ];
+        let (mut state, effects) =
+            with_body_images("![a][\u{304b}\u{3099}.png]\n![c][C.png]", attachments);
+        assert_eq!(image_requests(&effects), [("AAA-1".to_string(), 21, 40)]);
+        let comment = comment_with(1, "![b](\u{304d}\u{3099}.png)\n![c](C.png)");
+        assert_eq!(
+            image_requests(&receive_comments(&mut state, vec![comment])),
+            [("AAA-1".to_string(), 22, 40)]
+        );
+    }
+
     fn paste(text: &str) -> Msg {
         Msg::Paste(text.to_string())
     }
