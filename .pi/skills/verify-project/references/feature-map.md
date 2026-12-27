@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）、TUI のリスト・引用・表の中の画像（観点 #12・#18 の一部。Work Item #112 の節。前提と担当は #111 と同じ）、TUI の `l` のポップアップの `y` での画像の記述のコピー（Work Item #117 の節。有料プランのスペースが要る。実際のクリップボードと貼り付け先はユーザー担当）、TUI の移動のキー（`J`/`K`、`g`/`G`、`N`/`P`、`Ctrl+P`。Work Item #119 の節。自分の端末に `Ctrl+P` が届くことはユーザー担当）、課題の作成で種別と優先度を補う自動の既定値（`bl` の作成のフォームと `bl-cli issue create`。Work Item #122 の節）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）、TUI のリスト・引用・表の中の画像（観点 #12・#18 の一部。Work Item #112 の節。前提と担当は #111 と同じ）、TUI の `l` のポップアップの `y` での画像の記述のコピー（Work Item #117 の節。有料プランのスペースが要る。実際のクリップボードと貼り付け先はユーザー担当）、TUI の移動のキー（`J`/`K`、`g`/`G`、`N`/`P`、`Ctrl+P`。Work Item #119 の節。自分の端末に `Ctrl+P` が届くことはユーザー担当）、課題の作成で種別と優先度を補う自動の既定値（`bl` の作成のフォームと `bl-cli issue create`。Work Item #122 の節）、TUI のフォームのどの項目からでも本文の editor を開く `Opt+E`（Work Item #124 の節。自分の端末の Option が Alt として届くことはユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 - 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102、#110〜#112、#117）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
@@ -4803,3 +4803,78 @@ grep -c '^NG' "$EV/checks.txt"   # 0
 - 書込みが失敗か結果不明なら、再送せずに止まり、一覧で確かめる。
 - 総数の比較は、実行中に他の人が課題を作ると合わない。そのときは `"$BL" issue list -p "$P" --status all --limit 100 --json` の件名に `$TAG` を含む課題が 3 件であることで見る。
 - 自動テストが担う保証（`src/tui/state.rs` の `create_options_resolve_workdir_defaults_by_exact_name`）: 片方だけ設定があるときにもう片方だけを補う、優先度の名前の誤りを補わない、種別の一覧が空か優先度に ID 3 がなければその項目は空。フラグが設定より優先されることは Work Item #4 の節の M2。`bl-cli` が優先度を補うときに優先度の一覧を取得しないことは、画面と出力では観測できないので `src/bin/bl-cli.rs` の `run_create` のコードで見る。
+
+## Work Item #124: フォームのどの項目からでも `Opt+E` で本文の editor を開く
+
+- 担当: O1〜O5 は Agent（Worker が実行し、Root が自分で再実行して照合する）。V はユーザー。`hc keys` の `alt+e` は端末の Option の設定を通らないので、V の代わりにならない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで 100×25 で起動する。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの完了でない課題に、本文の1行目が短い（60 文字以下の）ものがある（なければ O4・O5 は BLOCKED）。
+- 書込み: なし（確認画面へ進まない。`y` を押すのは破棄の確認だけ）。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し、Work Item #99 の節の「準備」の関数 `mark`・`see`・`lacks` の定義、Work Item #102 の節の「準備」の関数 `ok` と `quit` の定義を行う。pane のシェルの設定は、Work Item #10 の節の「準備」の最後の行（XDG の 4 つを `$T` の下へ向ける）を使う。続けて:
+
+```sh
+jq '. + {editor: ["nvim"]}' "$T/xdg/backlog/config.json" > "$T/c.json" && mv "$T/c.json" "$T/xdg/backlog/config.json"
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '.items[0].projectKey // empty' "$EV/project-list.stdout")
+mkdir -p "$T/data" "$T/state" "$T/cache" "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+$R "$EV" issue-list "$BL" issue list -p "$P" --status all --limit 100 --json
+# U: 本文の1行目が短い課題。UI は bl の一覧（完了以外）での位置、UL は本文の1行目
+UJ=$(jq -c '[.items[] | select(.status.id!=4)] | to_entries | map({i: .key, k: .value.issueKey, l: ((.value.description // "") | split("\n")[0] // "" | rtrimstr("\r"))})
+  | map(select(.l | test("^[^\\s\\p{Cc}][^\\p{Cc}]{0,59}$")))[0] // empty' "$EV/issue-list.stdout")
+U=$(printf '%s' "$UJ" | jq -r .k); UI=$(printf '%s' "$UJ" | jq -r .i); UL=$(printf '%s' "$UJ" | jq -r .l)
+[ -n "$P" ] && [ -n "$U" ] || echo BLOCKED
+echo "P=$P U=$U UI=$UI UL=$UL" | tee "$EV/data.txt"
+hc send "$TT" "clear; stty size"; sleep 1; "$S" "$EV" size "$TT"     # 元の大きさ。後で戻すので record に書く
+[ "$(hc get "$TT" | jq .cols)" -ge 100 ] || { HA do pane.zoom --pane "$PANE"; sleep 1; }   # 100 桁未満なら自分の pane だけを広げる
+hc get "$TT" | jq -c '{cols, rows}' | tee "$EV/size.txt"             # cols が 100 未満か rows が 25 未満なら BLOCKED
+```
+
+### O. 操作
+
+```sh
+hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"; see o0-list "課題 $P  ページ 1/" "?ヘルプ"
+# O1: 件名に文字を入れて alt+e（hc send は Enter で確認画面へ進むので、1文字ずつ送る）
+hc keys "$TT" c; see o1-form "課題の作成 $P" "[x] "
+hc keys "$TT" w i 1 2 4 alt+e; see o1-nvim "bl-body-"
+# O2: 書いて保存して終了
+hc keys "$TT" i b o d y esc; hc keys "$TT" shift+z shift+z
+see o2-body "課題の作成 $P" "件名* (T): wi124 " "本文 (E): 1行 body" " e editor で編集"
+# O3: 件名へ戻り、最下行を見る
+hc keys "$TT" shift+t; see o3-summary " 文字を入力  Tab/Shift+Tab 項目  Opt+E 本文を編集  Enter 確認へ  Esc 取消  Ctrl+C 終了" "件名* (T): wi124 "
+# O4: 破棄し、U の更新のフォームで値が届いたらすぐ alt+e
+hc keys "$TT" esc; see o4-discard "入力を破棄しますか？"
+hc keys "$TT" y; see o4-list "課題 $P  ページ 1/" "?ヘルプ"; lacks o4-list "課題の作成 $P"
+i=0; while [ "$i" -lt "$UI" ]; do hc keys "$TT" down; i=$((i+1)); done
+hc keys "$TT" u; see o4-form "課題の更新 $U" "行 $UL" " 文字を入力"
+hc keys "$TT" alt+e; see o4-nvim "bl-body-" "$UL"
+# O5: 変えずに閉じて Esc
+hc keys "$TT" shift+z shift+z; see o5-form "課題の更新 $U" "行 $UL" " e editor で編集"
+hc keys "$TT" esc; see o5-closed "課題 $P  ページ 1/" "?ヘルプ"; lacks o5-closed "入力を破棄しますか？"; lacks o5-closed "課題の更新 $U"
+quit o6-quit
+ok nvim-isolated test -d "$T/state/nvim"
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+| ケース | 確かめること |
+| --- | --- |
+| O1 | 件名の入力中の `alt+e` で nvim が本文の一時ファイルを開く |
+| O2 | 保存して終了すると本文の項目に戻り、書いた本文が出る。件名は入れたまま（`e` が入らない） |
+| O3 | 件名の最下行に `Opt+E 本文を編集` が出て、`Ctrl+C 終了` まで切れない |
+| O4 | 更新のフォームの件名から、課題の今の本文が nvim に出る |
+| O5 | 変えずに閉じた後の `Esc` は、破棄の確認なしで閉じる |
+| V（ユーザー） | 自分の端末で `c` と `u` を開き、実際の `Opt+E`（Ghostty の `macos-option-as-alt = left` では左の Option）で editor が開く |
+
+`checks.txt` は 16 行で全部 `ok`。
+
+### 後始末
+
+`hc send "$TT" "stty rows <元の行> cols <元の桁>"` の後、Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠と注意
+
+- `*.screen`、`checks.txt`、`data.txt`、`size.txt`、`project-list.*`、`issue-list.*`、`pane.txt`、`source.txt`、`record.md`（各ケースの期待と観測、元の大きさ、V の未確認）。
+- `see` が NG になると、その後の `hc` は何も送らない。原因を直して新しい run で最初から行う。
+- 自動テストが担う保証（`src/tui/state.rs`）: 期限日・候補・添付の項目から開くことと、作成の候補が届く前（`alt_e_opens_the_body_editor_from_any_field`）、受け付けない場面（`alt_e_is_ignored_while_awaiting_values_typing_a_path_or_confirming`）、件名の `Ctrl+E`（`ctrl_e_in_the_summary_moves_the_cursor_to_the_end`）。
