@@ -2,7 +2,7 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）、TUI のリスト・引用・表の中の画像（観点 #12・#18 の一部。Work Item #112 の節。前提と担当は #111 と同じ）、TUI の `l` のポップアップの `y` での画像の記述のコピー（Work Item #117 の節。有料プランのスペースが要る。実際のクリップボードと貼り付け先はユーザー担当）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）、TUI の文の途中と見出しの画像（観点 #12・#18 の一部。Work Item #111 の節。有料プランのスペースが要る。端末が実際に画像を描くことと Web 画面との見比べはユーザー担当）、TUI のリスト・引用・表の中の画像（観点 #12・#18 の一部。Work Item #112 の節。前提と担当は #111 と同じ）、TUI の `l` のポップアップの `y` での画像の記述のコピー（Work Item #117 の節。有料プランのスペースが要る。実際のクリップボードと貼り付け先はユーザー担当）、TUI の移動のキー（`J`/`K`、`g`/`G`、`N`/`P`、`Ctrl+P`。Work Item #119 の節。自分の端末に `Ctrl+P` が届くことはユーザー担当）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
 - 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102、#110〜#112、#117）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
@@ -532,7 +532,7 @@ hc read "$TT" --lines 0      # KEY_SET と、stty size（行 桁）が出てい�
 
 `XDG_STATE_HOME=$T/state` で、`bl` の状態ファイル（最後にポップアップで選んだプロジェクト。Work Item #45 以降）を利用者の `~/.local/state/backlog/` に書かない。ポップアップで選んだ後は、作業ディレクトリの設定のない場所で起動し直すとそのプロジェクトの課題一覧から始まる。ポップアップから始めたいケースの前では `rm -f "$T/state/backlog/state.json"` とする。
 
-`$T` には作業ディレクトリの設定がない（T1〜T9 は設定なしで行う）。操作は `hc send "$TT" '<シェルの1行>'`（貼付けと Enter）、`hc keys "$TT" <キー名>...`（`enter`、`down`、`esc`、`tab`、`ctrl+c`、`q`、`n`、`p`、`shift+p`、`r`）、画面は `"$S" "$EV" <ケース名> "$TT"`。キーを送ったら、取得を待つときは2〜4秒あけてから画面を読む。
+`$T` には作業ディレクトリの設定がない（T1〜T9 は設定なしで行う）。操作は `hc send "$TT" '<シェルの1行>'`（貼付けと Enter）、`hc keys "$TT" <キー名>...`（`enter`、`down`、`esc`、`tab`、`ctrl+c`、`q`、`n`、`p`、`ctrl+p`、`r`）、画面は `"$S" "$EV" <ケース名> "$TT"`。キーを送ったら、取得を待つときは2〜4秒あけてから画面を読む。
 
 ### T. 操作と期待結果
 
@@ -541,7 +541,7 @@ hc read "$TT" --lines 0      # KEY_SET と、stty size（行 桁）が出てい�
 | T1 起動 | `hc send "$TT" "clear; $BLT"`、3秒後に `"$S" "$EV" t1-start "$TT"` | 1行目の左に `プロジェクト未選択`、右端にスペース名（` bl ` と `（JST）` はない。Work Item #44 以降）。本文の領域の中央に「プロジェクト」のポップアップが開いていて、一番上に `検索: `（空）、その下に `<プロジェクト名> ($P)` の行、先頭に `> `。その下の「課題」の枠に「プロジェクトを選んでください」。最下行にポップアップのキーの案内（`Enter開く`） | 画面のテキスト（`grep -F "$P"`）。スペース名は `"$BL"` にないので、画面に出ていることだけを見る |
 | T2 プロジェクトの選択 | `hc keys "$TT" enter`、3秒後に `t2-issues` | ポップアップが閉じ、ヘッダーの左に `<名前> ($P)`（Work Item #44 以降）。課題一覧が本文の領域を全部使い、タイトルが `課題 $P  ページ 1/N（M件）`（M は `"$BL" issue list -p "$P" --status all --json` の `total`、N は M/100 の切上げ）。見出し `種別 キー 件名 担当者 状態 優先度 更新日`（Work Item #37 以降。行の列の形は Work Item #37 の節。それ以前は `キー 状態 担当者 更新日時 件名`）と、本文の高さぶんの行（pane の行数 − 5。`stty size` の行が 25 なら 20 行。M がそれより少なければ M 件。見えない行はスクロールで出る。Work Item #43 以降）。並びは `"$BL" issue list -p "$P" --status all --limit 100 --json` の `.items[].issueKey` の先頭からと同じ（更新日時の降順）。更新日の列は JST の日付 `YYYY-MM-DD`（Work Item #37 以降。時刻は出ない）。先頭行に `> ` | 画面の行のキーと `jq -r '.items[].issueKey'` の比較、タイトルの件数 |
 | T3 ページの前後 | 総数（total.txt）が 101 件以上のときだけ。100 件以下なら「未確認（ページが1つ）」と record に書く。`hc keys "$TT" down down down`（4行目を選ぶ。`t3a-selected`）。5秒後に `hc keys "$TT" n`、3秒後に `t3b-next`。`hc keys "$TT" p`、すぐに `t3c-prev`。`hc keys "$TT" n`、すぐに `t3d-next-again` | t3b: タイトルが `ページ 2/N`、行は `--offset 100` の結果（`"$BL" issue list -p "$P" --status all --offset 100 --limit 100 --json` の先頭から）。t3c: `ページ 1/N`、選択（`> `）が t3a と同じ4行目の課題。待たずに表示される。t3d: 2ページ目がすぐ表示される | 画面の `> ` の行のキー、タイトル。取得し直さないこと（要求の数）は画面では観測しにくいので、自動テスト `tui::state::tests::returning_to_visited_page_keeps_selection_without_fetching` が保証する。ここでは「`取得中` を経ずに即座に切り替わり、選択位置が残る」ことを見る |
-| T4 再取得 | 5秒あけて `hc keys "$TT" r`、すぐに `t4a-refreshing`、3秒後に `t4b-refreshed`。続けて `hc keys "$TT" shift+p`（ポップアップを開くたびにプロジェクトの一覧を取り直す。Work Item #44 以降、ポップアップの `r` は入力になる）、すぐに `t4c-projects-refreshing`、3秒後に `t4d-projects-refreshed`、`hc keys "$TT" esc`（閉じる） | t4a: 課題のパネルのタイトルに `取得中`、表示中の行は残る。t4b: `取得中` が消え、同じページの行。最下行はキーの案内（エラーなし）。t4c/t4d: ポップアップのタイトルに一瞬 `（取得中）`（速いと見えない）、その後ヘッダーのスペース名とプロジェクト一覧が出たまま | 画面のタイトル、最下行。再取得の失敗で元の表示を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages` が保証する |
+| T4 再取得 | 5秒あけて `hc keys "$TT" r`、すぐに `t4a-refreshing`、3秒後に `t4b-refreshed`。続けて `hc keys "$TT" ctrl+p`（ポップアップを開くたびにプロジェクトの一覧を取り直す。Work Item #44 以降、ポップアップの `r` は入力になる）、すぐに `t4c-projects-refreshing`、3秒後に `t4d-projects-refreshed`、`hc keys "$TT" esc`（閉じる） | t4a: 課題のパネルのタイトルに `取得中`、表示中の行は残る。t4b: `取得中` が消え、同じページの行。最下行はキーの案内（エラーなし）。t4c/t4d: ポップアップのタイトルに一瞬 `（取得中）`（速いと見えない）、その後ヘッダーのスペース名とプロジェクト一覧が出たまま | 画面のタイトル、最下行。再取得の失敗で元の表示を保つことは、実 Backlog で障害を起こせないので自動テスト `tui::state::tests::failed_refresh_keeps_shown_page_and_successful_refresh_discards_kept_pages` が保証する |
 | T5 再取得で保持を捨てる | 総数が 101 件以上のときだけ（100 件以下なら「未確認（ページが1つ）」）。2ページ目を表示した状態で（`n`、5秒あける）`hc keys "$TT" r`、3秒後に `t5a-refreshed-page2`。`hc keys "$TT" p`、すぐに `t5b-prev-refetching`、3秒後に `t5c-after-refresh` | 2ページ目で再取得した後でも、前のページへ移動すると1ページ目が出る（取り直した内容）。保持を捨てたため取得し直すが、取得が速いと `取得中` は画面に見えず、保持からの表示と区別できない | 画面のタイトルと行。保持を捨てること自体は上の自動テストが保証する。`取得中` が見えなかったときは record に「画面では区別できず」と書く |
 | T6 通信中のキー操作 | 5秒あけて、`hc keys "$TT" r p down down n p up down`（取得中に続けて送る）。すぐに `t6a-keys-during-fetch`、3秒後に `t6b-after-fetch` | 罫線、タイトル、行、最下行が崩れない（表示の行が欠けたり重なったりしない）。取得中のページ移動は無視される。最終的にどちらかのページの一覧と案内の行が出ている | 画面の行数が `stty size` の行と同じ、1行目の左が `<名前> ($P)`、最下行がキーの案内 |
 | T7 小さい端末と復帰 | `HA do pane.resize --direction right --pane "$PANE" --px 400`（幅が 100 桁未満になるまで px を増やすか繰り返す）、1秒後に `t7a-small`。`--direction left` で同じだけ戻し、`t7b-restored`。続けて、5秒あけて `hc keys "$TT" r` の直後に `--direction right --px 50` で縮め（100桁以上のまま。足りなければ省いて record に書く）、3秒後に `t7c-resized-during-fetch`、`--direction left --px 50` で戻して `t7d-restored` | t7a: 画面に `端末が小さすぎます`、`100x25 以上に広げてください`、`現在 <桁>x<行>`、`q で終了` の4行だけ（罫線やパネルなし）。t7b、t7d: 元のパネルと一覧が崩れずに出る。t7c: 狭い幅で列が詰まっても罫線、タイトル、最下行が崩れない | `grep -v '^ *$' t7a-small.screen` が4行、`現在` の桁が 100 未満。t7b/t7d は T6 と同じ観測 |
@@ -633,7 +633,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 書込み: 準備の `scripts/seed-comments.sh` だけが、検証用の課題（件名 `[bl-verify] blverifycomments C1`）がプロジェクトの新しい100件になければ1件作り、その課題のコメントが24件に足りないときだけ、足りない分の手順（本文だけ20件、状態だけの変更、期限日だけの変更、本文と状態の変更、課題の本文の更新）を行う。足りていれば何もしない。変更するのはこの課題だけ。削除はできないので課題とコメントは残る。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上ある。
 - 準備、pane の作成、API key の FIFO での受渡し、`HA`、`$S`、`$TT` は Work Item #6 の節の「準備」と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。コメント一覧（`GET /issues/:key/comments`）は検索 API ではない。`Enter` で課題を開くたびに1回出る（表示中の課題を開き直したときは出ない）ので、キーは連打しない。
-- コメントは詳細の画面（課題一覧で `Enter`）の下のパネルに出る。`Tab` で詳細とコメントのフォーカスを切り替える。`Esc` で一覧へ戻る。コメントのパネルでは `←`/`p` がひとつ古い、`→`/`n` がひとつ新しい、`Home`/`g` が最古、`End`/`G` が最新、`↑↓`/`PgUp`/`PgDn` がスクロール、`r` が最新の20件の取り直し。1回の取得は20件。
+- コメントは詳細の画面（課題一覧で `Enter`）の下のパネルに出る。`Tab` で詳細とコメントのフォーカスを切り替える。`Esc` で一覧へ戻る。コメントのパネルでは `←`/`p` がひとつ古い、`→`/`n` がひとつ新しい、`P` が最古、`N` が最新、`↑↓`・`PageUp`/`PageDown`（`K`/`J`）・`Home`/`End`（`g`/`G`）がスクロール、`r` が最新の20件の取り直し。1回の取得は20件。
 
 ### 準備
 
@@ -661,7 +661,7 @@ jq -e '.items | length == 24' "$EV/c-all.stdout"
 | C5 変更履歴だけ | `hc keys "$TT" left`、1秒後に `c5a-due`。`hc keys "$TT" left`、1秒後に `c5b-status` | c5a: #22、`期限日  未設定 → 2026-12-31`（変更前が空なので `未設定`）の行だけで本文なし。c5b: #21、`状態  <状態1> → <状態2>` の行だけ | 画面のテキスト |
 | C6 本文だけ | `hc keys "$TT" left`、1秒後に `c6-body` | #20、変更履歴の行がなく、本文 `wi8 本文だけ #20` | 画面のテキスト |
 | C7 窓の端を越える | `hc keys "$TT"` に `left` を15回（`#05` へ。最新の20件の窓の最古）、2秒後に `c7a-window-oldest`。`hc keys "$TT" left`、すぐに `c7b-fetching`、3秒後に `c7c-older` | c7a: `wi8 本文だけ #05`、タイトルに `（最古）` がない。c7b: タイトルに `取得中`（速いと見えない）。c7c: `wi8 本文だけ #04`（`maxId=$ID5` の続きの4件を窓の前に足した）。続けて `hc keys "$TT" left left left`、1秒後に `c7d-oldest-by-steps`: `wi8 本文だけ #01 最古のコメント` とタイトル `（最古）`。さらに `left` を送っても変わらない（`c7e-stay`） | 画面のテキスト。要求の引数（`maxId` つきの降順）は自動テスト `tui::state::tests::moving_past_oldest_in_window_fetches_older_page_with_max_id` が保証する |
-| C8 最新・最古へ直接 | `hc keys "$TT" r`、3秒後に `c8a-refreshed`。`hc keys "$TT" home`、すぐに `c8b-fetching-oldest`、3秒後に `c8c-oldest`。`hc keys "$TT" end`、3秒後に `c8d-newest`。`hc keys "$TT" g`、3秒後に `c8e-oldest-again`。`hc keys "$TT" shift+g`（`G`。`hc keys "$TT" G` は小文字の `g` として届くので使わない）、3秒後に `c8f-newest-shift-g` | c8a: `r` で最新の20件に置き換わり、#24（`詳細` と差分。最新）、エラーなし。c8c: 1件ずつたどらずに #1、`wi8 本文だけ #01 最古のコメント`、タイトル `（最古）`。c8d: #24、`（最新）`。c8e: #1。c8f: #24 | 画面のテキスト。全件を取得しないこと（`order=asc` の1ページだけ）は自動テスト `tui::state::tests::jumping_to_oldest_outside_window_fetches_only_the_oldest_page` が保証する。画面では、c8c が1回の取得（3秒以内）で出ることを見る |
+| C8 最新・最古へ直接 | `hc keys "$TT" r`、3秒後に `c8a-refreshed`。`hc keys "$TT" shift+p`（`P`）、すぐに `c8b-fetching-oldest`、3秒後に `c8c-oldest`。`hc keys "$TT" shift+n`（`N`。`hc keys "$TT" N` は小文字の `n` として届くので使わない）、3秒後に `c8d-newest` | c8a: `r` で最新の20件に置き換わり、#24（`詳細` と差分。最新）、エラーなし。c8c: 1件ずつたどらずに #1、`wi8 本文だけ #01 最古のコメント`、タイトル `コメント 1/24`。c8d: #24、`コメント 24/24` | 画面のテキスト。全件を取得しないこと（`order=asc` の1ページだけ）は自動テスト `tui::state::tests::jumping_to_oldest_outside_window_fetches_only_the_oldest_page` が保証する。画面では、c8c が1回の取得（3秒以内）で出ることを見る |
 | C9 別の課題へ移る | `hc keys "$TT" esc`（課題一覧へ。最下行が課題一覧の案内 `←→ページ` になる）、`hc keys "$TT" down enter`、3秒後に `c9a-other`。`hc keys "$TT" esc up enter`、3秒後に `c9b-back` | c9a: 詳細のパネルのタイトルが開いた課題のキーに変わり、コメントのパネルに `$C` のコメント（#24 の差分）が残らない（コメントがない課題は `コメントはありません`）。c9b: `$C` の最新 #24（`（最新）`）に戻る（`$C` のコメントは C8 の後の表示ではなく、開き直しで取り直した最新） | 詳細のパネルのタイトルのキーとコメントの内容。別の課題を開いた後の応答を捨てることは、自動テスト `tui::state::tests::comments_response_for_previous_issue_is_discarded_after_opening_another_issue` が保証する |
 | C10 再取得の失敗 | 実 Backlog では起こさない（意図的な障害は禁止） | 再取得の失敗で、元の窓と表示位置を保ち、最下行にエラーを出す | 自動テスト `tui::state::tests::failed_comments_refresh_keeps_window_and_position`。record には「実 Backlog では未確認、自動テストで保証」と書く |
 | C11 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題を選んでコメントを読み、古い方・新しい方、最古・最新へ移る。本文の変更の差分の色（削除が赤、追加が緑。`NO_COLOR=1` では色なし）を見る | 1件ずつ読めて、差分の色が出る | ユーザーの目視 |
@@ -960,7 +960,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: 準備で `bl-cli issue create` で課題 L を1件だけ作る（件名の先頭 `[bl-verify] wi29 <日時>`）。`bl` の書込みは L8 の作成1件（件名の先頭 `[bl-verify] wi29 <日時>`）、L9 の L への更新1回とコメントの追加1回、L10 の L への更新1回とコメントの追加1回と、L10 で自分が追加したコメントの本文の編集1回だけ。他の課題とコメントは変更しない。削除はできないので課題とコメントは残る。
 - 前提: Work Item #10 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`nvim`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトに状態が2つ以上ある。pane は 100 桁 x 25 行以上（`stty size` で確かめる。足りなければ `HA do pane.resize` で広げる）。
 - 準備、pane、FIFO、`HA`、`$S`、`$TT`、editor の隔離（XDG の4つ）、`hc` の制約（nvim の `ZZ`）は Work Item #6 と #10 の節と同じ。課題の検索 API の回数の制限と 429 の扱いも同じ（書込みの成功の後に一覧の取り直しで検索 API 2回。送信どうしは5秒以上あける）。
-- 画面: 上端のヘッダーの左に `<名前> (<キー>)`（未選択なら `プロジェクト未選択`）、右端にスペース名（Work Item #44 以降。` bl ` と `（JST）` はない）。課題一覧の画面は一覧だけ、詳細の画面は詳細（上）とコメント（下）。プロジェクトは課題一覧の画面の `P`（`hc keys "$TT" shift+p`）でポップアップ。
+- 画面: 上端のヘッダーの左に `<名前> (<キー>)`（未選択なら `プロジェクト未選択`）、右端にスペース名（Work Item #44 以降。` bl ` と `（JST）` はない）。課題一覧の画面は一覧だけ、詳細の画面は詳細（上）とコメント（下）。プロジェクトは課題一覧の画面の `Ctrl+P`（`hc keys "$TT" ctrl+p`）でポップアップ。
 
 ### 準備
 
@@ -987,12 +987,12 @@ L は作ったばかりなので課題一覧（更新日時の降順）の先頭
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | L1 `project` なしの起動はポップアップ | `hc send "$TT" "clear; cd $T && $BLT"`（`$T` に作業ディレクトリの設定はない）、3秒後に `l1-popup` | ヘッダーの左に `プロジェクト未選択`、右端にスペース名（` bl ` と `（JST）` はない）。中央に「プロジェクト」のポップアップ、一番上に `検索: `、`<名前> ($P)` の行、先頭に `> `。最下行 `文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了` | 画面のテキスト、`grep -c '（JST）'` と `grep -c ' bl '` が 0 |
-| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーの左が `<名前> ($P)`。一覧が本文の領域を全部使い、本文の高さぶんの行（pane の行数 − 5。25 行なら 20 行。総数がそれより少なければその数）が見える（1ページ 100 件のうち見えない行はスクロール。Work Item #43 以降）。詳細とコメントのパネルはない。行の並びは list-expected.txt の先頭からと同じ、先頭が `$L`。更新日の列は JST の日付 `YYYY-MM-DD`（list-expected.txt の UTC を9時間進めた日付。Work Item #37 以降、時刻は出ない）。最下行が ` ↑↓移動 Enter詳細 ←→ページ /検索 Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了`（Work Item #78 以降） | 画面の行のキーと list-expected.txt、先頭行の更新日と `date` で作った期待 |
+| L2 確定で課題一覧 | `hc keys "$TT" enter`、4秒後に `l2-list` | ポップアップが閉じ、ヘッダーの左が `<名前> ($P)`。一覧が本文の領域を全部使い、本文の高さぶんの行（pane の行数 − 5。25 行なら 20 行。総数がそれより少なければその数）が見える（1ページ 100 件のうち見えない行はスクロール。Work Item #43 以降）。詳細とコメントのパネルはない。行の並びは list-expected.txt の先頭からと同じ、先頭が `$L`。更新日の列は JST の日付 `YYYY-MM-DD`（list-expected.txt の UTC を9時間進めた日付。Work Item #37 以降、時刻は出ない）。最下行が ` ↑↓移動 Enter詳細 ←→ページ /検索 Ctrl+Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了`（Work Item #78 以降） | 画面の行のキーと list-expected.txt、先頭行の更新日と `date` で作った期待 |
 | L3 選択の移動では詳細が出ない | `hc keys "$TT" down down down`、2秒後に `l3a-moved`、`hc keys "$TT" up`、2秒後に `l3b-moved` | どちらも一覧の画面のまま（`詳細` と `コメント` の枠がない）で、`> ` が4行目、3行目。最下行にエラーなし | 画面のテキスト。要求が出ないことは自動テスト `tui::state::tests::moving_selection_does_not_fetch_and_enter_fetches_detail_and_comments_once` が保証する |
 | L4 `Enter` で詳細の画面 | `hc keys "$TT" enter`、3秒後に `l4a-detail`。`hc keys "$TT" tab`、`l4b-comments-focus`。`hc keys "$TT" shift+tab`、`l4c-detail-focus` | l4a: 「詳細 <3行目のキー>」のパネル（上）と「コメント」のパネル（下）が高さ 2:1 程度（詳細の枠の行数がコメントの約2倍）。最下行が詳細の案内（`Tab切替`、`Esc一覧`）。l4b: コメントの枠がフォーカスの表示、最下行がコメントの案内（`←→前後`）。l4c: 詳細に戻る | 画面のテキスト、枠の行数 |
 | L5 `Esc` で同じ位置の一覧 | `hc keys "$TT" esc`、`l5a-back`。`hc keys "$TT" esc`、`l5b-esc-on-list` | l5a: 一覧の画面で `> ` が3行目（L3 の位置）、ページも同じ。l5b: 何も変わらない | 画面のテキスト |
 | L6 ページを跨いだ戻り | 総数が101件以上のとき: 5秒あけて `hc keys "$TT" n`、3秒後に `down enter`、3秒後に `l6a-page2-detail`、`esc`、`l6b-page2-back` | l6a: 2ページ目の2行目の課題の詳細。l6b: `ページ 2/N`、`> ` が2行目。`hc keys "$TT" p` で1ページ目に戻す（取得し直さない） | 画面。100件以下なら「未確認（ページが1つ）」と record に書く |
-| L7 プロジェクトのポップアップ | `hc keys "$TT" shift+p`、`l7a-popup`。`hc keys "$TT" esc`、`l7b-closed`。`hc keys "$TT" shift+p enter`、2秒後に `l7c-same-project` | l7a: ポップアップが開き、`> ` が表示中の `<名前> ($P)`。最下行に `Esc消す/閉じる`。l7b: 一覧の画面に戻る（選択位置は同じ）。l7c: 同じプロジェクトの確定で閉じるだけで、タイトルに `取得中` が出ず、選択位置が残る（取得し直さない）。開発用スペースにプロジェクトが2つ以上あれば、`shift+p down enter` で別のプロジェクトの一覧に切り替わり、ヘッダーのプロジェクトが変わることも見る（1つなら「未確認」と record に書く） | 画面のテキスト。切替の要求と古い応答の破棄は自動テスト `project_popup_switches_project_or_closes_for_the_shown_one`、`response_for_previous_project_is_discarded_after_switching` が保証する |
+| L7 プロジェクトのポップアップ | `hc keys "$TT" ctrl+p`、`l7a-popup`。`hc keys "$TT" esc`、`l7b-closed`。`hc keys "$TT" ctrl+p enter`、2秒後に `l7c-same-project` | l7a: ポップアップが開き、`> ` が表示中の `<名前> ($P)`。最下行に `Esc消す/閉じる`。l7b: 一覧の画面に戻る（選択位置は同じ）。l7c: 同じプロジェクトの確定で閉じるだけで、タイトルに `取得中` が出ず、選択位置が残る（取得し直さない）。開発用スペースにプロジェクトが2つ以上あれば、`ctrl+p down enter` で別のプロジェクトの一覧に切り替わり、ヘッダーのプロジェクトが変わることも見る（1つなら「未確認」と record に書く） | 画面のテキスト。切替の要求と古い応答の破棄は自動テスト `project_popup_switches_project_or_closes_for_the_shown_one`、`response_for_previous_project_is_discarded_after_switching` が保証する |
 | L8 一覧の画面からの作成 | 5秒あけて `hc keys "$TT" c`、3秒後に `hc send "$TT" "$TAG 作成"`（種別がないので確認画面へ進まず、下の行に `種別を選んでください`）、`tab space tab space`（種別、優先度の先頭）、`enter`、`l8a-confirm`、`y`、3秒後に `l8b-result`、`esc`、`l8c-list` | l8b: `作成しました: <キー>`。l8c: 一覧の画面で、先頭が作った課題（取り直した） | 画面。`$R "$EV" view-created "$BL" issue view <キー> --json` の件名が `$TAG 作成` |
 | L9 一覧の画面での書込み | `$L` の行を選び（画面から数える）、`l9a-selected`。5秒あけて `u`、3秒後に `backspace`（件名の末尾 `L` を消す）、`hc send "$TT" "L1"`（確認画面へ）、`y`、3秒後に `l9b-updated`、`esc`、`l9c-list`。5秒あけて `$L` の行を選び直し、`a`、3秒後に `e`、`i`、`hc send "$TT" "wi29 一覧から追加"`、`esc`、`shift+g d d`、`shift+z shift+z`、`enter y`、3秒後に `l9d-commented`、`esc`、`l9e-list`。`$L` の行を選んで `enter`、3秒後に `l9f-opened` | l9b: `更新しました: $L`。l9c、l9e: 一覧の画面のまま、取り直した一覧（`$L` の件名が `$TAG L1`）。l9f: 詳細の画面に `$TAG L1` と、コメントの最新1件に `wi29 一覧から追加`（書込みの後に開いたので取り直した内容。古い表示が残らない） | 画面。`view l-9` の件名、`cl c9` の件数が 2（件名の更新の変更履歴と、追加したコメント） |
 | L10 詳細の画面での書込み | L9 の詳細の画面のまま、5秒あけて `u`、3秒後に `backspace`、`hc send "$TT" "2"`（件名を `$TAG L2` に）、`y`、3秒後に `l10a-updated`、`esc`、`l10b-detail` | l10b: 詳細の画面のまま、詳細の件名が `$TAG L2`（取り直した）。続けて5秒あけて `a`、本文 `wi29 詳細から追加`（L9 と同じ手順）、`enter y`、3秒後に `esc`、`l10c-detail`: コメントのパネルの最新1件が `wi29 詳細から追加`。続けて `tab`（コメント）、`e`、`e`、`shift+g o`、`hc send "$TT" "編集した行"`、`esc d d shift+z shift+z`、`enter y`、3秒後に `esc`、`l10d-edited`: 最新1件に `編集した行` が足されている。`esc`、`l10e-list`: 一覧の画面に戻り、`$L` の件名が `$TAG L2`（一覧も取り直した）。l10e: `> ` が `$L` の行（選択位置が残る） | 画面。`view l-10` の件名、`cl c10` の件数が 4（L9 の2件と、件名の更新の変更履歴、追加したコメント）、最新1件の本文が `wi29 詳細から追加\n編集した行\n`（Markdown のプロジェクトでは、画面では2行が1行に続けて出る） |
@@ -1130,7 +1130,7 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 | Y2 値→空の `未設定` | `hc keys "$TT" left`、1秒後に `y2-resolution` | #3: `完了理由  未設定 → <完了理由>`、`期限日  2026-12-31 → 未設定`（開始日が保存されていれば `開始日  2026-12-10 → 未設定`）。タイトルに `（最新）` も `（最古）` もない（` コメント `） | Y1 と同じ照合（y-expected-3.txt） |
 | Y3 空→値と日本語の項目名 | `hc keys "$TT" left`、1秒後に `y3-many` | #2: `種別  <種別1> → <種別2>`、`優先度  …`、`状態  <状態1> → <状態2>`、`担当者  未設定 → <自分の名前>`、`マイルストーン  未設定 → <マイルストーン>`、`期限日  未設定 → 2026-12-31`（と `開始日`）。パネルに入らなければ `down` でスクロールして `y3-many-scrolled` | Y1 と同じ照合（y-expected-2.txt。スクロール前後の画面を合わせて） |
 | Y4 件名と本文の差分 | `hc keys "$TT" left`、1秒後に `y4-oldest` | #1、タイトル ` コメント（最古） `。`件名  $TAG Y → $TAG Y2` の行と、`詳細` の行の直後に ` wi31 本文の一行目`、`-二行目`、`+二行目を変更`、`+三行目` の順 | 画面。`詳細` の行番号の次の4行 |
-| Y5 最新へ戻る | `hc keys "$TT" end`、1秒後に `y5-newest` | Y1 と同じ #4 の表示と ` コメント（最新） ` | 画面 |
+| Y5 最新へ戻る | `hc keys "$TT" shift+n`、1秒後に `y5-newest` | Y1 と同じ #4 の表示と ` コメント 4/4 ` | 画面 |
 | Y6 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`y6-after-q` | `bl exit=0` | 画面 |
 | Y7 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、変更履歴のある課題のコメントを読む | 項目名が日本語で、見た目が実 Backlog の変更履歴に近い。差分の色（削除が赤、追加が緑） | ユーザーの目視 |
 
@@ -1373,9 +1373,9 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 担当: H1〜H9 は Agent（Worker が実行し、Root が自分で再実行して照合する）。H10（利用者の端末での使い勝手、最終受入）はユーザー。
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）の `issue list --status all --limit 100 --json`。実 Backlog の `default` profile。
 - 書込み: なし。`bl` は GET だけ。課題を作らない（2ページ目に要る 101 件を検証のために作らない）。総数が 100 件以下なら H8 は「未確認（ページが1つ）」と record に書く。
-- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。pane のシェルで `stty rows 25 cols 100` としてから `bl` を起動し、100×25（一覧に 20 行）で見る。pane の実際の幅（`hc get "$TT" | jq .cols`）は `HA do pane.resize` で 100 にそろえてから起動する（pane が 100 より広いと `stty cols 100` の画面が折り返して崩れ、照合が合わない）。1ページ目の課題が 41 件以上あると、PgDn と Ctrl+F が先頭の制限に当たらずに動く（少なければ下の式のとおり端で止まる）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。pane のシェルで `stty rows 25 cols 100` としてから `bl` を起動し、100×25（一覧に 20 行）で見る。pane の実際の幅（`hc get "$TT" | jq .cols`）は `HA do pane.resize` で 100 にそろえてから起動する（pane が 100 より広いと `stty cols 100` の画面が折り返して崩れ、照合が合わない）。1ページ目の課題が 41 件以上あると、`PageDown` と `J` が先頭の制限に当たらずに動く（少なければ下の式のとおり端で止まる）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT` は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。H1〜H7 は取得しない（起動時の取得だけ）。
-- 一覧（設計書「画面構成」の課題一覧の画面）: 1ページ 100 件。タイトルは `課題 $P  ページ 1/N（M件）`（N は M ÷ 100 の切上げ）。本文の高さぶん（25 行で 20 行）の行が見え、選択に合わせてスクロールする。選択が見えている間は表示の先頭を動かさない。`PgDn`/`Ctrl+F` は選択と先頭を見えている行数（20）ぶん下、`PgUp`/`Ctrl+B` は上、`Home`/`g` はページの先頭、`End`/`G` は末尾。ページの最後の行で `↓` は止まり、取得しない。
+- 一覧（設計書「画面構成」の課題一覧の画面）: 1ページ 100 件。タイトルは `課題 $P  ページ 1/N（M件）`（N は M ÷ 100 の切上げ）。本文の高さぶん（25 行で 20 行）の行が見え、選択に合わせてスクロールする。選択が見えている間は表示の先頭を動かさない。`PageDown`/`J` は選択と先頭を見えている行数（20）ぶん下、`PageUp`/`K` は上、`Home`/`g` はページの先頭、`End`/`G` は末尾。ページの最後の行で `↓` は止まり、取得しない。
 
 ### 準備
 
@@ -1407,13 +1407,13 @@ win() {   # win <case> <TOP> <SEL>
 | H1 起動とページ数 | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `h1-start` | タイトルが `ページ 1/$N（$M件）`。一覧に 20 行（`MP` < 20 ならその数）が見え、先頭から list-expected と同じ並び。SEL 0、TOP 0。最下行がキーの案内 | `grep -F "ページ 1/$N（$M件）"`、`win h1-start 0 0` |
 | H2 `↓` でスクロール | `hc keys "$TT"` に `down` を25回、1秒後に `h2-down` | 選択が見えている最後の行を越えると、選択が最下行に来るように1行ずつ動く。SEL 25、TOP 6（`> ` が 23 行目） | `win h2-down 6 25` |
 | H3 上に戻しても跳ねない | `hc keys "$TT"` に `up` を19回、1秒後に `h3-up` | 選択が見えている間は先頭が動かない。SEL 6、TOP 6（`> ` が一覧の1行目） | `win h3-up 6 6` |
-| H4 `PgDn`、`Ctrl+F` | `hc keys "$TT" pagedown`、1秒後に `h4a-pgdn`。`hc keys "$TT" ctrl+f`、1秒後に `h4b-ctrl-f` | h4a: SEL `min(26, LAST)`、TOP `min(26, MAXTOP)`。h4b: SEL `min(46, LAST)`、TOP `min(46, MAXTOP)`（選択が見えなければ、選択が最下行に来る先頭） | `win h4a-pgdn <TOP> <SEL>`、`win h4b-ctrl-f <TOP> <SEL>`（値は counts.txt から計算して record に書く） |
+| H4 `PageDown`、`J` | `hc keys "$TT" pagedown`、1秒後に `h4a-pgdn`。`hc keys "$TT" shift+j`、1秒後に `h4b-shift-j` | h4a: SEL `min(26, LAST)`、TOP `min(26, MAXTOP)`。h4b: SEL `min(46, LAST)`、TOP `min(46, MAXTOP)`（選択が見えなければ、選択が最下行に来る先頭） | `win h4a-pgdn <TOP> <SEL>`、`win h4b-shift-j <TOP> <SEL>`（値は counts.txt から計算して record に書く） |
 | H5 `End`、`Home`、`G`、`g` | `hc keys "$TT" end`、1秒後に `h5a-end`。`hc keys "$TT" home`、`h5b-home`。`hc keys "$TT" shift+g`（`G`。`hc keys "$TT" G` は小文字の `g` として届くので使わない）、`h5c-shift-g`。`hc keys "$TT" g`、`h5d-g` | h5a、h5c: SEL `LAST`、TOP `MAXTOP`（`> ` が最下行）。h5b、h5d: SEL 0、TOP 0 | `win` |
-| H6 `PgUp`、`Ctrl+B` | `hc keys "$TT" end`、続けて `hc keys "$TT" pageup`、1秒後に `h6a-pgup`。`hc keys "$TT" ctrl+b`、1秒後に `h6b-ctrl-b` | h6a: SEL `max(LAST-20, 0)`、TOP `max(MAXTOP-20, 0)`。h6b: SEL `max(LAST-40, 0)`、TOP `max(MAXTOP-40, 0)`（選択が先頭より上なら先頭は選択の位置） | `win` |
+| H6 `PageUp`、`K` | `hc keys "$TT" end`、続けて `hc keys "$TT" pageup`、1秒後に `h6a-pgup`。`hc keys "$TT" shift+k`、1秒後に `h6b-shift-k` | h6a: SEL `max(LAST-20, 0)`、TOP `max(MAXTOP-20, 0)`。h6b: SEL `max(LAST-40, 0)`、TOP `max(MAXTOP-40, 0)`（選択が先頭より上なら先頭は選択の位置） | `win` |
 | H7 最後の行で `↓` | `hc keys "$TT" end`、`hc keys "$TT" down down down`、すぐに `h7a-last-down`、2秒後に `h7b-after` | どちらも SEL `LAST`、TOP `MAXTOP`。タイトルに `取得中` が出ず、`ページ 1/$N` のまま | `win`、`grep -c 取得中` が 0 |
 | H8 2ページ目 | 総数 `M` が 101 以上のときだけ。期待 `$R "$EV" page2-expected "$BL" issue list -p "$P" --status all --offset 100 --limit 100 --json`。5秒あけて `hc keys "$TT" home down down`（SEL 2）、`hc keys "$TT" n`、3秒後に `h8a-page2`。`hc keys "$TT" p`、すぐに `h8b-back` | h8a: タイトルが `ページ 2/$N`、一覧の先頭から page2-expected の並び（`> ` が1行目）。h8b: `取得中` を経ずに `ページ 1/$N`、SEL 2、TOP 0 | h8a は `win` の jq を page2-expected に替えて照合。h8b は `win h8b-back 0 2`。`M` が 100 以下なら「未確認（ページが1つ）」と record に書く |
 | H9 終了 | `hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`h9-after-q` | `bl exit=0` | 画面 |
-| H10 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題一覧でスクロールと `PgDn` などのキーを使う | 選択と表示が自然に動き、跳ねない | ユーザーの目視。Agent の確認で代替しない |
+| H10 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、課題一覧でスクロールと `PageDown` などのキーを使う | 選択と表示が自然に動き、跳ねない | ユーザーの目視。Agent の確認で代替しない |
 
 ### 後始末
 
@@ -1426,7 +1426,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 ### 注意
 
 - 2ページ目のためだけに課題を作らない。総数が 100 件以下のスペースでは H8 は確かめられない。ページの移動、訪問済みのページの保持、古い応答の破棄は自動テストが担う。
-- 自動テストが担う保証: 移動のキー（`PgDn`/`Ctrl+F`/`PgUp`/`Ctrl+B`/`Home`/`g`/`End`/`G`）の移動と端での停止（`tui::state::tests::issue_list_page_keys_move_by_visible_rows_and_to_both_ends`）、最後の行の `↓` で止まり取得しない（`down_on_last_row_of_page_stops_without_fetching`）、選択が見えている間は先頭を動かさない、ページごとの選択と先頭の保持、見えている行数が変わったときの先頭（`issue_list_top_stays_while_selection_is_visible_and_is_kept_per_page`）、詳細とコメントの `Ctrl+F`/`Ctrl+B` が何もしない、検索のダイアログの中ではダイアログが受け取る（`ctrl_f_and_ctrl_b_do_nothing_outside_issue_list_and_go_to_search_dialog`）、訪問済みのページで取得しない（`returning_to_visited_page_keeps_selection_without_fetching`）、古い応答の破棄（`response_for_previous_project_is_discarded_after_switching`、`new_search_discards_kept_pages_and_previous_responses`）、100×25 で 20 行が見えて選択がスクロールで見える（`tui::view::tests::list_scrolls_to_keep_selection_visible_in_the_smallest_terminal`、`list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`）。offset（ページ番号 × 100）は `src/bin/bl.rs` の `fetch_issues` が `PAGE_SIZE` から計算する。
+- 自動テストが担う保証: 移動のキー（`PageDown`/`J`/`PageUp`/`K`/`Home`/`g`/`End`/`G`）の移動と端での停止（`tui::state::tests::issue_list_page_keys_move_by_visible_rows_and_to_both_ends`）、最後の行の `↓` で止まり取得しない（`down_on_last_row_of_page_stops_without_fetching`）、選択が見えている間は先頭を動かさない、ページごとの選択と先頭の保持、見えている行数が変わったときの先頭（`issue_list_top_stays_while_selection_is_visible_and_is_kept_per_page`）、`Ctrl+F`/`Ctrl+B` が何もしない（Work Item #119 で廃止）、検索のダイアログの中ではダイアログが受け取る（`ctrl_f_and_ctrl_b_do_nothing`）、訪問済みのページで取得しない（`returning_to_visited_page_keeps_selection_without_fetching`）、古い応答の破棄（`response_for_previous_project_is_discarded_after_switching`、`new_search_discards_kept_pages_and_previous_responses`）、100×25 で 20 行が見えて選択がスクロールで見える（`tui::view::tests::list_scrolls_to_keep_selection_visible_in_the_smallest_terminal`、`list_screen_fits_a_full_page_with_badges_arrows_and_dates_in_the_smallest_terminal`）。offset（ページ番号 × 100）は `src/bin/bl.rs` の `fetch_issues` が `PAGE_SIZE` から計算する。
 
 ## Work Item #44: ヘッダーとプロジェクトのポップアップの検索
 
@@ -1435,7 +1435,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 書込み: なし。`bl` は GET だけ。課題を作らない。
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。pane は 100 桁 x 25 行以上（`hc get "$TT" | jq .cols,.rows`）。pane のシェルで `stty rows 25 cols 100` としてから `bl` を起動し、100 列で最下行の案内が切れないことも見る（できれば `HA do pane.resize` で幅を 100 にそろえてから起動する。Work Item #43 の節と同じ。pane が画面に出ていなくて `that pane isn't on screen` で失敗したときは `stty rows 25 cols 100` だけで起動し、画面が崩れていないことを見て record に書く）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work`、`work-bad` の設定は要らない。`$T` に作業ディレクトリの設定を置かない）。課題の検索 API の回数の制限と 429 の扱いも同じ。ポップアップを開くたびの取得は `GET /projects` で、課題の検索 API ではない。
-- 画面（設計書「画面構成」のヘッダーとプロジェクトの切替）: ヘッダーの左に `<名前> (<キー>)`（未選択は `プロジェクト未選択`）、右端にスペース名。` bl ` と `（JST）` は出さない。ポップアップは一番上に `検索: ` の欄、その下に `<名前> (<キー>)` の行。文字のキーはすべて入力になり、名前かキーの部分一致（大文字と小文字を区別しない）で絞り込む。`Esc` は入力があれば消し、なければ閉じる（課題一覧がないときは閉じない）。終了は `Ctrl+C`。`P` で開くたびに検索の欄を空にして一覧を取り直す（取得中はタイトルに `（取得中）`）。
+- 画面（設計書「画面構成」のヘッダーとプロジェクトの切替）: ヘッダーの左に `<名前> (<キー>)`（未選択は `プロジェクト未選択`）、右端にスペース名。` bl ` と `（JST）` は出さない。ポップアップは一番上に `検索: ` の欄、その下に `<名前> (<キー>)` の行。文字のキーはすべて入力になり、名前かキーの部分一致（大文字と小文字を区別しない）で絞り込む。`Esc` は入力があれば消し、なければ閉じる（課題一覧がないときは閉じない）。終了は `Ctrl+C`。`Ctrl+P` で開くたびに検索の欄を空にして一覧を取り直す（取得中はタイトルに `（取得中）`）。
 
 ### 準備
 
@@ -1459,11 +1459,11 @@ jq -r '.items | length' "$EV/projects.stdout" > "$EV/project-count.txt"
 | G1 起動時のポップアップ | `hc send "$TT" "clear; cd $T && stty rows 25 cols 100 && $BLT"`、4秒後に `g1-start` | 1行目の左が `プロジェクト未選択`、右端（100 桁目の手前）にスペース名。` bl ` と `（JST）` がない。中央の「プロジェクト」の枠の一番上に `検索: `（空）、その下に `$N ($P)` の行と、取得したプロジェクトの数だけの行、先頭に `> `。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す Ctrl+C終了` で切れない | `head -1`、`grep -c ' bl '` と `grep -c '（JST）'` が 0、`grep -F "$N ($P)"`、最下行 |
 | G2 起動時は `Esc` で閉じず、`q` は入力 | `hc keys "$TT" q`、1秒後に `g2a-q-typed`。`hc keys "$TT" esc`、`g2b-esc-cleared`。`hc keys "$TT" esc`、`g2c-esc-stays` | g2a: 終了せず、`検索: q`（一覧は `q` を含むプロジェクトだけ。なければ空）。g2b: `検索: `（空）に戻り、全部の行。g2c: ポップアップが開いたまま（課題一覧がないので閉じない） | 画面のテキスト。pane にシェルのプロンプトが出ていないこと |
 | G3 確定とヘッダー | `hc keys "$TT" enter`、4秒後に `g3-list` | ポップアップが閉じ、1行目の左が ` $N ($P)`、右端にスペース名。` bl `、`プロジェクト: `、`（JST）` がない。課題一覧のパネルのタイトルは `課題 $P  ページ 1/…（…件）` のまま | `head -1` と grep |
-| G4 `P` で開くと取り直す | `hc keys "$TT" shift+p`、すぐに `g4a-fetching`、2秒後に `g4b-popup` | g4a: タイトルに `（取得中）`（取得が速いと見えない。見えなければ record に「画面では見えず」と書く）。g4b: `（取得中）` が消え、`検索: `（空）、`> ` が表示中の `$N ($P)`。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了` で切れない | 画面のタイトル、最下行。開くたびに `GET /projects` を1回出すことは自動テストが保証する |
+| G4 `Ctrl+P` で開くと取り直す | `hc keys "$TT" ctrl+p`、すぐに `g4a-fetching`、2秒後に `g4b-popup` | g4a: タイトルに `（取得中）`（取得が速いと見えない。見えなければ record に「画面では見えず」と書く）。g4b: `（取得中）` が消え、`検索: `（空）、`> ` が表示中の `$N ($P)`。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了` で切れない | 画面のタイトル、最下行。開くたびに `GET /projects` を1回出すことは自動テストが保証する |
 | G5 小文字で絞り込み | `$Q` を1文字ずつ `hc keys "$TT" <文字>`、1秒後に `g5-filtered` | `検索: $Q`。枠の中の行が filter-expected.txt と同じ（`$P` の行を含む）。先頭の行に `> ` | `grep -oE '│(> )?[^│]* \([^)]*\) *│'` で行を取り、filter-expected.txt と比べる（枠の幅で切れた行は record に書く） |
 | G6 `Esc` の2段 | `hc keys "$TT" esc`、`g6a-cleared`。`hc keys "$TT" esc`、`g6b-closed` | g6a: `検索: `（空）、全部の行（project-count.txt の数）、ポップアップは開いたまま。g6b: 閉じて課題一覧の画面（最下行が課題一覧の案内） | 画面のテキスト |
-| G7 ポップアップの `q`、`r`、`s` は入力 | `hc keys "$TT" shift+p`、2秒後に `hc keys "$TT" q r s`、1秒後に `g7a-typed`。`hc keys "$TT" esc esc`、`g7b-closed`。`hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`g7c-after-q` | g7a: 終了せず、editor も開かず、`検索: qrs`（一致がなければ一覧は空で検索の欄だけ）。g7b: 課題一覧の画面。g7c: 課題一覧の画面の `q` で終了し `bl exit=0` | 画面のテキスト |
-| G8 日本語 IME と利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、`P` のポップアップで日本語の名前の一部を IME で打って絞り込み、開く | 確定した文字で絞り込まれ、確定の Enter で余計な操作が起きない。ヘッダーが読みやすい | ユーザーの目視。Agent の確認で代替しない |
+| G7 ポップアップの `q`、`r`、`s` は入力 | `hc keys "$TT" ctrl+p`、2秒後に `hc keys "$TT" q r s`、1秒後に `g7a-typed`。`hc keys "$TT" esc esc`、`g7b-closed`。`hc keys "$TT" q`、`hc send "$TT" "echo \"bl exit=\$?\""`、`g7c-after-q` | g7a: 終了せず、editor も開かず、`検索: qrs`（一致がなければ一覧は空で検索の欄だけ）。g7b: 課題一覧の画面。g7c: 課題一覧の画面の `q` で終了し `bl exit=0` | 画面のテキスト |
+| G8 日本語 IME と利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、`Ctrl+P` のポップアップで日本語の名前の一部を IME で打って絞り込み、開く | 確定した文字で絞り込まれ、確定の Enter で余計な操作が起きない。ヘッダーが読みやすい | ユーザーの目視。Agent の確認で代替しない |
 
 ### 後始末
 
@@ -1849,7 +1849,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる。C4 で�
 
 ## Work Item #61: 本文のリンクの一覧（`l`）から課題をたどり、URL をブラウザで開く
 
-- 担当: K1〜K12 と K14・K15（Work Item #62。詳細の画面の `c` と `P`）は Agent（Worker が実行し、Root が自分で再実行して照合する）。K13（一覧からの移動と戻り、URL が既定のブラウザで実際に開くこと、詳細の画面の `P` と `c`）はユーザー。別のプロジェクトの課題を開いている間の `c` の禁止と `P` の切替は、開発用スペースのプロジェクトが 1 つなので実 Backlog では確かめず、自動テスト（「注意」）で保証する。
+- 担当: K1〜K12 と K14・K15（Work Item #62。詳細の画面の `c` と `Ctrl+P`）は Agent（Worker が実行し、Root が自分で再実行して照合する）。K13（一覧からの移動と戻り、URL が既定のブラウザで実際に開くこと、詳細の画面の `Ctrl+P` と `c`）はユーザー。別のプロジェクトの課題を開いている間の `c` の禁止と `Ctrl+P` の切替は、開発用スペースのプロジェクトが 1 つなので実 Backlog では確かめず、自動テスト（「注意」）で保証する。
 - Work Item #62 だけを確かめるときは、準備の G と L を再利用して（作らない、書込みしない）K14・K15 だけを行う。準備は Work Item #6 の節の準備と pane、`G=<キー> L=<キー>`（前の run の `record.md`）と `$T/work/.backlog/settings.json` だけ（`$SHIM`・`create-*`・`update-l`・`comment-l` は要らない）。
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。準備の課題とコメントの作成、期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。URL を開く操作は Work Item #7 の節の `open` の shim（`$SHIM`）で引数だけを見る（ブラウザは開かない）。
 - 書込み: 準備で `bl-cli issue create --body-file` で行き先の課題 G（件名 `[bl-verify] wi61 行き先 <日時>`）と、リンクを並べた本文の課題 L（件名 `[bl-verify] wi61 リンク <日時>`）を1件ずつ、`bl-cli issue comment add "$L" --body-file` で L と同じ本文のコメントを1件だけ作る。K11 だけは既存の動作の確認として、詳細の画面の `c` でフォームが開くことを見て `Esc` で閉じる（送信しない）。`bl` は GET だけ。他の課題とプロジェクトの設定は変更しない。削除はできないので課題とコメントは残る。やり直すときは同じ G と L を再利用し（`G=<キー> L=<キー>`。キーは前の run の `record.md`）、作り直さない。L の本文は実行時の `spaceUrl` と G のキーを含むので、再利用するときは `view-l` で本文が今の `$T/wi61-body.md` と一致することを確かめる（違えば `bl-cli issue update "$L" --body-file` で直し、record に書く。コメントは作り直さない）。
@@ -1922,9 +1922,9 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 | K10 `c` は今のまま | `hc keys "$TT" enter`（`$L` を開く）、3秒後に `hc keys "$TT" c`、2秒後に `k10-create`、`hc keys "$TT" esc` | 作成のフォームが開く（課題一覧のプロジェクト）。`esc` で閉じる（送信しない） | 画面のテキスト |
 | K11 `q` で終了 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`k11-after-q` | `bl exit=0` | 画面 |
 | K12 `NO_COLOR` | `hc send "$TT" "clear; NO_COLOR=1 PATH=$SHIM:\$PATH $BLT"`、4秒後に `enter`、3秒後に `l`、1秒後に `k12-no-color-popup`。`hc keys "$TT" esc q`、`echo "bl exit=$?"` | ポップアップの行が K1 と同じ5行。`bl exit=0` | K1 と同じ比較 |
-| K13 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、L の詳細で `l` から G へたどり、`Backspace` と `Esc` で戻る。URL を選んで既定のブラウザで開く。詳細の画面で `P` を開いて `Esc` で戻り、`c` を押す。自分のスペースで別のプロジェクトの課題へたどり、`c` を押し、`P` を開いて `Enter` を押す | 移動と戻りが期待どおり。URL がブラウザで開く。`P` のポップアップの下に詳細の画面が残り、`Esc` で詳細の画面へ戻る。同じプロジェクトの課題なら `c` で作成のフォームが開く。別のプロジェクトの課題では `c` で禁止の文（プロジェクトが違うので作成できません…）が出て、`P` のカーソルがその課題のプロジェクトにあり、`Enter` でそのプロジェクトの課題一覧へ切り替わる。最終受入 | ユーザーの目視。Agent の確認で代替しない |
+| K13 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、L の詳細で `l` から G へたどり、`Backspace` と `Esc` で戻る。URL を選んで既定のブラウザで開く。詳細の画面で `Ctrl+P` を開いて `Esc` で戻り、`c` を押す。自分のスペースで別のプロジェクトの課題へたどり、`c` を押し、`Ctrl+P` を開いて `Enter` を押す | 移動と戻りが期待どおり。URL がブラウザで開く。`Ctrl+P` のポップアップの下に詳細の画面が残り、`Esc` で詳細の画面へ戻る。同じプロジェクトの課題なら `c` で作成のフォームが開く。別のプロジェクトの課題では `c` で禁止の文（プロジェクトが違うので作成できません…）が出て、`Ctrl+P` のカーソルがその課題のプロジェクトにあり、`Enter` でそのプロジェクトの課題一覧へ切り替わる。最終受入 | ユーザーの目視。Agent の確認で代替しない |
 | K14 たどった先の `c`（#62） | `hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に一覧で `$L` の行を選んで `enter`（行の位置は画面から数える）、3秒後に `hc keys "$TT" l enter`（1行目の `$G` へ）、3秒後に `k14a-followed`。`hc keys "$TT" c`、2秒後に `k14b-create`。`hc keys "$TT" esc`、1秒後に `k14c-closed` | k14a: 「詳細 $G」と `BS戻る`。k14b: 「課題の作成 $P」のフォームが開き、最下行に `プロジェクトが違う` の文がない。k14c: フォームが閉じ「詳細 $G」に戻る（送信しない。何も入力していないので破棄の確認は出ない） | 画面のテキスト |
-| K15 詳細の画面の `P`（#62） | K14 の続き（詳細のフォーカス）。`hc keys "$TT" shift+p`、3秒後に `k15a-popup-detail`。`hc keys "$TT" esc`、1秒後に `k15b-back-detail`。`hc keys "$TT" tab shift+p`、3秒後に `k15c-popup-comments`。`hc keys "$TT" esc`、1秒後に `k15d-back-comments`。`hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`k15e-after-q` | k15a/k15c: 「プロジェクト」のポップアップが開き、カーソル（`> `）が `($P)` の行。ポップアップの外に「詳細 $G」のパネルとコメントのパネルが残る（課題一覧の「課題 $P」の枠は出ない）。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了`。k15b: ポップアップが閉じ「詳細 $G」、最下行が詳細の案内（`Tab切替`、`BS戻る`）。k15d: コメントのフォーカスの案内（`Tab切替`、`BS戻る`。Work Item #78 以降）。k15e: `bl exit=0` | 画面のテキスト |
+| K15 詳細の画面の `Ctrl+P`（#62） | K14 の続き（詳細のフォーカス）。`hc keys "$TT" ctrl+p`、3秒後に `k15a-popup-detail`。`hc keys "$TT" esc`、1秒後に `k15b-back-detail`。`hc keys "$TT" tab ctrl+p`、3秒後に `k15c-popup-comments`。`hc keys "$TT" esc`、1秒後に `k15d-back-comments`。`hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`k15e-after-q` | k15a/k15c: 「プロジェクト」のポップアップが開き、カーソル（`> `）が `($P)` の行。ポップアップの外に「詳細 $G」のパネルとコメントのパネルが残る（課題一覧の「課題 $P」の枠は出ない）。最下行が ` 文字で絞り込み ↑↓選択 Enter開く Esc消す/閉じる Ctrl+C終了`。k15b: ポップアップが閉じ「詳細 $G」、最下行が詳細の案内（`Tab切替`、`BS戻る`）。k15d: コメントのフォーカスの案内（`Tab切替`、`BS戻る`。Work Item #78 以降）。k15e: `bl exit=0` | 画面のテキスト |
 
 ### 後始末
 
@@ -1937,7 +1937,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 ### 注意
 
 - 作る課題は G と L の2件、コメントは L に1件だけ。やり直すときは同じ G と L を使う。
-- 画面では観測できない保証は自動テストが担う: リンクの抽出とまとめ方（`tui::markdown::tests::body_links_*`。Backlog 記法のプロジェクトは自動テストだけ）、状態の遷移（`tui::state::tests::link_popup_*`、`following_an_issue_link_opens_it_after_the_detail_arrives_and_backspace_goes_back`、`issue_that_cannot_be_fetched_keeps_the_current_issue_and_history`、`old_responses_do_not_replace_the_shown_issue_after_following`、`following_links_keeps_the_issue_list_and_esc_returns_to_the_row_it_was_opened_from`、`write_after_following_reselects_the_row_the_issue_list_opened`、`search_and_project_switch_discard_the_history`、`choosing_a_url_link_opens_it_in_the_browser`）、描画（`tui::view::tests::link_popup_*`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`）。Work Item #62 の別のプロジェクトの課題を開いている間の `c` の禁止と `P` の切替（実 Backlog では未確認）: `tui::state::tests::create_on_detail_screen_is_refused_while_the_opened_issue_is_in_another_project`、`project_popup_on_detail_screen_points_at_the_opened_issue_project_and_switches`、`esc_in_project_popup_opened_on_detail_screen_returns_to_the_previous_focus`、`issue_list_refetched_during_project_popup_on_detail_screen_keeps_the_opened_row`、`project_popup_switches_project_or_closes_for_the_shown_one`、描画 `tui::view::tests::project_popup_opened_on_detail_screen_is_drawn_over_the_detail_screen`。
+- 画面では観測できない保証は自動テストが担う: リンクの抽出とまとめ方（`tui::markdown::tests::body_links_*`。Backlog 記法のプロジェクトは自動テストだけ）、状態の遷移（`tui::state::tests::link_popup_*`、`following_an_issue_link_opens_it_after_the_detail_arrives_and_backspace_goes_back`、`issue_that_cannot_be_fetched_keeps_the_current_issue_and_history`、`old_responses_do_not_replace_the_shown_issue_after_following`、`following_links_keeps_the_issue_list_and_esc_returns_to_the_row_it_was_opened_from`、`write_after_following_reselects_the_row_the_issue_list_opened`、`search_and_project_switch_discard_the_history`、`choosing_a_url_link_opens_it_in_the_browser`）、描画（`tui::view::tests::link_popup_*`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`）。Work Item #62 の別のプロジェクトの課題を開いている間の `c` の禁止と `Ctrl+P` の切替（実 Backlog では未確認）: `tui::state::tests::create_on_detail_screen_is_refused_while_the_opened_issue_is_in_another_project`、`project_popup_on_detail_screen_points_at_the_opened_issue_project_and_switches`、`esc_in_project_popup_opened_on_detail_screen_returns_to_the_previous_focus`、`issue_list_refetched_during_project_popup_on_detail_screen_keeps_the_opened_row`、`project_popup_switches_project_or_closes_for_the_shown_one`、描画 `tui::view::tests::project_popup_opened_on_detail_screen_is_drawn_over_the_detail_screen`。
 - 本文の `$U`（`spaceUrl`）は画面にも出ない（ポップアップは同じスペースの課題の URL を課題キーで出す）。出たら host を伏せる。
 
 ## Work Item #67: リンクの一覧（`l`）の画像の行と、`Enter` でブラウザで開く
@@ -2401,8 +2401,8 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。
 - `?` の送り方: `hc keys` は `?` を送れない（`?`、`shift+/` は名前の誤りか `/` になる）。`bl` を macOS 標準の `/usr/bin/expect` で `scripts/question-key.exp` 越しに起動し、`hc keys "$TT" ctrl+g` を `?` に置き換えて渡す（`bl` は課題一覧と詳細の画面で `Ctrl+G` を使わない）。この helper は pty を 25 行 x 100 桁で作るので、pane の大きさが変わっても `bl` の画面は 100×25 のまま。
-- 動作（設計書「TUI」>「ヘルプ」。2026-12-10 のユーザー判断で「選んで `Enter` で実行」に変更）: 課題一覧の画面と詳細の画面（詳細とコメントのフォーカス）で `?` を押すと「ヘルプ」の枠のポップアップに今の画面のキーを、見出しのない 1 つの一覧で出す（課題一覧は一覧のキー、詳細のフォーカスは共通と詳細のフォーカスのキー、コメントのフォーカスは共通とコメントのフォーカスのキー）。`↑ ↓（k j）` の行と `?` の行はない。1 行に 2 つのキーがあったもの（`]` と `[`、`Tab` と `Shift+Tab`、`q` と `Ctrl+C` など）は別の行。`↑` `↓`（`k` `j`）で行を選び（`> ` と反転。端で止まる）、`Enter` でヘルプを閉じて選んだ行のキーを実行する。`Esc` か `?` で閉じる。他のキーは何もしない。開いている間の最下行は ` ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了`。最下行の案内は、課題一覧 ` ↑↓移動 Enter詳細 ←→ページ /検索 Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了`、詳細のフォーカス ` ↑↓移動 Tab切替 lリンク tチェック Esc一覧 u更新 a追加 oブラウザ yコピー ?ヘルプ q終了`、コメントのフォーカス ` ←→前後 ↑↓移動 Tab切替 lリンク e編集 a追加 Esc一覧 oブラウザ yコピー ?ヘルプ q終了`（たどった履歴があれば `lリンク` の後に ` BS戻る`）。
-- `Enter` で実行するキー: 読取りだけで安全なもの（`]`、`[`、`Tab`、`Esc`）だけ。`c` `u` `a` `e` `s` `o` `y` `Y` `P` `/` の行は選んでも `Enter` を押さない。
+- 動作（設計書「TUI」>「ヘルプ」。2026-12-10 のユーザー判断で「選んで `Enter` で実行」に変更）: 課題一覧の画面と詳細の画面（詳細とコメントのフォーカス）で `?` を押すと「ヘルプ」の枠のポップアップに今の画面のキーを、見出しのない 1 つの一覧で出す（課題一覧は一覧のキー、詳細のフォーカスは共通と詳細のフォーカスのキー、コメントのフォーカスは共通とコメントのフォーカスのキー）。`↑ ↓（k j）` の行と `?` の行はない。1 行に 2 つのキーがあったもの（`]` と `[`、`Tab` と `Shift+Tab`、`q` と `Ctrl+C` など）は別の行。`↑` `↓`（`k` `j`）で行を選び（`> ` と反転。端で止まる）、`Enter` でヘルプを閉じて選んだ行のキーを実行する。`Esc` か `?` で閉じる。他のキーは何もしない。開いている間の最下行は ` ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了`。最下行の案内は、課題一覧 ` ↑↓移動 Enter詳細 ←→ページ /検索 Ctrl+Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了`、詳細のフォーカス ` ↑↓移動 Tab切替 lリンク tチェック Esc一覧 u更新 a追加 oブラウザ yコピー ?ヘルプ q終了`、コメントのフォーカス ` ←→前後 ↑↓移動 Tab切替 lリンク e編集 a追加 Esc一覧 oブラウザ yコピー ?ヘルプ q終了`（たどった履歴があれば `lリンク` の後に ` BS戻る`）。
+- `Enter` で実行するキー: 読取りだけで安全なもの（`]`、`[`、`Tab`、`Esc`）だけ。`c` `u` `a` `e` `s` `o` `y` `Y` `Ctrl+P` `/` の行は選んでも `Enter` を押さない。
 
 ### 準備
 
@@ -2419,13 +2419,13 @@ foot() { grep -v '^ *$' "$EV/$1.screen" | tail -1 | sed 's/ *$//'; }   # bl の�
 | ケース | 操作 | 期待結果 | 観測方法 |
 | --- | --- | --- | --- |
 | H1 一覧の footer | `hc send "$TT" "clear; cd $T/work && expect -f $QK $BLT"`、4秒後に `h1-list` | 課題一覧（「課題 $P」）。見出しに `優先度` と `更新日`。最下行が上の課題一覧の案内と一致 | `foot h1-list` |
-| H2 一覧で `?` | `hc keys "$TT" ctrl+g`（`?`）、1秒後に `h2-help` | 「ヘルプ」の枠が開き、先頭の行が `> PageDown（Ctrl+F）  見えている行数ぶん下へ`。続いて `PageUp（Ctrl+B）`、…、`]`、`[`、…、`y`、`Y`、`s`、`q`、最後が `Ctrl+C  終了する` の 21 行（全部見える）。`↑ ↓` の行、`?` の行、`共通` などの見出しはない。最下行が ` ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了` | `grep -E '  (y|Y) +選択中'`、`grep -c '↑ ↓'` と `grep -cE '│ *>? *\? '` が 0、`foot h2-help` |
-| H3 選択が動き端で止まる、他のキーは何もしない | `hc keys "$TT" j`、1秒後に `h3a-down`。`hc keys "$TT" k k`、1秒後に `h3b-top`。`hc keys "$TT" q`、1秒後に `h3c-q-ignored` | h3a: `> PageUp（Ctrl+B）` の行。h3b: `> PageDown（Ctrl+F）` の行（先頭で止まる）。h3c: h3b と同じ（ヘルプが開いたまま、`bl` は終わらない） | 画面のテキスト |
-| H4 `Enter` で `]` を実行 | `hc keys "$TT" j j j j j j j`（`]` の行。1秒後に `h4a-bracket-selected`）。`hc keys "$TT" enter`、1秒後に `h4b-columns` | h4a: `> ]  右端の2列を次の組に切り替える`。h4b: ヘルプが閉じ、課題一覧の見出しの右端の 2 列が `カテゴリー` と `マイルストーン` に変わる（`優先度` と `更新日` はない）。最下行が課題一覧の案内 | 画面のテキスト、`foot h4b-columns` |
-| H5 `Enter` で `[` を実行と、下の端 | `hc keys "$TT" ctrl+g`、`hc keys "$TT" j j j j j j j j`（`[` の行）、1秒後に `h5a-bracket-selected`。`hc keys "$TT" enter`、1秒後に `h5b-columns`。`hc keys "$TT" ctrl+g`、`hc keys "$TT" j` を 25 回、1秒後に `h5c-bottom`。`hc keys "$TT" esc`、1秒後に `h5d-closed` | h5a: 開き直すと先頭から選ぶので、`> [  右端の2列を前の組に切り替える`。h5b: 見出しが `優先度` と `更新日` に戻る。h5c: `> Ctrl+C  終了する`（最後の行で止まる。その下が枠の下端）。h5d: ヘルプが閉じ、h1 と同じ最下行 | 画面のテキスト、`foot` |
-| H6 詳細のフォーカスのヘルプと `Tab` の実行 | `hc keys "$TT" enter`、3秒後に `h6a-detail`。`hc keys "$TT" ctrl+g`、1秒後に `h6b-help`。`hc keys "$TT" enter`、1秒後に `h6c-tab` | h6a: 「詳細 <キー>」、最下行が上の詳細のフォーカスの案内と一致。h6b: 先頭が `> Tab        詳細とコメントのフォーカスを切り替える`、`Shift+Tab` の行、`y` `Y` の行、最後の 2 行が `PageUp` と `PageDown`（20 行、全部見える）。`e` の行、`←（p）` の行、見出しはない。最下行がヘルプの案内。h6c: ヘルプが閉じ、コメントのフォーカス（最下行がコメントのフォーカスの案内） | 画面のテキスト、`grep -cE '│ *>? *e  '` が 0、`foot` |
-| H7 コメントのフォーカスのヘルプ | `hc keys "$TT" ctrl+g`、1秒後に `h7a-help`。`hc keys "$TT" j` を 30 回、1秒後に `h7b-bottom`。`hc keys "$TT" ctrl+g`、1秒後に `h7c-closed` | h7a: 先頭が `> Tab`。`y` `Y` の行。25 行のうち最後の `e` の行は見えない。h7b: `> e          表示中の自分のコメントの本文を編集する` が見え（`←（p）`、`→（n）`、`Home（g）`、`End（G）` の行もある）、その下が枠の下端。h7c: 閉じてコメントのフォーカスのまま | 画面のテキスト、`foot` |
-| H8 `Enter` で `Esc` を実行 | `hc keys "$TT" ctrl+g j j j j j`（`Esc` の行）、1秒後に `h8a-esc-selected`。`hc keys "$TT" enter`、1秒後に `h8b-list` | h8a: `> Esc        課題一覧の画面へ戻る`。h8b: ヘルプが閉じ、課題一覧の画面（「課題 $P」、最下行が課題一覧の案内） | 画面のテキスト、`foot` |
+| H2 一覧で `?` | `hc keys "$TT" ctrl+g`（`?`）、1秒後に `h2-help` | 「ヘルプ」の枠が開き、先頭の行が `> PageDown（J）  見えている行数ぶん下へ`。続いて `PageUp（K）`、`Home（g）`、`End（G）`、`→（n）`、`←（p）`、`N`、`P`、`Enter`、`]`、`[`、`Ctrl+P`、…、`y`、`Y`、`s` までの 21 行が見える（全部で 23 行。最後の `q` と `Ctrl+C` は下へ動かすと見える）。`↑ ↓` の行、`?` の行、`共通` などの見出しはない。最下行が ` ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了` | `grep -E '  (y|Y) +選択中'`、`grep -c '↑ ↓'` と `grep -cE '│ *>? *\? '` が 0、`foot h2-help` |
+| H3 選択が動き端で止まる、他のキーは何もしない | `hc keys "$TT" j`、1秒後に `h3a-down`。`hc keys "$TT" k k`、1秒後に `h3b-top`。`hc keys "$TT" q`、1秒後に `h3c-q-ignored` | h3a: `> PageUp（K）` の行。h3b: `> PageDown（J）` の行（先頭で止まる）。h3c: h3b と同じ（ヘルプが開いたまま、`bl` は終わらない） | 画面のテキスト |
+| H4 `Enter` で `]` を実行 | `hc keys "$TT" j j j j j j j j j`（`]` の行。1秒後に `h4a-bracket-selected`）。`hc keys "$TT" enter`、1秒後に `h4b-columns` | h4a: `> ]  右端の2列を次の組に切り替える`。h4b: ヘルプが閉じ、課題一覧の見出しの右端の 2 列が `カテゴリー` と `マイルストーン` に変わる（`優先度` と `更新日` はない）。最下行が課題一覧の案内 | 画面のテキスト、`foot h4b-columns` |
+| H5 `Enter` で `[` を実行と、下の端 | `hc keys "$TT" ctrl+g`、`hc keys "$TT" j j j j j j j j j j`（`[` の行）、1秒後に `h5a-bracket-selected`。`hc keys "$TT" enter`、1秒後に `h5b-columns`。`hc keys "$TT" ctrl+g`、`hc keys "$TT" j` を 25 回、1秒後に `h5c-bottom`。`hc keys "$TT" esc`、1秒後に `h5d-closed` | h5a: 開き直すと先頭から選ぶので、`> [  右端の2列を前の組に切り替える`。h5b: 見出しが `優先度` と `更新日` に戻る。h5c: `> Ctrl+C` の行（`終了する`。最後の行で止まり、`q` の行も見える。その下が枠の下端）。h5d: ヘルプが閉じ、h1 と同じ最下行 | 画面のテキスト、`foot` |
+| H6 詳細のフォーカスのヘルプと `Tab` の実行 | `hc keys "$TT" enter`、3秒後に `h6a-detail`。`hc keys "$TT" ctrl+g`、1秒後に `h6b-help`。`hc keys "$TT" enter`、1秒後に `h6c-tab` | h6a: 「詳細 <キー>」、最下行が上の詳細のフォーカスの案内と一致。h6b: 先頭が `> Tab            詳細とコメントのフォーカスを切り替える`、`Shift+Tab` の行、`y` `Y` の行、最後に見える 3 行が `PageUp（K）`、`PageDown（J）`、`Home（g）`（全部で 22 行。最後の `End（G）` は下へ動かすと見える）。`e` の行、`←（p）` の行、見出しはない。最下行がヘルプの案内。h6c: ヘルプが閉じ、コメントのフォーカス（最下行がコメントのフォーカスの案内） | 画面のテキスト、`grep -cE '│ *>? *e  '` が 0、`foot` |
+| H7 コメントのフォーカスのヘルプ | `hc keys "$TT" ctrl+g`、1秒後に `h7a-help`。`hc keys "$TT" j` を 30 回、1秒後に `h7b-bottom`。`hc keys "$TT" ctrl+g`、1秒後に `h7c-closed` | h7a: 先頭が `> Tab`。`y` `Y` の行。27 行のうち最後の `e` の行は見えない。h7b: `> e              表示中の自分のコメントの本文を編集する` が見え（`Home（g）`、`End（G）`、`←（p）`、`→（n）`、`P`、`N` の行もある）、その下が枠の下端。h7c: 閉じてコメントのフォーカスのまま | 画面のテキスト、`foot` |
+| H8 `Enter` で `Esc` を実行 | `hc keys "$TT" ctrl+g j j j j j`（`Esc` の行）、1秒後に `h8a-esc-selected`。`hc keys "$TT" enter`、1秒後に `h8b-list` | h8a: `> Esc            課題一覧の画面へ戻る`。h8b: ヘルプが閉じ、課題一覧の画面（「課題 $P」、最下行が課題一覧の案内） | 画面のテキスト、`foot` |
 | H9 ポップアップの中の `?`（任意） | `hc keys "$TT" enter`、3秒後に `t`、1秒後に `h9a-popup`。チェックのポップアップが開いたら `hc keys "$TT" ctrl+g`、1秒後に `h9b-no-help`、`hc keys "$TT" esc`。開かなければ（最下行が `チェック項目がありません`）`hc keys "$TT" l` で同じことを行う（#85 以降、本文が届いていれば `l` はリンクがなくても開く）。最後に `hc keys "$TT" q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`h9c-after-q` | h9b: 「ヘルプ」の枠は開かず、ポップアップとその案内のまま。h9c: `bl exit=0` | 画面のテキスト |
 | H10 利用者の端末（ユーザー） | ユーザーが自分の端末で `bl` を起動し、`?` のヘルプと最下行の案内を見て、ヘルプの行を選んで `Enter` で実行する | 読みやすく、選んだキーが実行される | ユーザーの目視 |
 
@@ -2440,7 +2440,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 ### 注意
 
 - 読取りだけで Backlog に書き込まない。
-- 自動テストが担う保証: `?` で開く（一覧・詳細・コメントで内容が違う。`tui::state::tests::help_opens_with_question_mark_on_the_list_and_each_detail_focus`）、選択が端で止まり `Esc` / `?` で閉じる（`help_selection_stops_at_both_ends_and_closes_with_esc_or_question_mark`）、`Enter` で閉じて選んだ行のキーを実行する（`o`、`]`、`q`、`Esc`、`Tab`、`Ctrl+C`。`e` の行はコメントのフォーカスだけ。`help_enter_closes_and_runs_the_key_of_the_selected_row`）、表に `↑ ↓` と `?` の行がなく、行数・重複なし・表示のキーと実行するキーの対応（`help_tables_have_one_runnable_key_per_row_without_arrows_or_question_mark`）、リンク・チェックのポップアップ・検索・フォーム・プロジェクトのポップアップの中で開かない（`help_is_not_opened_in_popups_search_or_forms`）、100×25 の一覧・詳細・コメントのヘルプの `y` `Y` の行・`> ` の選択・最後の行まで動かしたときの表示・ヘルプの案内（`tui::view::tests::help_popup_shows_the_keys_of_the_focus_and_follows_the_selection_in_the_smallest_terminal`）、3 つの footer の文言と 100 列以内（`list_footer_shows_main_keys_and_help_within_100_columns`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`）。
+- 自動テストが担う保証: `?` で開く（一覧・詳細・コメントで内容が違う。`tui::state::tests::help_opens_with_question_mark_on_the_list_and_each_detail_focus`）、選択が端で止まり `Esc` / `?` で閉じる（`help_selection_stops_at_both_ends_and_closes_with_esc_or_question_mark`）、`Enter` で閉じて選んだ行のキーを実行する（`o`、`]`、`q`、`Esc`、`Tab`、`Ctrl+P`、`Ctrl+C`。`e` の行はコメントのフォーカスだけ。`help_enter_closes_and_runs_the_key_of_the_selected_row`）、表に `↑ ↓` と `?` の行がなく、行数・重複なし・表示のキーと実行するキーの対応（`help_tables_have_one_runnable_key_per_row_without_arrows_or_question_mark`）、リンク・チェックのポップアップ・検索・フォーム・プロジェクトのポップアップの中で開かない（`help_is_not_opened_in_popups_search_or_forms`）、100×25 の一覧・詳細・コメントのヘルプの `y` `Y` の行・`> ` の選択・最後の行まで動かしたときの表示・ヘルプの案内（`tui::view::tests::help_popup_shows_the_keys_of_the_focus_and_follows_the_selection_in_the_smallest_terminal`）、3 つの footer の文言と 100 列以内（`list_footer_shows_main_keys_and_help_within_100_columns`、`detail_footer_shows_links_and_back_only_with_history_within_100_columns`）。
 - `bl` の画面は expect の pty の 100×25 で、pane の残りの行は空白になる。最下行は空白でない最後の行（`foot`）で読む。
 - `hc keys` を連打した直後は画面が追いつかないことがあるので、キーの後 0.6〜0.8 秒あけて読む。
 
@@ -2879,7 +2879,7 @@ Q3〜Q5 で課題が作られていないことは、run の終わりに `$TAG` 
 - 前提: 親子課題と関連課題が使える有料プランのスペース。なければ BLOCKED。Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`curl`、API key。なければ BLOCKED。tmux で代用しない）。次の検証データがスペースにある（なければ BLOCKED。この節では作らない。プロジェクトの作成と設定の変更はしない）: `subtaskingEnabled` と `grandchildIssueEnabled` が真のプロジェクト `$P` に完了でない最上位の課題 T と、別のプロジェクトの課題と関連している完了でない課題 X。`subtaskingEnabled` が真で `grandchildIssueEnabled` が偽のプロジェクト `$Q` に完了でない子 QC（親も完了でない）。X の関連の別のプロジェクトの課題 Y は完了でない。
 - 書込み: 1 回の run で課題を 2 件だけ作る（T の子 C1、C1 の子 G1。件名の先頭は `[bl-verify] wi88 <STAMP>`）。削除できないので残る。断るケースと R4 の取消では送らない。他の課題、プロジェクトの設定は変更しない。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。課題の検索 API の回数の制限と 429 の扱いも同じ。端末の大きさは `stty rows 25 cols 100` で固定する。
-- 動作（設計書「TUI」>「親子課題と関連課題」の子課題の追加、#88 で決めた細部）: 親子のタブで行を選んで `a` を押すと、その行の課題を親にした作成のフォームがポップアップの上に開く。枠は ` 課題の作成 <課題一覧のプロジェクトキー> 親 <親キー> `（確認・結果の画面も `の確認`・`の結果` で同じ形）。確認の `y` で `parentIssueId` を付けた作成を 1 回送る。結果の画面を `Esc` で閉じると親子のタブに戻り、家系が届くと追加した行に `> `。タブ名と属性の表の `子課題` の総数が 1 増える。追加できない行では送らず、フォームも開かず、最下行に理由（判定の順: 課題一覧と違うプロジェクト「プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してください」、親子課題が無効「このプロジェクトは親子課題が無効なので、子課題を追加できません」、孫の行「孫課題には子課題を追加できません」、孫が無効のプロジェクトの子の行「このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません」）。ポップアップは開いたままで行も変わらない。親子のタブの案内は ` ↑↓選択 []タブ Enter開く a子課題追加 Esc閉じる Ctrl+C終了`。
+- 動作（設計書「TUI」>「親子課題と関連課題」の子課題の追加、#88 で決めた細部）: 親子のタブで行を選んで `a` を押すと、その行の課題を親にした作成のフォームがポップアップの上に開く。枠は ` 課題の作成 <課題一覧のプロジェクトキー> 親 <親キー> `（確認・結果の画面も `の確認`・`の結果` で同じ形）。確認の `y` で `parentIssueId` を付けた作成を 1 回送る。結果の画面を `Esc` で閉じると親子のタブに戻り、家系が届くと追加した行に `> `。タブ名と属性の表の `子課題` の総数が 1 増える。追加できない行では送らず、フォームも開かず、最下行に理由（判定の順: 課題一覧と違うプロジェクト「プロジェクトが違うので子課題を追加できません。Ctrl+P で切り替え後、課題を開いて追加してください」、親子課題が無効「このプロジェクトは親子課題が無効なので、子課題を追加できません」、孫の行「孫課題には子課題を追加できません」、孫が無効のプロジェクトの子の行「このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません」）。ポップアップは開いたままで行も変わらない。親子のタブの案内は ` ↑↓選択 []タブ Enter開く a子課題追加 Esc閉じる Ctrl+C終了`。
 
 ### 準備
 
@@ -2933,8 +2933,8 @@ add_child() { hc keys "$TT" a >/dev/null; sleep 3; "$S" "$EV" "$1-form" "$TT" >/
 | A1 子の追加 | `family a1 "$T_KEY"`、`children_total "$T_ID"`（前の数）。`hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"`、4秒後に `open_issue "$P" "$T_KEY"`、`a1a-detail`。`hc keys "$TT" l`（起動直後はリンクのタブ）、`hc keys "$TT" ']'`、3秒後に `a1c-family`。`C1=$(add_child a1 子)`（T の行で `a`）。`family a1h "$T_KEY"`。`hc keys "$TT" esc`、2秒後に `a1h-back`。`$R "$EV" c1-view "$BL" issue view "$C1" --json`。`hc keys "$TT" esc`、1秒後に `a1i-attributes` | a1c: `a1.expect` と一致、最下行が ` ↑↓選択 []タブ Enter開く a子課題追加 Esc閉じる Ctrl+C終了`。a1-form、a1-confirm、a1-result の枠のタイトルが ` 課題の作成 $P 親 $T_KEY `、` 課題の作成の確認 $P 親 $T_KEY `、` 課題の作成の結果 $P 親 $T_KEY `。a1-result に `作成しました: $C1`。a1h-back: フォームが閉じて親子のタブ。`a1h.expect` と一致（$C1 は字下げ 1 段）、タブ名の総数が a1 の +1、`> ` は $C1。a1i: 属性の表の `子課題` の総数が a1a の +1 で、`children_total` の後の数と同じ。c1-view の `parentIssueId` が `$T_ID` | `diff "$EV/a1h.expect" <(rows a1h-back)`、`[ "$(cursor a1h-back)" = "$C1" ]`、`jq -e --argjson t "$T_ID" --arg s "$TAG 子" '.parentIssueId==$t and .summary==$s' "$EV/c1-view.stdout"`、`grep -o '子課題 *[^ │]*'` を a1a と a1i で |
 | A2 孫の追加 | `C1_ID=$(jq -r .id "$EV/c1-view.stdout")`。`hc keys "$TT" l`、2秒後に `select_row a1h "$C1"`、`a2b-select`。`G1=$(add_child a2 孫)`。`family a2f "$T_KEY"`。`hc keys "$TT" esc`、2秒後に `a2f-back`。`$R "$EV" g1-view "$BL" issue view "$G1" --json`。`hc keys "$TT" esc`、1秒後に `a2g-attributes` | a2b: `> ` が $C1。a2-form の枠が ` 課題の作成 $P 親 $C1 `。a2f-back: `a2f.expect` と一致（$G1 は字下げ 2 段）、タブ名の総数がさらに +1、`> ` は $G1。a2g: `子課題` の総数が a1i の +1。g1-view の `parentIssueId` が `$C1_ID` | A1 と同じ（`$G1`、`$C1_ID`、`$TAG 孫`） |
 | R3 孫の行 | `hc keys "$TT" l`、2秒後に `select_row a2f "$G1"`。`hc keys "$TT" a`、2秒後に `r3b-refused` | 枠に「課題の作成」がない（フォームが開かない）。ポップアップは開いたまま（タブ名がある）、`> ` は $G1 のまま。最下行 ` 孫課題には子課題を追加できません` | `grep -c 課題の作成` が 0、`tail -1`、`cursor` |
-| R1 別のプロジェクトの課題の行 | `hc keys "$TT" esc`、`open_issue "$P" "$X_KEY"`、`r1a-detail`。`"$A" related "$X_KEY" > "$EV/r1-related.json"`、`I=$(jq -r --arg p "$P" '[.[].issueKey \| sub("-[0-9]+$"; "") != $p] \| index(true)' "$EV/r1-related.json")`、`Y=$(jq -r --argjson i "$I" '.[$i].issueKey' "$EV/r1-related.json")`。`hc keys "$TT" l` に、関連のタブまで `]` か `[`（前のタブの記憶による）、`down` を `$I` 回と `enter`、4秒後に `r1c-followed`。`family r1d "$Y"`。`hc keys "$TT" l` に親子のタブまで `[`、3秒後に `r1d-family`。`hc keys "$TT" a`、2秒後に `r1e-refused` | r1c: 「詳細 $Y」、最下行に `BS戻る`、ヘッダーのプロジェクトは `($P)` のまま。r1d: `r1d.expect` と一致。r1e: フォームが開かず、ポップアップは開いたまま、行はそのまま。最下行が ` プロジェクトが違うので子課題を追加できません。P でプロジェクトを切り替え後、課題を開いて追加してく` まで（文は表示幅 105 列で、100 列の端末では最下行で切れる。下の注意） | `diff "$EV/r1d.expect" <(rows r1d-family)`、`grep -c 課題の作成` が 0、`tail -1` が上の文の先頭から始まる |
-| R4 孫が無効のプロジェクトの子の行 | `hc keys "$TT" esc`、1秒後に `hc keys "$TT" shift+p`、3秒後にプロジェクトのキー `$Q` を小文字で 1 文字ずつ `hc keys`（絞り込み）、`r4b-filtered`（`> ` が `($Q)` の行）、`hc keys "$TT" enter`、4秒後に `r4c-list-q`。`family r4 "$QC_KEY"`。一覧で `g` と `row "$Q" "$QC_KEY"` の数の `down` と `enter`、4秒後に `r4d-detail`。`hc keys "$TT" l`、3秒後に `r4e-family`。`hc keys "$TT" a`、2秒後に `r4f-refused` | r4c: ヘッダーと一覧が `$Q`。r4e: `r4.expect` と一致、`> ` は QC（字下げ 1 段）。r4f: フォームが開かず、ポップアップは開いたまま、`> ` は QC のまま。最下行 ` このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません`。参考に `hc keys "$TT" up a`、3秒後に `r4g-top-opens`（最上位の行ではフォームが開き、枠が ` 課題の作成 $Q 親 <最上位のキー> `）、`hc keys "$TT" esc`、1秒後に `r4h-cancel`（何も入れていないので破棄の確認なしで閉じ、`> ` は最上位の行のまま。送らない） | `diff "$EV/r4.expect" <(rows r4e-family)`、`grep -c 課題の作成`、`tail -1`、`cursor` |
+| R1 別のプロジェクトの課題の行 | `hc keys "$TT" esc`、`open_issue "$P" "$X_KEY"`、`r1a-detail`。`"$A" related "$X_KEY" > "$EV/r1-related.json"`、`I=$(jq -r --arg p "$P" '[.[].issueKey \| sub("-[0-9]+$"; "") != $p] \| index(true)' "$EV/r1-related.json")`、`Y=$(jq -r --argjson i "$I" '.[$i].issueKey' "$EV/r1-related.json")`。`hc keys "$TT" l` に、関連のタブまで `]` か `[`（前のタブの記憶による）、`down` を `$I` 回と `enter`、4秒後に `r1c-followed`。`family r1d "$Y"`。`hc keys "$TT" l` に親子のタブまで `[`、3秒後に `r1d-family`。`hc keys "$TT" a`、2秒後に `r1e-refused` | r1c: 「詳細 $Y」、最下行に `BS戻る`、ヘッダーのプロジェクトは `($P)` のまま。r1d: `r1d.expect` と一致。r1e: フォームが開かず、ポップアップは開いたまま、行はそのまま。最下行が ` プロジェクトが違うので子課題を追加できません。Ctrl+P で切り替え後、課題を開いて追加してください`（100 列で切れない） | `diff "$EV/r1d.expect" <(rows r1d-family)`、`grep -c 課題の作成` が 0、`tail -1` が上の文と一致 |
+| R4 孫が無効のプロジェクトの子の行 | `hc keys "$TT" esc`、1秒後に `hc keys "$TT" ctrl+p`、3秒後にプロジェクトのキー `$Q` を小文字で 1 文字ずつ `hc keys`（絞り込み）、`r4b-filtered`（`> ` が `($Q)` の行）、`hc keys "$TT" enter`、4秒後に `r4c-list-q`。`family r4 "$QC_KEY"`。一覧で `g` と `row "$Q" "$QC_KEY"` の数の `down` と `enter`、4秒後に `r4d-detail`。`hc keys "$TT" l`、3秒後に `r4e-family`。`hc keys "$TT" a`、2秒後に `r4f-refused` | r4c: ヘッダーと一覧が `$Q`。r4e: `r4.expect` と一致、`> ` は QC（字下げ 1 段）。r4f: フォームが開かず、ポップアップは開いたまま、`> ` は QC のまま。最下行 ` このプロジェクトは孫課題が無効なので、子課題には子課題を追加できません`。参考に `hc keys "$TT" up a`、3秒後に `r4g-top-opens`（最上位の行ではフォームが開き、枠が ` 課題の作成 $Q 親 <最上位のキー> `）、`hc keys "$TT" esc`、1秒後に `r4h-cancel`（何も入れていないので破棄の確認なしで閉じ、`> ` は最上位の行のまま。送らない） | `diff "$EV/r4.expect" <(rows r4e-family)`、`grep -c 課題の作成`、`tail -1`、`cursor` |
 | Z 終了と件数 | `hc keys "$TT" esc q`、1秒後に `hc send "$TT" "echo \"bl exit=\$?\""`、`z-after-q`。`$P` と `$Q` の総数を `total-*-after.txt` に。`$R "$EV" tag-count "$BL" issue list -p "$P" "wi88 $STAMP" --status all --json` | `bl exit=0`。`$P` の総数が前 +2、`$Q` の総数が前と同じ（断ったケースと R4 の取消で課題が増えていない）。tag-count の `.total` が 2（C1 と G1） | `paste` で前後を比べる。tag-count が 2 未満なら検索の遅れなので 30 秒あけて最大 3 回まで再実行し record に書く（Work Item #87 の節と同じ。総数の前後比較が主） |
 | U 利用者の端末（ユーザー） | ユーザーが truecolor の端末で、有料プランのスペースの課題の親子のタブから子と孫を追加し、断る行で `a` を押す | 追加の流れ（枠の親のキー、結果の画面から親子のタブに戻り追加した行が選ばれる、タブ名と属性の表の数）と、断る文が読める。最終受入 | ユーザーの目視。Agent の確認で代替しない |
 
@@ -2950,7 +2950,7 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 
 - 実行できるのは親子課題と関連課題が使える有料プランのスペースだけ。スペースの識別子と期限は Map に書かない。
 - 作る課題は C1 と G1 の 2 件だけ。失敗したケースを直して再実行するときは新しい run にする（課題が増えるのは受け入れる）。
-- (1) の文は表示幅 105 列で、100 列の端末の最下行では末尾が切れる（既知の制限。ユーザー判断で文は変えない）。実動作は切れる手前までの先頭部分で照合し、全文は自動テストが保証する。
+- (1) の文は 100 列の端末の最下行に収まる（Work Item #119 で縮めた）。
 - 親子課題が無効のプロジェクトはスペースにないので、自動テストだけ。結果不明・実施済み（取り直して `a` を押した行のまま）、未実施（フォームへ戻り取り直さない）、取り直し中にカーソルが 0 に抑えられても戻ること、別の課題を開いたら選ぶ行を捨てること、`c` の作成は親を送らないことも、実物で起こせないので自動テストが保証する: 判定は `tui::state::tests::add_child_refusal_refuses_a_row_of_another_project_first`、`add_child_refusal_refuses_any_row_when_subtasking_is_disabled`、`add_child_refusal_refuses_a_grandchild_row`、`add_child_refusal_refuses_a_child_row_when_grandchildren_are_disabled`、`add_child_refusal_allows_the_top_row_and_a_child_row_with_grandchildren_enabled`。状態の遷移は `add_child_opens_the_create_form_over_the_family_tab_with_the_row_as_the_parent`、`add_child_success_refreshes_the_detail_and_selects_the_created_row_when_the_family_arrives`、`add_child_result_unknown_or_performed_refreshes_and_keeps_the_row_where_a_was_pressed`、`add_child_not_performed_returns_to_the_form_without_refreshing`、`add_child_cancel_keeps_the_row_where_a_was_pressed`、`add_child_is_refused_on_rows_that_cannot_have_a_child_without_a_request`、`add_child_does_nothing_without_family_rows_or_on_other_tabs`、`add_child_row_key_to_select_is_discarded_when_another_issue_opens`、`create_with_c_has_no_parent`。描画（枠のタイトル、案内）は `tui::view::tests::family_tab_guides_a_and_the_add_child_form_shows_the_parent_key_in_the_title`。`POST /issues` の `parentIssueId` は `src/bin/bl.rs` の `create_issue`（form のテストの形がないので、コードと A1・A2 の `parentIssueId` で確かめる）。
 
 ## Work Item #89: 関連のタブの `a` で関連課題を追加し、`d` で解除する
@@ -3776,8 +3776,8 @@ first_row() { img "$1" comment | head -1 | cut -d' ' -f1; }
 # wait_img <画面> body|comment: 画像の行が出るまで（最大 15 秒）待って画面を保存する
 wait_img() { for i in $(seq 30); do sleep 0.5; "$S" "$EV" "$1" "$TT" > /dev/null; [ -n "$(img "$1" "$2")" ] && return; done; return 1; }
 ok() { n=$1; shift; if "$@"; then mark ok "$n"; else mark NG "$n"; fi; }
-# go_comment <位置>: コメントのフォーカスで、最古へ移ってから n で古い方から <位置> 件目へ移る
-go_comment() { hc keys "$TT" home; i=1; while [ "$i" -lt "$1" ]; do hc keys "$TT" n; i=$((i+1)); done; }
+# go_comment <位置>: コメントのフォーカスで、`P` で最古へ移ってから n で古い方から <位置> 件目へ移る
+go_comment() { hc keys "$TT" shift+p; i=1; while [ "$i" -lt "$1" ]; do hc keys "$TT" n; i=$((i+1)); done; }
 start() { setcfg ".images=\"$1\" | .editor=[\"true\"]"; hc send "$TT" "clear; cd $T/work && stty rows 25 cols 100 && $BLT"; see "$2" "課題 $P  ページ 1/" "?ヘルプ"; }
 quit() { hc keys "$TT" q; sleep 1; hc send "$TT" "echo \"bl exit=\$?\"; echo SHELL_OK; stty -a | grep -oE -- '-?(icanon|echo|isig) ' | tr -d '\n'; echo"; see "$1" "bl exit=0" "SHELL_OK" "icanon isig echo"; }
 ```
@@ -4528,3 +4528,161 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - `see` が NG になると、その後の `hc` は何も送らない。読取りだけなので、原因を直してから新しい run で最初から行ってよい。
 - 実物を用意しにくい保証は自動テストが担う（`src/tui/state.rs`）: 名前に `[` `]` を含む画像、Backlog 記法のプロジェクトとプロジェクトの情報が未取得のとき、判定の順（`y_refuses_references_that_would_not_become_images_with_the_reason`）、拡張子が大文字の画像と、課題・URL・外部の画像の行で何もしないこと（`y_on_an_attachment_image_copies_its_reference_and_keeps_the_popup_open`）、親子と関連のタブ、行のない状態（`y_does_nothing_on_the_family_and_related_tabs_or_without_rows`）。
 - 本物の `osascript` がテキストだけを書くことは Agent は確かめない（V）。スクリプトの形は `*.script` で見る。
+
+## Work Item #119: 移動のキー（`J`/`K`、`g`/`G`、`N`/`P`、`Ctrl+P`）
+
+- 担当: L・D・C・H・Q は Agent（Worker が実行し、Root が自分で再実行して照合する）。V（自分の端末に `Ctrl+P` が届くこと、使いやすさ）はユーザー。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで、`scripts/question-key.exp` 越しに 100×25 で起動する（`?` は `ctrl+g` で送る。Work Item #78 の節）。期待値は `bl-cli`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。書式が Markdown のプロジェクトに、完了でない課題が 21 件以上あり、下の D と C に当たる課題がある（なければ、そのケースは「実 Backlog では未確認、自動テストで保証」と record に書く。この節では課題もコメントも作らない）。
+- 書込み: なし（`bl` は GET だけ。フォームは開かない）。
+- 課題の検索 API の回数の制限と 429 の扱いは Work Item #6 の節と同じ。
+- 動作（README の「キー」の表、設計書「画面構成」）: `J`/`K` は `PageDown`/`PageUp` の別名（課題一覧は見えている行数ぶん、詳細とコメントは 10 行）。`g`/`G`（`Home`/`End`）は課題一覧のページの先頭 / 末尾の行、詳細とコメントの一番上 / 一番下（表示中のコメントは変わらない）。`N`/`P` は課題一覧の最後 / 最初のページ、コメントの最新 / 最古（詳細のフォーカスでは何もしない）。`Ctrl+P` は課題一覧と詳細の画面でプロジェクトのポップアップ。`P` では開かず、`Ctrl+F`/`Ctrl+B` は何もしない。
+- 大文字は `hc keys "$TT" shift+j` の形で送る（`J` は小文字の `j` として届く）。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し（`P` と `work` の設定は下で作る）、Work Item #78 の節の「準備」の `QK` と関数 `foot` の定義、Work Item #99 の節の「準備」の関数 `mark`・`see`・`lacks` の定義、Work Item #101 の節の「準備」の関数 `open_row` の定義、Work Item #102 の節の「準備」の関数 `ok` の定義を行う。続けて:
+
+```sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.textFormattingRule=="markdown" and (.archived|not))][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+$R "$EV" issue-list "$BL" issue list -p "$P" --status all --limit 100 --json
+# D: 本文が 30 行以上（枠は 8 行）で、最後の行が ASCII だけで 1 行に収まる課題
+D=$(jq -r '[.items[] | select(.status.id!=4) | ((.description // "") | gsub("\r";"") | split("\n")) as $l | select(($l|length)>=30)
+  | select([$l[] | select(test("\\S"))][-1] | test("^[ -~]{1,98}$")) | .issueKey][0] // empty' "$EV/issue-list.stdout")
+D_LAST=$(jq -r --arg k "$D" '.items[] | select(.issueKey==$k).description | gsub("\r";"") | [split("\n")[] | select(test("\\S"))][-1]' "$EV/issue-list.stdout")
+# C と I: 本文だけの変更（差分が 30 行以上）で、差分の最後の行が画像でないコメントを、最古でも最新でもない I 件目に持つ課題（M は件数）
+C=""
+for k in $(jq -r '.items[] | select(.status.id!=4).issueKey' "$EV/issue-list.stdout"); do
+  "$BL" issue comment list "$k" --order asc --limit 100 --json > "$EV/comments.json"
+  X=$(jq -c '(.items|length) as $m | [.items | to_entries[] | select(.key>0 and .key<$m-1 and (.value.content // "")=="" and [.value.changeLog[].field]==["description"])
+    | (.value.changeLog[0].newValue // "" | gsub("\r";"") | split("\n")) as $l | select(($l|length)>=30) | [$l[] | select(test("\\S"))][-1] as $t
+    | select($t | test("!\\[") | not) | {i: (.key+1), m: $m, last: $t}][0] // empty' "$EV/comments.json")
+  [ -n "$X" ] && { C=$k; I=$(printf '%s' "$X" | jq .i); M=$(printf '%s' "$X" | jq .m); C_LAST=$(printf '%s' "$X" | jq -r .last); break; }
+done
+echo "P=$P D=$D C=$C I=$I M=$M" | tee "$EV/data.txt"
+[ -n "$P" ] && [ -n "$D" ] && [ -n "$C" ] || echo BLOCKED
+mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+# keys <画面> <キー>...: キーを送り、1 秒後の画面を保存する
+keys() { n=$1; shift; hc keys "$TT" "$@"; sleep 1; "$S" "$EV" "$n" "$TT" > /dev/null; }
+same() { ok "$1-same" cmp -s "$EV/$1.screen" "$EV/$2.screen"; }                          # same <画面> <前の画面>
+moved() { if cmp -s "$EV/$1.screen" "$EV/$2.screen"; then mark NG "$1-moved"; else mark ok "$1-moved"; fi; }
+# last_row <画面> detail|comment: 枠の最下行の文字（左右の枠と空白を除く）
+last_row() { awk -v w="$2" '/^└/ { q = p; if (w == "detail") exit } { p = $0 } END { print q }' "$EV/$1.screen" | sed 's/^│//; s/ *│ *$//'; }
+foot_is() { ok "$1-foot" test "$(foot "$1")" = "$2"; }
+times() { i=0; while [ "$i" -lt "$2" ]; do printf '%s ' "$1"; i=$((i+1)); done; }        # times <キー> <回数>
+LIST_FOOT=" ↑↓移動 Enter詳細 ←→ページ /検索 Ctrl+Pプロジェクト c作成 u更新 oブラウザ yコピー ?ヘルプ q終了"
+[ "$(hc get "$TT" | jq .cols)" -ge 100 ] || { HA do pane.zoom --pane "$PANE"; sleep 1; }   # 100 桁未満なら自分の pane だけを広げる
+hc get "$TT" | jq -c '{cols, rows}' | tee "$EV/size.txt"      # cols が 100 未満なら BLOCKED（画面が折り返して比べられない）
+hc send "$TT" "clear; cd $T/work && expect -f $QK $BLT"; see l0-start "課題 $P  ページ 1/" "?ヘルプ"
+```
+
+### L. 課題一覧
+
+```sh
+foot_is l0-start "$LIST_FOOT"
+keys l1-shift-j shift+j; moved l1-shift-j l0-start
+keys l2-ctrl-f ctrl+f; same l2-ctrl-f l1-shift-j; keys l3-ctrl-b ctrl+b; same l3-ctrl-b l1-shift-j
+keys l4-shift-k shift+k; keys l5-pagedown home pagedown; same l5-pagedown l1-shift-j
+keys l6-pageup pageup; same l6-pageup l4-shift-k
+keys l7-home home; same l7-home l0-start
+keys l8-shift-g shift+g; moved l8-shift-g l0-start; keys l9-g g; same l9-g l0-start
+keys l10-end end; same l10-end l8-shift-g; keys l11-home home; same l11-home l0-start
+PAGES=$(sed -n 's/.*ページ 1\/\([0-9]*\)（.*/\1/p' "$EV/l0-start.screen"); echo "PAGES=$PAGES" | tee -a "$EV/data.txt"
+if [ "$PAGES" -gt 1 ]; then
+  sleep 5; hc keys "$TT" shift+n; see l12-last "ページ $PAGES/$PAGES（"; lacks l12-last "取得中"
+  keys l13-first shift+p; same l13-first l0-start; keys l14-last-again shift+n; same l14-last-again l12-last; keys l15-first shift+p; same l15-first l0-start
+else                                                    # ページの移動は未確認。端で何もしないことだけを見る
+  keys l12-shift-n shift+n; same l12-shift-n l0-start; keys l13-shift-p shift+p; same l13-shift-p l0-start
+fi
+hc keys "$TT" ctrl+p; see l16-popup "┌ プロジェクト" "検索: " "文字で絞り込み"; sleep 2; keys l17-closed esc; same l17-closed l0-start
+```
+
+`PAGES` が 1 なら `N`/`P` のページの移動は「実 Backlog では未確認、自動テストで保証」と record に書く（確認のために課題を作らない）。
+
+### D. 詳細のフォーカス
+
+```sh
+open_row "$D"; see d0-top "詳細 $D" "Tab切替" "作成者 " " コメント "; sleep 3; "$S" "$EV" d0-top "$TT" > /dev/null
+keys d1-shift-j shift+j; moved d1-shift-j d0-top
+keys d2-shift-k shift+k; same d2-shift-k d0-top
+keys d3-pagedown pagedown; same d3-pagedown d1-shift-j; keys d4-pageup pageup; same d4-pageup d0-top
+keys d5-down10 $(times down 10); same d5-down10 d1-shift-j          # 10 行
+keys d6-shift-g shift+g; ok d6-last test "$(last_row d6-shift-g detail)" = "$D_LAST"
+keys d7-stop shift+j down; same d7-stop d6-shift-g                   # 端で止まる
+keys d8-g g; same d8-g d0-top
+keys d9-end end; same d9-end d6-shift-g; keys d10-home home; same d10-home d0-top
+keys d11-nothing n p shift+n shift+p ctrl+f ctrl+b; same d11-nothing d0-top      # P でポップアップも開かない
+hc keys "$TT" ctrl+p; see d12-popup "┌ プロジェクト" "詳細 $D" "文字で絞り込み"; sleep 2; keys d13-closed esc; same d13-closed d0-top
+```
+
+### C. コメントのフォーカス
+
+```sh
+keys c-list esc g; same c-list l0-start
+open_row "$C"; see c-open "詳細 $C" "Tab切替" "作成者 " " コメント $M/$M"
+hc keys "$TT" tab; hc keys "$TT" shift+p; see c0-oldest " コメント 1/$M"; keys c0-stop shift+p; same c0-stop c0-oldest
+hc keys "$TT" $(times n $((I-1))); see c1-top " コメント $I/$M"; sleep 1; "$S" "$EV" c1-top "$TT" > /dev/null
+keys c2-shift-j shift+j; moved c2-shift-j c1-top; ok c2-title grep -qF " コメント $I/$M" "$EV/c2-shift-j.screen"
+keys c3-shift-k shift+k; same c3-shift-k c1-top
+keys c4-pagedown pagedown; same c4-pagedown c2-shift-j; keys c5-pageup pageup; same c5-pageup c1-top
+keys c6-down10 $(times down 10); same c6-down10 c2-shift-j
+keys c7-shift-g shift+g; ok c7-title grep -qF " コメント $I/$M" "$EV/c7-shift-g.screen"
+ok c7-last test "$(last_row c7-shift-g comment | cut -c2-)" = "$C_LAST"          # 差分の行の先頭の 1 桁（+ - 空白）を除く
+keys c8-stop shift+j down; same c8-stop c7-shift-g
+keys c9-g g; same c9-g c1-top
+keys c10-end end; same c10-end c7-shift-g; keys c11-home home; same c11-home c1-top
+hc keys "$TT" ctrl+p; see c12-popup "┌ プロジェクト" "詳細 $C" "文字で絞り込み"; sleep 2; keys c13-closed esc; same c13-closed c1-top
+hc keys "$TT" shift+n; see c14-newest " コメント $M/$M"; keys c14-stop shift+n; same c14-stop c14-newest
+hc keys "$TT" p; see c15-older " コメント $((M-1))/$M"; hc keys "$TT" n; see c16-newer " コメント $M/$M"; same c16-newer c14-newest
+hc keys "$TT" shift+p; see c17-oldest " コメント 1/$M"; same c17-oldest c0-oldest
+```
+
+### H. ヘルプ
+
+```sh
+# コメント（27 行。選択は 0 から数えて 24 が P、25 が N、26 が e）
+keys h1-comment ctrl+g; see h1-comment "> Tab " "Ctrl+P " "PageUp（K） " "PageDown（J） " "Home（g） "; lacks h1-comment "自分のコメントの本文を編集"
+keys h2-comment-end $(times j 30); see h2-comment-end "Home（g） " "コメントの一番上へ" "End（G） " "コメントの一番下へ" "最古のコメントへ" "最新のコメントへ" "> e "
+keys h3-closed esc; same h3-closed c17-oldest
+keys h4-help-n ctrl+g $(times j 25); see h4-help-n "> N "; hc keys "$TT" enter; see h5-newest " コメント $M/$M"; same h5-newest c14-newest
+# 詳細（22 行。最後が End）
+keys h6-list esc g; same h6-list l0-start
+open_row "$D"; see h6-detail "詳細 $D" "作成者 "; sleep 3
+keys h7-detail ctrl+g; see h7-detail "> Tab " "Ctrl+P " "PageUp（K） " "PageDown（J） " "Home（g） " "本文の一番上へ"; lacks h7-detail "本文の一番下へ"
+keys h8-detail-end $(times j 30); see h8-detail-end "> End（G） " "本文の一番下へ"
+keys h9-run-end enter; same h9-run-end d6-shift-g                                 # Enter で一番下へ
+# 課題一覧（23 行。11 が Ctrl+P、最後が Ctrl+C）
+keys h10-list esc g; same h10-list l0-start
+keys h11-help ctrl+g; see h11-help "> PageDown（J） " "PageUp（K） " "Home（g） " "End（G） " "N " "最後のページへ" "P " "最初のページへ" "Ctrl+P "; lacks h11-help "Ctrl+C  "
+foot_is h11-help " ↑↓選択 Enter実行 Esc/?閉じる Ctrl+C終了"
+keys h12-help-end $(times j 25); see h12-help-end "> Ctrl+C " "終了する"; keys h13-closed esc; same h13-closed l0-start
+keys h14-help-p ctrl+g $(times j 11); see h14-help-p "> Ctrl+P "; hc keys "$TT" enter; see h15-popup "┌ プロジェクト" "検索: "; sleep 2; keys h16-closed esc; same h16-closed l0-start
+```
+
+### Q. 終了
+
+```sh
+hc keys "$TT" q; hc send "$TT" "echo \"bl exit=\$?\""; see q1-quit "bl exit=0"
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+`checks.txt` は 79 行（`PAGES` が 2 以上なら 82 行）で全部 `ok`。`h1-comment`・`h7-detail`・`h11-help`・`l16-popup`・`d12-popup` の画面は、枠と案内が崩れていないことも見る。
+
+### V. ユーザーの確認
+
+自分の端末の `bl` で、`Ctrl+P` が届いてプロジェクトのポップアップが開くこと、`J`/`K`、`g`/`G`、`N`/`P` が README の「キー」の表のとおりに使いやすく動くこと。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`checks.txt`、`data.txt`、`size.txt`、`project-list.*`、`issue-list.*`、`comments.json`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題 D と C のキー、`I`・`M`・`PAGES`、各ケースの成否、429 の有無、未確認の範囲（`PAGES` が 1 ならページの移動、V）を書く。
+
+### 注意
+
+- 画面の比較（`same`）は、同じ位置なら画面が 1 文字も違わないことを見る。実行中に他の人が課題やコメントを変えると合わないので、原因を確かめてから新しい run で最初から行う。
+- `see` が NG になると、その後の `hc` は何も送らない。
+- 自動テストが担う保証（`src/tui/state.rs`）: ページの `N`/`P`（離れたページをその 1 ページだけ取得する、訪問済みなら取得しない、端・取得中では何もしない。`upper_n_and_p_go_to_the_last_and_first_page_without_fetching_between`。総ページ数が不明の間の `N`。`upper_n_does_nothing_while_the_page_count_is_unknown`）、コメントの `N`/`P` の取得のしかた（`moving_past_oldest_in_window_fetches_older_page_with_max_id`、`jumping_to_oldest_outside_window_fetches_only_the_oldest_page`、`comment_count_is_fetched_when_the_window_is_replaced_and_kept_when_extended`）、詳細とコメントのスクロールで取得しないこと（`detail_and_comments_scroll_by_10_lines_and_to_both_ends`）、知らせの 2 文が 100 桁に収まること（`src/tui/view.rs` の `other_project_notices_fit_in_100_columns`）。
