@@ -2,10 +2,10 @@
 
 手順と期待結果だけを書く。今回の観測結果と成否は `.pi/verification-evidence/<run>/record.md` に書き、この Map を成功の履歴として使わない。
 
-- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）。
+- 対象: `bl-cli` の一覧（受入の観点 #1）、key の未設定などの設定エラー（観点 #5 の一部）、課題とコメントの閲覧とユーザー情報の絞り込み（観点 #3、#5 の存在しない課題）、課題の検索 `issue list`、`issue mine`（観点 #2）、課題の作成と更新 `issue create`、`issue update`（観点 #4 の課題の部分）、コメントの追加と更新 `issue comment add`、`issue comment update`（観点 #4 のコメントの部分。観点 #6 はユーザー担当として記載）、TUI `bl` の骨格と課題一覧（観点 #7、#8 のプロジェクト選択、#10）、TUI の課題の詳細とブラウザで開く操作（観点 #8 の課題の閲覧）、TUI のコメントと変更履歴（観点 #8 のコメントの閲覧）、TUI の検索（観点 #8 の検索）、TUI の課題の作成と更新、コメントの追加と編集、設定ファイルの編集（観点 #9。Work Item #10、#11、#12 の節。日本語 IME と利用者の nvim 設定はユーザー担当）、TUI の画面の構成（課題一覧と詳細の画面、プロジェクトのポップアップ。Work Item #29 の節）、TUI の課題の詳細のパネルとコメントのパネル（Work Item #30、#31 の節）、TUI のフォームと検索のダイアログの配置と `Tab` の順（Work Item #32 の節）、TUI の詳細の優先度の矢印（Work Item #36 の節）、TUI の課題一覧の列（種別と状態のバッジ、キーの幅、件名の `…`、優先度の矢印。Work Item #37 の節）、TUI のヘッダーとプロジェクトのポップアップの検索（Work Item #44 の節）、TUI のダイアログとフォームのキー（候補の回り込み、列の左右移動、Shift+英字。Work Item #52 の節）、TUI の本文のリンクの一覧から課題をたどり URL を開く操作（Work Item #61 の節）、TUI の本文のチェック項目の表示（Work Item #73 の節）、TUI の `y` / `Y` での課題キー（と件名）のコピー（Work Item #77 の節。実際のクリップボードと貼り付け先はユーザー担当）、`apiKeyEnv` の 1Password の参照（`op://`）からの API key の取得（Work Item #81 の節。偽の `op` まで。実 1Password はユーザー担当）、TUI の詳細の属性の表の親課題・子課題・関連課題（Work Item #84 の節。有料プランのスペースが要る）、TUI の `l` のポップアップのリンク・親子・関連のタブと関連課題をたどる操作（Work Item #85 の節。有料プランのスペースが要る）、TUI の `l` の親子のタブの家系の全体（Work Item #86 の節。有料プランのスペースが要る）、`bl-cli issue create --parent` での子課題の作成（観点 #16。Work Item #87 の節。有料プランのスペースが要る）、TUI の `l` の関連のタブの `a` での関連課題の追加と `d` での解除（観点 #15 の関連課題の部分。Work Item #89 の節。有料プランのスペースが要る）、`bl-cli` の `--attach` での課題とコメントへの添付（観点 #17 の CLI の部分。Work Item #97 の節。有料プランのスペースが要る。Web 画面の目視はユーザー担当）、`bl-cli issue attachment list`・`download` での添付の一覧とダウンロード（観点 #19。Work Item #98 の節。有料プランのスペースが要る）、TUI の作成・更新・コメントの追加のフォームからの添付（観点 #17 の TUI の部分。Work Item #99 の節。有料プランのスペースが要る。Finder からのドロップはユーザー担当）、TUI の `l` の添付のタブの一覧・保存・削除（観点 #18 の一部。Work Item #100 の節。有料プランのスペースが要る）、TUI の `l` の添付のタブの `a` での添付の追加（観点 #18 の一部。Work Item #101 の節。有料プランのスペースが要る）、TUI のコメントの本文の中の画像（観点 #18 の一部。Work Item #102 の節。有料プランのスペースが要る。端末が実際に画像を描くことはユーザー担当）、TUI の名前が分解形の画像（観点 #12・#18 の一部。Work Item #110 の節。有料プランのスペースが要る）。
 - 観点と節の対応: #1 は Work Item #1、#2 は #3、#3 は #2、#4 は #4 と #5、#5 は #1 と #2、#6 は #5 の W（ユーザー）、#7 と #10 は #6、#8 は #6〜#9、#9 は #10〜#12。画面の構成（#7、#8 の操作の入口）は #29。#8 の詳細とコメントのパネルの形は #30、#31、詳細の優先度の矢印は #36、課題一覧の列は #37。ヘッダーとプロジェクトのポップアップの検索は #44。ダイアログとフォームのキー（#8、#9 の操作）は #52。
 - 対象外（まだ節がない）: 配布物。Backlog 記法のプロジェクトでの添付。複数のプロジェクトにまたがる検索結果（開発用スペースはプロジェクトが1つ）、他人のコメントの編集の拒否（自動テストだけ）。
-- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
+- 対象外（実行できない間）: 有料プランのスペースがない間は、親子課題と関連課題の節（Work Item #84〜#89）と添付の節（Work Item #97〜#102、#110）を実行できない。その間の退行は自動テストとユーザーの目視で見る。
 
 共通の準備（版の記録、build、隔離した設定、`run-case.sh`、証拠、後始末）は [SKILL.md](../SKILL.md) の手順 1〜5 に従う。以下の `$BL`、`$T`、`$EV`、`$K`（profile の `apiKeyEnv` の名前）はそこで作った変数。
 
@@ -1945,9 +1945,9 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加�
 - 担当: M1〜M5・M7 は Agent（Worker が実行し、Root が自分で再実行して照合する）。M8（ブラウザで実際に画像が出ること）はユーザー。
 - 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで起動する。期待値は `bl-cli`（`target/debug/bl-cli`）。実 Backlog の `default` profile。画像を開く操作は Work Item #7 の節の `open` の shim（`$SHIM`）で引数だけを見る（ブラウザは開かない）。
 - 書込み: なし。読取りだけ（課題・コメント・添付は作らない。Agent は添付をアップロードできない）。
-- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED）。新しい 100 件に「`attachments` があり、`description` がいずれかの添付の `name` を `![…][name]` か `![…](name)` で参照する課題」がある（なければ、ユーザーに画像を貼った課題の用意を頼んで BLOCKED）。既存のリンクの行の比較（M5）には Work Item #61 の節の課題 L と G（件名 `[bl-verify] wi61 リンク …`・`[bl-verify] wi61 行き先 …`）を使う（なければ M5 は未確認と record に書く。作らない）。
+- 前提: Work Item #6 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`jq`、`perl`、API key。なければ BLOCKED。tmux で代用しない）。先頭のプロジェクトの `textFormattingRule` が `markdown`（違えば BLOCKED）。新しい 100 件に「`attachments` があり、`description` がいずれかの添付の `name` を `![…][name]` か `![…](name)` で参照する課題」がある（なければ、ユーザーに画像を貼った課題の用意を頼んで BLOCKED）。既存のリンクの行の比較（M5）には Work Item #61 の節の課題 L と G（件名 `[bl-verify] wi61 リンク …`・`[bl-verify] wi61 行き先 …`）を使う（なければ M5 は未確認と record に書く。作らない）。
 - 準備、pane、FIFO、`HA`、`$S`、`$R`、`$TT`、`$BLT`、後始末は Work Item #6 の節と同じ（`work-bad` は要らない）。`$SHIM` は Work Item #7 の節と同じ。host を伏せる手順とポップアップの行の取り出しは Work Item #61 の節と同じ。端末の大きさは `stty rows 25 cols 100` で固定する。`GET /issues/:key` を課題ごとに連打すると 429 になるので、課題を探すのは一覧の応答（`issue list --json`）だけで行う。
-- 動作（設計書「TUI」>「本文の画像」の「リンクの一覧（`l`）に出す」）: Markdown のプロジェクトで、課題の本文と表示中のコメントの本文の画像を、他のリンクと同じく本文の順に、課題の添付（名前が `attachments[].name` と完全に一致）は `画像: <ファイル名>`、外部の `http`・`https` の画像は `画像: <URL>` の行で出す。同じ添付は 1 件。添付にない名前の画像とコードの中の画像は出ない。`Enter` で、添付は `<spaceUrl>/ViewAttachmentImage.action?attachmentId=<id>`、外部はその URL を `open` に 1 つの引数で渡す。コメントの画像も開いている課題の添付から引く。
+- 動作（設計書「TUI」>「本文の画像」の「リンクの一覧（`l`）に出す」）: Markdown のプロジェクトで、課題の本文と表示中のコメントの本文の画像を、他のリンクと同じく本文の順に、課題の添付（名前が `attachments[].name` と一致。#110 以降は NFC に揃えて比べる。大文字と小文字は区別）は `画像: <ファイル名>`、外部の `http`・`https` の画像は `画像: <URL>` の行で出す。同じ添付は 1 件。添付にない名前の画像とコードの中の画像は出ない。`Enter` で、添付は `<spaceUrl>/ViewAttachmentImage.action?attachmentId=<id>`、外部はその URL を `open` に 1 つの引数で渡す。コメントの画像も開いている課題の添付から引く。
 
 ### 準備
 
@@ -1956,7 +1956,9 @@ Work Item #6 の節の準備（`$BL`、`$BLT`、`$P`、pane、FIFO）と Work It
 ```sh
 "$BL" project list --json | jq -r --arg p "$P" '.items[] | select(.projectKey==$p) | .textFormattingRule' | tee "$EV/text-formatting-rule.txt"   # markdown でなければ BLOCKED
 U=$(jq -r .profiles.default.spaceUrl "$XDG_CONFIG_HOME/backlog/config.json"); U=${U%/}   # 表示しない
-"$BL" issue list -p "$P" --status all --limit 100 --json > "$T/list.json"   # spaceUrl を含みうるので $EV に置かない
+# bl は本文と添付の名前を NFC に揃えて比べる（#110）。jq は揃えられないので、比べる前の JSON を揃える
+nfc() { perl -MUnicode::Normalize -CSD -pe '$_ = NFC($_)'; }
+"$BL" issue list -p "$P" --status all --limit 100 --json | nfc > "$T/list.json"   # spaceUrl を含みうるので $EV に置かない
 # 本文 $d の画像の行き先を本文の順に、添付の名前 $names と一致するものは名前、http(s) は URL で出す（重複は最初だけ）
 IMG='def imgs($d; $names): [$d | scan("!\\[[^\\]]*\\](?:\\[([^\\]]+)\\]|\\(([^)\\s]+)\\))") | (.[0] // .[1])] | map(select(. as $x | ($names | index($x)) or test("^https?://"))) | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);'
 I=$(jq -r "$IMG"' [.items[] | (.description // "") as $d | select(imgs($d; [(.attachments // [])[].name]) | length > 0)][0].issueKey // empty' "$T/list.json")
@@ -1964,7 +1966,7 @@ I=$(jq -r "$IMG"' [.items[] | (.description // "") as $d | select(imgs($d; [(.at
 IDX=$(jq -r --arg i "$I" '[.items[].issueKey] | index($i)' "$T/list.json")   # 課題一覧での行（0 始まり）
 jq -r --arg i "$I" "$IMG"' .items[] | select(.issueKey==$i) | imgs(.description // ""; [(.attachments // [])[].name]) | .[] | "画像: \(.)"' "$T/list.json" > "$EV/m1-expected.txt"
 jq -r --arg i "$I" "$IMG"' .items[] | select(.issueKey==$i) | (.attachments // []) as $a | imgs(.description // ""; [$a[].name])[0] as $n | $a[] | select(.name==$n) | .id' "$T/list.json" > "$T/m2-id.txt"   # 1行目の添付の id
-"$BL" issue comment list "$I" --json > "$T/comments.json"   # 最新が先頭（bl のコメントのパネルが最初に出す 1 件）
+"$BL" issue comment list "$I" --json | nfc > "$T/comments.json"   # 最新が先頭（bl のコメントのパネルが最初に出す 1 件）
 jq -r --arg i "$I" "$IMG"' ([.items[] | select(.issueKey==$i) | (.attachments // [])[].name]) as $n | input | .items[0].content // "" | imgs(.; $n) | .[] | "画像: \(.)"' "$T/list.json" "$T/comments.json" > "$EV/m4-expected.txt"   # 空ならコメントの画像は未確認
 L=$(jq -r '[.items[] | select(.summary | startswith("[bl-verify] wi61 リンク "))][0].issueKey // empty' "$T/list.json")
 G=$(jq -r '[.items[] | select(.summary | startswith("[bl-verify] wi61 行き先 "))][0].issueKey // empty' "$T/list.json")
@@ -1975,7 +1977,7 @@ mkdir -p "$T/work/.backlog"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backl
 # ポップアップの行（「リンク」の枠の上端と下端の間）。Work Item #61 の節の grep は、左の罫線の桁に本文の文字（`!` など）が
 # 重なる行と、本文の全角の文字がポップアップの左の罫線を潰した行（`│裸  資料 …`）を落とすので、枠の間の行を取って左を外す。
 # Work Item #85 以降はポップアップの高さが固定（本文の高さ、最大 20 行）で行の下に空の行が続くので、`> ` か空白 2 つの後ろが空白の行は出さない
-rows() { awk '/┌ リンク /{f=1;next} /└─/{f=0} f' "$1" | sed -nE 's/^│([^│]?│|[^ │])(> |  )([^ ])/\3/p' | sed -E 's/ *│ *│$//'; }
+rows() { awk '/┌ リンク /{f=1;next} /└─/{f=0} f' "$1" | sed -nE 's/^│([^│]?│|[^ │])(> |  )([^ ])/\3/p' | sed -E 's/ *│[ ─]*│$//'; }
 downs() { n=0; while [ "$n" -lt "$1" ]; do printf 'down '; n=$((n+1)); done; }   # `down` を n 回（macOS の `seq 1 0` は逆順に数えるので使わない）
 ```
 
@@ -2082,7 +2084,8 @@ P=$("$BL" project list --json | jq -r '.items[0].projectKey')
 "$BL" issue list -p "$P" --status all --limit 100 --json > "$T/list.json"   # spaceUrl を含みうるので $EV に置かない
 # 本文 $d の一番外の行に画像だけがある、対象の添付（拡張子と大きさの上限）
 BIMG='def bimgs($d; $a): [$a[] | select((.name | test("\\.(png|jpe?g|gif)$"; "i")) and .size <= 10485760) | .name as $n | select([$d | split("\n")[] | select(test("^!\\[[^\\]]*\\](\\[[^\\]]+\\]|\\([^)\\s]+\\))\\s*$")) | capture("^!\\[[^\\]]*\\](\\[(?<r>[^\\]]+)\\]|\\((?<u>[^)\\s]+)\\))") | (.r // .u)] | index($n))];'
-I=$(jq -r "$BIMG"' [.items[] | select(bimgs(.description // ""; .attachments // []) | length > 0)][0].issueKey // empty' "$T/list.json")
+# `[bl-verify] inline-image`（Work Item #110）は本文の最初の画像が小さく、V3 のスクロールの期待に合わないので除く
+I=$(jq -r "$BIMG"' [.items[] | select(.summary | startswith("[bl-verify] inline-image") | not) | select(bimgs(.description // ""; .attachments // []) | length > 0)][0].issueKey // empty' "$T/list.json")
 [ -n "$I" ] || echo BLOCKED
 IDX=$(jq -r --arg i "$I" '[.items[].issueKey] | index($i)' "$T/list.json")
 echo "I=$I IDX=$IDX" >> "$EV/record.md"
@@ -3851,3 +3854,133 @@ Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）。続�
 - 小さい画像のセル数と行数は、端末が起動時に答えるセルの大きさによって run ごとに変わりうる。`checks.txt` の条件は特定の大きさを期待しないが、`c3-whole` は画像の全部がコメントの枠（6 行）に入ることを前提とする。入らなければ `c3-whole` だけを画面で見て判断し、record に書く。
 - `see` が NG になると、その後の `hc` は何も送らない。読取りだけなので、原因を直してから新しい run で最初から行ってよい。
 - 画面では観測できない保証は自動テストが担う: 取得の対象ときっかけ、詳細とコメントの届く順、失敗した課題の本文の画像を取り直さないこと（`src/tui/state.rs` の `comment_images_*`）、保持の上限（`body_images_over_the_limit_drop_only_those_the_shown_body_does_not_use`）、変更履歴の折り返しを含む位置とスクロールの上限（`src/tui/view.rs` の `comment_image_is_drawn_after_the_heading_and_changes_and_scrolls_with_the_body`）、ポップアップの間の未描画の画像（`body_and_comment_keep_an_undrawn_image_as_text_while_a_popup_is_open`）。
+
+## Work Item #110: 名前が分解形（NFD）の画像
+
+- 担当: O・C・L・Q は Agent（Worker か Root が実行し、Root が照合する）。V（端末が実際に画像を描くこと）はユーザー。Agent の確認で代替しない。
+- 入口: `bl`（`target/debug/bl`）を herdr-app の pane の中のシェルで、100×25 で起動する。データの作成と照合は `bl-cli`（`target/debug/bl-cli`）。profile は SKILL.md の前提の `PROF`（`make-env.sh "$PROF"`。隔離設定の中では `default`）。
+- 前提: Work Item #102 の節と同じ（`HC_TERMINAL_ID`、`herdr-app`、`hc`、`perl`、有料プランの検証用スペース、書式が Markdown のプロジェクト）。検証用のスペースであることは、件名が `[bl-verify] attach` で始まる課題があることで確かめる。なければ BLOCKED（書き込まない）。
+- 書込み: 件名が `[bl-verify] inline-image` で始まる課題がないときだけ、課題の作成 1 件（添付 4 個）とコメントの追加 1 回。あれば使い回し、書込みは 0。ほかの課題には書き込まない。課題は残り、後の Work Item と共用する。**書込みが失敗か結果不明なら、再送せずに止まり、一覧で確かめる。**
+- 動作（設計書「本文の画像」>「Web 画面に合わせる変更」の「名前」）: 本文の画像の名前と添付の名前を NFC に揃えて比べる。課題の本文とコメントに画像として出し、`l` のリンクのタブに `画像: <添付の名前>` で出す。保存する名前は添付の名前のまま。
+- 観測: Work Item #69・#102 の節と同じ（`scripts/image-rows.sh`）。保存先は隔離した `HOME`（`$T/home`）の `Downloads`。ブラウザは `open` の shim で引数だけを見る。
+
+### 準備
+
+SKILL.md 手順 1・2、Work Item #6 の節の「準備」のうち `S`・`R`・`BLT` の定義と pane の作成と FIFO での key の受渡し（`P` と `work` の設定は下で作る）、Work Item #7 の節の「準備」の `SHIM`、Work Item #67 の節の「準備」の関数 `rows`、Work Item #69 の節の「準備」の `IR`・`CFG`・`setcfg`、Work Item #97 の節の「準備」の関数 `check`、Work Item #99 の節の「準備」の関数 `mark`・`see`・`lacks`、Work Item #101 の節の「準備」の関数 `open_row`、Work Item #102 の節の「準備」の関数 `img`・`ids`・`first_row`・`wait_img`・`ok`・`go_comment`・`start`・`quit` の定義を行う。続けて:
+
+```sh
+$R "$EV" project-list "$BL" project list --json
+P=$(jq -r '[.items[] | select(.textFormattingRule=="markdown" and (.archived|not))][0].projectKey // empty' "$EV/project-list.stdout")   # 空なら BLOCKED
+mkdir -p "$T/work/.backlog" "$T/home/Downloads" "$T/files"; jq -n --arg p "$P" '{project:$p}' > "$T/work/.backlog/settings.json"
+F=$T/files
+# がぎぐ.png の合成形（添付の名前）と分解形（本文の記述）。見た目が同じなので文字の番号で書く
+NFC=$(perl -CO -e 'print "\x{304c}\x{304e}\x{3050}.png"')
+NFD=$(perl -CO -e 'print "\x{304b}\x{3099}\x{304d}\x{3099}\x{304f}\x{3099}.png"')
+# png <出力先> <RRGGBB> <幅> <高さ>: 1 色の PNG（同じ引数なら同じ内容。保存したファイルとの比較に使う）
+png() {
+  perl -MCompress::Zlib -e '
+    my ($c, $w, $h) = (pack("H6", $ARGV[0]), @ARGV[1, 2]);
+    sub chunk { my ($t, $d) = @_; pack("N", length $d) . $t . $d . pack("N", crc32($t . $d)) }
+    binmode STDOUT;
+    print "\x89PNG\r\n\x1a\n", chunk("IHDR", pack("NNCCCCC", $w, $h, 8, 2, 0, 0, 0)),
+      chunk("IDAT", compress(("\0" . $c x $w) x $h)), chunk("IEND", "");' "$2" "$3" "$4" > "$1"
+}
+png "$F/$NFC" ff8800 64 64; png "$F/small-a.png" 00aa00 64 64; png "$F/small-b.png" 0066ff 64 64; png "$F/large.png" aa00aa 3000 600
+$R "$EV" issue-list "$BL" issue list -p "$P" --status all --limit 100 --json
+[ "$(jq '[.items[] | select(.summary|startswith("[bl-verify] attach"))] | length' "$EV/issue-list.stdout")" -gt 0 ] || echo BLOCKED   # 検証用のスペースではない
+A=$(jq -r '[.items[] | select(.summary|startswith("[bl-verify] inline-image"))] | min_by(.id).issueKey // empty' "$EV/issue-list.stdout")
+[ -n "$A" ] || [ "$(jq .total "$EV/issue-list.stdout")" -le 100 ] || echo BLOCKED   # 101 件目より後ろにあるかもしれない。--offset で探し、あれば A に入れる（ないと決めて作らない）
+echo "P=$P A=$A" > "$EV/data.txt"
+```
+
+課題の用意（`A` が空のときだけ書き込む）:
+
+```sh
+if [ -z "$A" ]; then
+  $R "$EV" issue-type-json "$BL" issue-type list -p "$P" --json; $R "$EV" priority-json "$BL" priority list --json
+  printf '先頭の文\n\n![image][%s]\n\n後の文\n' "$NFD" > "$T/body.md"; cp "$T/body.md" "$EV/body.md"
+  $R "$EV" create "$BL" issue create -p "$P" --title "[bl-verify] inline-image $(date +%Y%m%d-%H%M%S)" --issue-type-id "$(jq -r '.items[0].id' "$EV/issue-type-json.stdout")" \
+    --priority-id "$(jq -r '.items[0].id' "$EV/priority-json.stdout")" --body-file "$T/body.md" \
+    --attach "$F/$NFC" --attach "$F/small-a.png" --attach "$F/small-b.png" --attach "$F/large.png" --json
+  A=$(jq -r '.issueKey // empty' "$EV/create.stdout"); echo "P=$P A=${A}（この run で作成）" > "$EV/data.txt"
+  [ -n "$A" ] && $R "$EV" comment-add "$BL" issue comment add "$A" --body "$(printf 'コメントの文\n\n![image][%s]' "$NFD")" --json
+fi
+[ -n "$A" ] || echo BLOCKED   # 作成に失敗か結果不明。再送せずに、課題の一覧で確かめる
+$R "$EV" view "$BL" issue view "$A" --json
+$R "$EV" comments "$BL" issue comment list "$A" --limit 100 --json
+# 本文とコメントの記述は分解形のまま、添付の名前は合成形（jq の == は文字の番号で比べる）。NG なら検証にならないので止まる
+check view '([.description | split("\n")[] | select(.=="![image]["+$d+"]")] | length)>=1 and (.description | contains($c) | not) and ([.attachments[].name] | index($c)!=null and index($d)==null)' --arg c "$NFC" --arg d "$NFD"
+check comments '[.items[] | (.content // "") | select(contains("![image]["+$d+"]") and (contains($c)|not))] | length>=1' --arg c "$NFC" --arg d "$NFD"
+ID=$(jq -r --arg c "$NFC" '.attachments[] | select(.name==$c) | .id' "$EV/view.stdout")
+# 分解形の記述のコメントの、古い方からの位置と、コメントの総数
+Y=$(jq -r --arg d "$NFD" '[.items | sort_by(.id)[] | (.content // "") | contains("![image]["+$d+"]")] | index(true)+1' "$EV/comments.stdout"); N=$(jq '.items|length' "$EV/comments.stdout")
+hc send "$TT" "export HOME=$T/home PATH=$SHIM:\$PATH"
+```
+
+### O. `off`（文字のまま）
+
+```sh
+start off o0-start; open_row "$A"; see o1-detail "詳細 $A" "作成者 " "![image][$NFD]"
+hc keys "$TT" tab; go_comment "$Y"; see o2-comment " コメント $Y/$N" "![image][$NFD]"
+sleep 3; "$S" "$EV" o3-later "$TT" > /dev/null
+ok o3-text-only test -z "$("$IR" "$EV/o3-later.screen")"
+quit o4-quit; sleep 5
+```
+
+### C. `kitty`（本文とコメントの画像）
+
+```sh
+start kitty c0-start; open_row "$A"; see c1-detail "詳細 $A" "作成者 "
+ok c1-image wait_img c1-detail body
+hc keys "$TT" tab; go_comment "$Y"; see c2-comment " コメント $Y/$N"
+ok c2-image wait_img c2-comment comment; ok c2-body wait_img c2-comment body; lacks c2-comment "![image][$NFD]"
+# 文字の行と同じ行から始まり、本文の最初の画像とコメントの画像は同じ添付（同じ id）
+ok c2-body-row test "$(img c2-comment body | head -1 | cut -d' ' -f1)" = "$(grep -nF "![image][$NFD]" "$EV/o3-later.screen" | head -1 | cut -d: -f1)"
+ok c2-comment-row test "$(first_row c2-comment)" = "$(grep -nF "![image][$NFD]" "$EV/o3-later.screen" | tail -1 | cut -d: -f1)"
+ok c2-same-id test "$(img c2-comment body | head -1 | sed 's/.*id=//')" = "$(ids c2-comment comment)"
+```
+
+### L. リンクの一覧（コメント、詳細）、`Enter`、`d`
+
+```sh
+hc keys "$TT" l; see l1-comment "画像: $NFC" "dダウンロード"
+ok l1-row test "$(rows "$EV/l1-comment.screen" | grep -cxF "画像: $NFC")" = 1
+hc keys "$TT" esc tab l; see l2-detail "画像: $NFC" "Enter開く"
+i=$(rows "$EV/l2-detail.screen" | grep -nxF "画像: $NFC" | cut -d: -f1); while [ "${i:-1}" -gt 1 ]; do hc keys "$TT" down; i=$((i-1)); done
+see l3-selected "> 画像: $NFC" "dダウンロード"
+hc keys "$TT" d; see l4-saved "> 画像: $NFC" "保存しました: "
+ok l4-content cmp "$F/$NFC" "$T/home/Downloads/$NFC"
+ok l4-name test "$(ls "$T/home/Downloads")" = "$NFC"      # APFS は名前の形を区別せずに開くので、一覧の文字で比べる
+hc keys "$TT" enter; sleep 1; "$S" "$EV" l5-opened "$TT" > /dev/null
+U=$(jq -r .profiles.default.spaceUrl "$CFG")      # 表示しない
+ok l5-args test "$(sed -n 1p "$SHIM/argv.txt")" = 1
+ok l5-url test "$(sed -n 2p "$SHIM/argv.txt")" = "${U%/}/ViewAttachmentImage.action?attachmentId=$ID"
+```
+
+### Q. 終了
+
+```sh
+see q0-closed "詳細 $A" "Tab切替"; quit q1-quit
+grep -c '^NG' "$EV/checks.txt"   # 0
+```
+
+`checks.txt` は 28 行で全部 `ok`。`c2-comment`・`l1-comment`・`l4-saved` の画面は、枠と案内が崩れていないことも見る。
+
+### V. ユーザーの確認
+
+画像を出せる端末（herdr の中では `images` を `kitty`）で、`[bl-verify] inline-image` の課題を Web 画面と並べて開く。課題の本文とコメントに `がぎぐ.png`（オレンジの四角）が画像で出ることを見る。
+
+### 後始末
+
+Work Item #6 の節の後始末（自分の `$PANE` だけを閉じる）に加えて `rm -rf "$SHIM"`。続けて SKILL.md 手順 4、手順 5。
+
+### 証拠
+
+`*.screen`、`checks.txt`、`data.txt`、`issue-list.*`、`view.*`、`comments.*`、`project-list.*`、作成したときは `create.*`・`comment-add.*`・`body.md`、`pane.txt`、`source.txt`、`record.md`。`record.md` に、課題 A のキー、書込みの数（作成、コメント、添付）、`c2` の画像の行（`"$IR"` の出力）、各ケースの成否、429 の有無、V の結果（未実施なら未確認）を書く。
+
+### 注意
+
+- `see` が NG になると、その後の `hc` は何も送らない。準備の後は読取りだけなので、原因を直してから新しい run で最初から行ってよい。
+- この課題は、Work Item #69 の節が選ぶ課題から外してある（本文の最初の画像が小さく、スクロールの期待に合わないため）。Work Item #67・#68 の節はこの課題を選びうる。
+- 後の Work Item で本文を更新するときも、本文の最初の画像は、分解形の記述だけの行のままにする（この節の `view` と `c2-body-row` の前提）。
+- 実物で作れない保証は自動テストが担う: `![..](名前)` の形と、完全に一致する添付の優先（`src/tui/markdown.rs` の `body_links_matches_decomposed_names_and_prefers_an_exact_match`）、大文字と小文字の区別（`body_links_keeps_other_references_unresolved_and_matches_names_case_sensitively`）、取得の対象（`src/tui/state.rs` の `body_and_comment_images_with_decomposed_names_are_requested`）。

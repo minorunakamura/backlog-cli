@@ -16,6 +16,7 @@ use syntect::highlighting::{Theme, ThemeSet};
 use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 use tui_markdown::StyleSheet;
+use unicode_normalization::UnicodeNormalization;
 
 use super::state::{Attachment, BodyLink, BodyTask, LinkTarget};
 use super::view::TAB;
@@ -54,12 +55,22 @@ pub(super) fn markdown_text(
     (Text::from(lines), positions)
 }
 
-/// 本文の中に出せる位置（`markdown_text` と同じ規則）にある、`names` のうちの画像の名前（本文の順、重複あり）。
+/// 本文の中に出せる位置（`markdown_text` と同じ規則）にある画像の、`names` の中の名前（本文の順、重複あり）。
 pub(super) fn standalone_images(src: &str, names: &[&str]) -> Vec<String> {
     image_lines(&unresolve_reference_definitions(src), names)
         .into_iter()
         .map(|(_, name)| name)
         .collect()
+}
+
+/// 本文の画像の名前 `name` が指す添付（`name_of` が添付の名前）。完全に一致するものを優先し、
+/// なければ合成形（NFC）に揃えて比べる（本文の名前は分解形のことがあり、Backlog の添付の名前は合成形）。
+fn find_named<'a, T>(items: &'a [T], name_of: fn(&T) -> &str, name: &str) -> Option<&'a T> {
+    let same_composed = |i: &&T| name_of(i).nfc().eq(name.nfc());
+    items
+        .iter()
+        .find(|i| name_of(i) == name)
+        .or_else(|| items.iter().find(same_composed))
 }
 
 /// 定義のない `![..][名前]` を、`known` が名前を知っているときだけ画像にする broken link callback（行き先は名前）。
@@ -77,24 +88,24 @@ fn image_reference<'s>(
     }
 }
 
-/// 一番外の段落で、行に `names` の画像（`![..](名前)`、定義のない `![..][名前]`）だけがある行の範囲と名前。
+/// 一番外の段落で、行に `names` の画像（`![..](名前)`、定義のない `![..][名前]`）だけがある行の範囲と、`names` の中の名前。
 /// 範囲は、前の行との改行から、次の行との改行と次の行頭の空白まで（段落の端なら段落の端まで）。
 /// 改行を含めるのは、前後の片の段落の端に `scan` の改行の `\` を残さないため。連続する画像の範囲は改行で重なる。
 fn image_lines(src: &str, names: &[&str]) -> Vec<(Range<usize>, String)> {
     if names.is_empty() {
         return Vec::new();
     }
-    let is_shown = |name: &str| names.contains(&name);
-    let callback = image_reference(src, is_shown);
+    let shown = |name: &str| find_named(names, |n| n, name);
+    let callback = image_reference(src, |name| shown(name).is_some());
     let mut found = Vec::new();
     let mut depth = 0usize;
     // 一番外の段落の中の今の行: 行の範囲の始まり、画像の名前（画像が 1 つだけのとき）、画像と空白以外があるか。
     let mut line: Option<(usize, Option<String>, bool)> = None;
     let mut finish = |line: &mut Option<(usize, Option<String>, bool)>, end: usize| {
         if let Some((start, Some(name), false)) = line.take()
-            && is_shown(&name)
+            && let Some(name) = shown(&name)
         {
-            found.push((start..end, name));
+            found.push((start..end, name.to_string()));
         }
     };
     let parser = Parser::new_with_broken_link_callback(src, parse_options(), Some(callback));
@@ -945,8 +956,9 @@ pub(crate) fn body_links(
     let mut in_code_block = false;
     let source = unresolve_reference_definitions(body);
     // 定義のない `![..][名前]` は、名前が添付と一致するときだけ画像にする。
-    let attachment_image =
-        image_reference(&source, |name| attachments.iter().any(|a| a.name == name));
+    let attachment_image = image_reference(&source, |name| {
+        find_named(attachments, |a| &a.name, name).is_some()
+    });
     let parser =
         Parser::new_with_broken_link_callback(&source, parse_options(), Some(attachment_image));
     for event in parser {
@@ -1058,10 +1070,10 @@ impl Links<'_> {
         }
     }
 
-    /// 画像を足す。行き先が添付の名前と完全に一致すれば添付の画像、`http`・`https` の URL なら外部の画像。
+    /// 画像を足す。行き先が添付の名前と一致すれば（`find_named`）添付の画像、`http`・`https` の URL なら外部の画像。
     /// どちらでもなければ足さない。
     fn push_image(&mut self, dest: &str) {
-        if let Some(a) = self.attachments.iter().find(|a| a.name == dest) {
+        if let Some(a) = find_named(self.attachments, |a| &a.name, dest) {
             let target = LinkTarget::Attachment {
                 id: a.id,
                 name: a.name.clone(),
@@ -1575,6 +1587,10 @@ mod tests {
         let (lines, positions) = image_layout("  ![x](b.png) ", &[("b.png", 2)]);
         assert_eq!(lines, ["", ""]);
         assert_eq!(positions, [("b.png".to_string(), 0)]);
+        // 本文の名前が分解形でも、`images` の名前（添付の名前）を返す。
+        let (lines, positions) = image_layout(&format!("![x][{DECOMPOSED}]"), &[(COMPOSED, 2)]);
+        assert_eq!(lines, ["", ""]);
+        assert_eq!(positions, [(COMPOSED.to_string(), 0)]);
     }
 
     #[test]
@@ -1671,6 +1687,32 @@ mod tests {
                 &attachments
             ),
             [image(11, "a.png"), url("https://link.example", Some("x"))]
+        );
+    }
+
+    /// 合成形（NFC）と分解形（NFD）の `が.png`。見た目が同じなので `\u{...}` で書く。
+    const COMPOSED: &str = "\u{304c}.png";
+    const DECOMPOSED: &str = "\u{304b}\u{3099}.png";
+
+    #[test]
+    fn body_links_matches_decomposed_names_and_prefers_an_exact_match() {
+        let body = format!("![x][{DECOMPOSED}] ![y]({DECOMPOSED})");
+        for body in [
+            format!("![x][{DECOMPOSED}]"),
+            format!("![y]({DECOMPOSED})"),
+            body.clone(),
+        ] {
+            assert_eq!(
+                body_links(&body, true, &[], SPACE, "", &[attachment(11, COMPOSED)]),
+                [image(11, COMPOSED)],
+                "{body:?}"
+            );
+        }
+        // 完全に一致する添付があれば、並びによらずそれを指す。
+        let both = [attachment(11, COMPOSED), attachment(12, DECOMPOSED)];
+        assert_eq!(
+            body_links(&body, true, &[], SPACE, "", &both),
+            [image(12, DECOMPOSED)]
         );
     }
 
